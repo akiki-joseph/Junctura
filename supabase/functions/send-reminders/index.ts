@@ -9,5 +9,5 @@ Deno.serve(async (req) => {
   const secret = env('CRON_SECRET');
   if (secret && req.headers.get('x-cron-secret') !== secret) return new Response('Forbidden', { status: 403 });
   const result = await sendDue({ env, fetch });
-  return Response.json(result, { status: result.error ? 503 : 200 });
+  return Response.json(result, { status: 'error' in result ? 503 : 200 });
 });

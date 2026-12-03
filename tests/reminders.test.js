@@ -16,7 +16,7 @@ const bookTomorrow = page => page.evaluate(() => {
 test('Reminders to send: one tap opens WhatsApp with the message, then it leaves the list', async () => {
   const { page, errors, ctx } = await openApp();
   await startDemo(page);
-  await page.evaluate(() => { S.appts = S.appts.filter(a => a.date !== addDays(today(), 1) && a.date !== today()); window.__opened = []; window.open = u => { window.__opened.push(u); return {}; }; });
+  await page.evaluate(() => { S.appts = S.appts.filter(a => a.date !== addDays(today(), 1)); window.__opened = []; window.open = u => { window.__opened.push(u); return {}; }; });
   await bookTomorrow(page);
   await page.waitForTimeout(400);
   const ids = await page.$$eval('#rem-card [data-act=remSend]', b => b.map(x => x.dataset.id));

@@ -73,6 +73,16 @@ GitHub builds the APK for free in the cloud; nothing needs installing on a compu
 * **Backup and restore**: a backup file you can send to Google Drive, email or WhatsApp, and restore on a new phone.
 * Sample data to try the app with, which you can remove in one tap.
 
+## Launching
+
+[docs/LAUNCH.md](docs/LAUNCH.md) lists, in order, what is left to do in Google Play, RevenueCat, Meta (WhatsApp) and Supabase, with the exact clicks.
+
+## Plans and reminders
+
+* **Free trial** (30 days, everything) → **Free** (up to 20 clients, one-tap WhatsApp reminders) or **Junctura Pro** (unlimited clients, automatic WhatsApp reminders, client exercise pages, invoices and letters), sold in the app through Google Play and RevenueCat.
+* **Reminders to send** on the Today screen: tomorrow's sessions, one tap each opens WhatsApp with the message ready. Works on every phone and store.
+* **Automatic WhatsApp reminders** (Pro): Junctura's server sends them from Junctura's WhatsApp Business number at the chosen time, with the therapist's name and number in the message, even when the phone is off. The appointment shows whether each one went out.
+
 ## Two versions of the app
 
 * **Junctura.apk** (GitHub Releases, installed by hand): sends reminder SMS by itself.

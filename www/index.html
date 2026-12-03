@@ -711,11 +711,11 @@ function viewToday(){
     ${review.length>1?`<button class="btn sm ok" data-act="reviewAllDone">${ic('check',16)} All done & paid</button>`:''}</div>
     <div class="list">${review.slice(0,6).map(a=>apptRow(a,{showDate:a.date!==t,right:`<div class="btn-row"><button class="btn sm ok" data-act="quickDone" data-id="${a.id}" aria-label="Done">${ic('check',16)}</button><button class="btn sm bad" data-act="quickNoshow" data-id="${a.id}" aria-label="No-show">${ic('x',16)}</button></div>`})).join('')}</div>
     ${review.length>6?`<p class="hint" style="margin-top:8px">and ${review.length-6} more. Mark these first and the rest show up here.</p>`:''}</section>`;
-  out+=remindersCard();
   out+=followUps();
   out+=`<section class="card"><div class="card-head"><h2 class="h2">Today's sessions</h2><a class="btn sm ghost" href="#calendar">${ic('cal',16)} Calendar</a></div>
     ${todays.length?`<div class="list">${todays.map(a=>apptRow(a)).join('')}</div>`:
     `<div class="empty"><div class="h2">A free day</div><p>Tap + to book a session.</p></div>`}</section>`;
+  out+=remindersCard();
   out+=goalCard();
   out+=`<div class="page-head"><h2 class="h2">Your numbers ${esc(P.label)}</h2>
     <div class="seg" role="tablist">${[['week','Week'],['month','Month'],['last','Last month'],['year','Year']].map(([k,l])=>`<button data-act="period" data-v="${k}" class="${UI.period===k?'on':''}">${l}</button>`).join('')}</div></div>
@@ -2331,19 +2331,21 @@ function remStatusDt(a){
 function autoSent(a){const r=REMLOG.get(a.id);return r&&r.appt_key===remKey(a)?r:null}
 function remindersDue(){
   const t=today(),tm=addDays(t,1),now=new Date(),hm=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
-  return S.appts.filter(a=>a.status==='scheduled'&&(a.date===tm||(a.date===t&&a.time>hm)))
+  return S.appts.filter(a=>a.status==='scheduled'&&a.date===tm)
     .filter(a=>{const c=getClient(a.clientId);return c&&c.phone&&a.reminded!==remKey(a)&&!(a.sms&&a.sms.ok&&a.sms.key===smsKey(a))&&!autoSent(a)})
     .sort((x,y)=>(x.date+x.time).localeCompare(y.date+y.time));
 }
 function remindersCard(){
   if(autoRemindOn()||String(S.settings.remindBefore)==='0')return'';
   const L=remindersDue();if(!L.length)return'';
-  const t=today();
-  return`<section class="card" id="rem-card"><div class="card-head"><div><h2 class="h2">Reminders to send</h2><div class="muted small">${L.length} session${L.length>1?'s':''} ${L.every(a=>a.date!==t)?'tomorrow':'coming up'} · one tap each on WhatsApp</div></div></div>
-    <div class="list">${L.slice(0,8).map(a=>apptRow(a,{showDate:a.date!==t,right:`<div class="btn-row" style="flex-wrap:nowrap"><button class="btn sm primary" data-act="remSend" data-id="${a.id}">${ic('chat',15)} Send</button><button class="btn sm ghost icon" data-act="remSkip" data-id="${a.id}" aria-label="Already reminded">${ic('check',15)}</button></div>`})).join('')}</div>
+  const shown=UI.remAll?L:L.slice(0,3);
+  return`<section class="card" id="rem-card"><div class="card-head"><div><h2 class="h2">Reminders to send</h2><div class="muted small">${L.length} session${L.length>1?'s':''} tomorrow · one tap each on WhatsApp</div></div></div>
+    <div class="list">${shown.map(a=>apptRow(a,{right:`<div class="btn-row" style="flex-wrap:nowrap"><button class="btn sm primary" data-act="remSend" data-id="${a.id}">${ic('chat',15)} Send</button><button class="btn sm ghost icon" data-act="remSkip" data-id="${a.id}" aria-label="Already reminded">${ic('check',15)}</button></div>`})).join('')}</div>
+    ${L.length>shown.length?`<button class="btn sm ghost block" style="margin-top:6px" data-act="remAll">Show all ${L.length}</button>`:''}
     ${cloudOn()?`<p class="hint" style="margin:10px 0 0">${isPro()?'Junctura can send these for you.':'With Junctura Pro these go out by themselves.'} <a href="#setup" data-act="autoRemindInfo">Automatic reminders</a></p>`:''}</section>`;
 }
 ACT.remSend=el=>{const a=S.appts.find(x=>x.id===el.dataset.id),c=a&&getClient(a.clientId);if(!c)return;a.reminded=remKey(a);save();openExt(waHref(c.phone,reminderText(a)));setTimeout(render,500)};
+ACT.remAll=()=>{UI.remAll=true;render()};
 ACT.remSkip=el=>{const a=S.appts.find(x=>x.id===el.dataset.id);if(!a)return;a.reminded=remKey(a);save();render()};
 ACT.autoRemindInfo=()=>{if(!needPro('remind'))return;UI.focusAuto=true;go('setup')};
 

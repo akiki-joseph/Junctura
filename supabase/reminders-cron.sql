@@ -11,3 +11,7 @@ select cron.schedule('junctura-reminders', '*/5 * * * *', $$
     timeout_milliseconds := 25000
   )
 $$);
+
+-- Keeps reminder records for 90 days only (the privacy policy says so).
+select cron.unschedule('junctura-reminder-log-cleanup') where exists (select 1 from cron.job where jobname = 'junctura-reminder-log-cleanup');
+select cron.schedule('junctura-reminder-log-cleanup', '17 3 * * *', $$ delete from public.reminder_log where sent_at < now() - interval '90 days' $$);
