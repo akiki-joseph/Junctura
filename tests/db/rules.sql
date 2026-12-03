@@ -48,6 +48,11 @@ do $$ begin
   if public.get_shared_program('wrong_token_aaaaaaaaaaaaa') is not null then raise exception 'a wrong link opened something'; end if;
   perform public.mark_program_done('tokenA_aaaaaaaaaaaaaaaaaa', current_date, array[0, 2]);
   perform public.mark_program_done('tokenA_aaaaaaaaaaaaaaaaaa', current_date - 30, array[1]);
+  perform public.rate_program_day('tokenA_aaaaaaaaaaaaaaaaaa', current_date, 4);
+  perform public.rate_program_day('tokenA_aaaaaaaaaaaaaaaaaa', current_date, 11);
+  perform public.rate_program_day('wrong_token_aaaaaaaaaaaaa', current_date, 2);
+  if public.get_shared_program('tokenA_aaaaaaaaaaaaaaaaaa') -> 'feedback' <> jsonb_build_object(current_date::text, 4) then
+    raise exception 'pain rating not recorded as expected: %', public.get_shared_program('tokenA_aaaaaaaaaaaaaaaaaa') -> 'feedback'; end if;
   if public.get_shared_program('tokenA_aaaaaaaaaaaaaaaaaa') -> 'done' <> jsonb_build_object(current_date::text, jsonb_build_array(0, 2)) then
     raise exception 'ticks were not recorded as expected: %', public.get_shared_program('tokenA_aaaaaaaaaaaaaaaaaa') -> 'done'; end if;
 end $$;

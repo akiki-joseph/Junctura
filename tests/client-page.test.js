@@ -57,6 +57,12 @@ test('send, open, tick, guided session, and the therapist sees the days', async 
   assert.equal(await c.textContent('#ring b'), '1/4');
   const mark = rpc.filter(x => x.fn === 'mark_program_done').pop();
   assert.deepEqual(mark.body.p_items, [0]);
+  // how it felt: appears once something is done; the rating goes to the cloud
+  assert.match(await c.textContent('#feel'), /How did it feel today/);
+  await c.click('#feel [data-feel="3"]');
+  await c.waitForTimeout(200);
+  assert.equal(await c.getAttribute('#feel [data-feel="3"]', 'aria-pressed'), 'true');
+  assert.deepEqual(rpc.filter(x => x.fn === 'rate_program_day').pop().body.p_pain, 3);
 
   await c.click('#go');
   await c.waitForTimeout(3700);
@@ -81,9 +87,10 @@ test('send, open, tick, guided session, and the therapist sees the days', async 
   await cctx.close();
 
   // back in the app
-  await page.evaluate(t => { const s = JSON.parse(localStorage.getItem('fakeServer')); s.shares[t].done = { [today()]: [0, 1], [addDays(today(), -2)]: [0] }; localStorage.setItem('fakeServer', JSON.stringify(s)); for (const k in ADH) delete ADH[k]; render(); }, token);
+  await page.evaluate(t => { const s = JSON.parse(localStorage.getItem('fakeServer')); s.shares[t].done = { [today()]: [0, 1], [addDays(today(), -2)]: [0] }; s.shares[t].feedback = { [addDays(today(), -2)]: 5, [today()]: 3 }; localStorage.setItem('fakeServer', JSON.stringify(s)); for (const k in ADH) delete ADH[k]; render(); }, token);
   await page.waitForTimeout(500);
   assert.match(await page.textContent('.adh'), /Done on 2 of the last 7 days/);
+  assert.match(await page.textContent('.adh'), /Pain after exercising 3\/10 today ↓ from 5/);
 
   // deleting the client takes the page down
   await page.evaluate(() => ACT.deleteClient({ dataset: { id: 'c-maya' } }));

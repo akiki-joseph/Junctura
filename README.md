@@ -32,7 +32,7 @@ GitHub builds the APK for free in the cloud; nothing needs installing on a compu
 * **Today** opens on a dial of the working day, like a goniometer: every session is an arc, a needle shows the time, and the middle counts down to the next client.
 * **Pain map**: tap where it hurts on a front and back body figure in each client's file (mild, moderate, severe).
 * **Exercise library**: 800 exercises in 40 areas. Numbers 1–500 are the clinic's rehabilitation catalogue in 25 areas (neck to hand dexterity, aquatic, return to sport, breathing and pelvic floor). Numbers 501–800 add 15 areas written for Junctura: vestibular and dizziness, knee replacement, ACL, hip replacement and shoulder repair progressions, gym machines and cables, free weights, plyometrics and agility, running drills, McKenzie and spinal stabilisation, nerve mobility, jaw (TMJ), falls prevention, pregnancy and postnatal, and stretching. Each exercise has an animated figure with a real body shape. The working muscles are drawn on the body in coral and glow brighter as the effort builds; a faint target pose and an arrow show where the movement goes; a caption says what to do at each moment (move slowly, hold, return slowly, relax). Each also has its movement cue and its supervision or advanced-stage label. Open it from **Clients → Exercise library**.
-* **Home exercises**: build a client's program from the library (3 sets × 12 reps by default, editable) or add your own. **Send to the client** puts it on a private web page and sends the link on WhatsApp. The client sees each exercise animated with its dose, cue and the muscles it works, can follow a guided session (it counts the reps, times the holds, rests between sets, can count out loud and keeps the screen on) and ticks each exercise when done. The program card in the app shows on which of the last 7 days the client did them. Changing the program updates the same link; deleting the client removes the page.
+* **Home exercises**: build a client's program from the library (3 sets × 12 reps by default, editable) or add your own. **Send to the client** puts it on a private web page and sends the link on WhatsApp. The client sees each exercise animated with its dose, cue and the muscles it works, can follow a guided session (it counts the reps, times the holds, rests between sets, can count out loud and keeps the screen on) ticks each exercise when done and rates how much pain they felt. The program card in the app shows on which of the last 7 days the client did them, and their latest pain rating. Changing the program updates the same link; deleting the client removes the page.
 * **Monthly goal**: set the income you want; a ring shows how far you are and how many more sessions it takes.
 * **Reach out**: birthdays to wish and clients who stopped coming, each with a ready message.
 * **Receipts**: send a receipt on WhatsApp after a paid session.
@@ -72,6 +72,16 @@ GitHub builds the APK for free in the cloud; nothing needs installing on a compu
 * **PIN lock**: the app asks for the PIN when it opens and after 3 minutes in the background.
 * **Backup and restore**: a backup file you can send to Google Drive, email or WhatsApp, and restore on a new phone.
 * Sample data to try the app with, which you can remove in one tap.
+
+## Launching
+
+[docs/LAUNCH.md](docs/LAUNCH.md) lists, in order, what is left to do in Google Play, RevenueCat, Meta (WhatsApp) and Supabase, with the exact clicks.
+
+## Plans and reminders
+
+* **Free trial** (30 days, everything) → **Free** (up to 20 clients, one-tap WhatsApp reminders) or **Junctura Pro** (unlimited clients, automatic WhatsApp reminders, client exercise pages, invoices and letters), sold in the app through Google Play and RevenueCat.
+* **Reminders to send** on the Today screen: tomorrow's sessions, one tap each opens WhatsApp with the message ready. Works on every phone and store.
+* **Automatic WhatsApp reminders** (Pro): Junctura's server sends them from Junctura's WhatsApp Business number at the chosen time, with the therapist's name and number in the message, even when the phone is off. The appointment shows whether each one went out.
 
 ## Two versions of the app
 
