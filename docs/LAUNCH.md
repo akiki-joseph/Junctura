@@ -9,11 +9,11 @@ Do them in this order. Each part says how long it takes.
 ## 1. This morning (10 minutes)
 
 **a. Merge the night's work.**
-Open https://github.com/akiki-joseph/junctura/compare/main...claude/launch-ready and merge it.
+Open https://github.com/akiki-joseph/Junctura/compare/main...claude/launch-ready and merge it.
 A new build appears in Releases about 5 minutes later.
 
 **b. Update the database.**
-1. Open https://github.com/akiki-joseph/junctura/blob/main/supabase/schema.sql and tap the copy button (two squares) above the code.
+1. Open https://github.com/akiki-joseph/Junctura/blob/main/supabase/schema.sql and tap the copy button (two squares) above the code.
 2. Supabase → SQL Editor → **+ New query** → paste → **Run**. It should say "Success". It is safe to run the whole file again.
 
 **c. Give your friend Pro for free** (so the trial ending never locks him out).
@@ -34,8 +34,8 @@ It should say "Success. 1 row" (if it says 0 rows, the email is not the one he s
 4. **The app file.** After that, every build makes `Junctura-play-aab-signed` (GitHub → Actions → newest "Build Junctura APK" → Artifacts). Download it and unzip it: inside is `Junctura.aab`.
 5. **Closed test (required for new personal accounts).** Testing → **Closed testing** → Create track → upload `Junctura.aab` → add at least **12 testers** (their Gmail addresses) → they must keep it installed for **14 days**. Then you can apply for production.
 6. **App content** (left menu → Policy → App content), use these:
-   - Privacy policy: `https://akiki-joseph.github.io/junctura/privacy.html`
-   - Account deletion URL: `https://akiki-joseph.github.io/junctura/delete-account.html`
+   - Privacy policy: `https://akiki-joseph.github.io/Junctura/privacy.html`
+   - Account deletion URL: `https://akiki-joseph.github.io/Junctura/delete-account.html`
    - Ads: **No**. Target audience: **18 and over**. Health apps: tick that it is a tool for health professionals (practice management), not medical advice.
    - Data safety: data collected = name, email, phone numbers, health info (entered by the professional), purchase history; encrypted in transit; users can delete their data; no data shared for advertising.
 7. **Store listing:** short description, full description, icon (`icons/xxxhdpi.png` scaled to 512×512 works), screenshots. Ask me and I will write the texts and make the screenshots.
@@ -78,7 +78,7 @@ These come from **Junctura's own WhatsApp number**, with the therapist's name an
 6. **Add a payment method** in WhatsApp Manager → Settings → Payment.
 7. **Supabase → Edge Functions → Secrets:** add `WHATSAPP_TOKEN` (the token) and `WHATSAPP_PHONE_NUMBER_ID` (the ID from step 3).
 8. **Put the functions on Supabase:** Supabase → your avatar → **Account → Access Tokens → Generate new token**, copy it. GitHub → Settings → Secrets and variables → Actions → New repository secret `SUPABASE_ACCESS_TOKEN`. Then GitHub → Actions → **Deploy the server functions** → **Run workflow**.
-9. **Start the 5-minute timer:** copy all of https://github.com/akiki-joseph/junctura/blob/main/supabase/reminders-cron.sql → Supabase SQL Editor → Run.
+9. **Start the 5-minute timer:** copy all of https://github.com/akiki-joseph/Junctura/blob/main/supabase/reminders-cron.sql → Supabase SQL Editor → Run.
 10. **Try it:** in the app, Settings → Client reminders → tick **Junctura sends them on WhatsApp** → "The evening before". Book a session tomorrow for yourself (your own number as the client) and wait for 8 pm. The session's details then show "WhatsApp sent by Junctura".
 
 ---
