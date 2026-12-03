@@ -1789,7 +1789,7 @@ let PROG=null;
    Junctura website (site/p/), which shows each exercise animated, counts the reps in a guided
    session and ticks the days it was done. The therapist sees those days on the program card.
    Without the cloud (or offline) the link carries the program itself after the #. */
-const SITE=String((window.PD_CONFIG||{}).siteUrl||'https://akiki-joseph.github.io/physiodesk/').replace(/\/?$/,'/');
+const SITE=String((window.PD_CONFIG||{}).siteUrl||'https://akiki-joseph.github.io/junctura/').replace(/\/?$/,'/');
 const STEP_WORDS={move:{go:'Move slowly',hold:'Pause',back:'Return slowly',rest:'Relax'},stretch:{go:'Ease into the stretch',hold:'Hold and breathe',back:'Release slowly',rest:'Relax'},iso:{go:'Tighten',hold:'Hold',back:'Let go',rest:'Relax'}};
 function stepWord(key,p){if(!PhysioAnim.motions[key])return'';const ph=PhysioAnim.phase(key,p);if(ph.kind==='loop')return'Keep a steady rhythm';const w=STEP_WORDS[ph.kind][ph.step];return ph.two&&ph.side?w+' · other side':w}
 function newToken(){const A='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789',b=new Uint8Array(24);crypto.getRandomValues(b);return[...b].map(x=>A[x%A.length]).join('')}
