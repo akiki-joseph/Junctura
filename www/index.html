@@ -374,6 +374,33 @@ button.row[disabled]{opacity:.45}
 .card .cloudchip{background:var(--sunk);color:var(--muted)}
 .cloudchip.ok{color:var(--ok)}.cloudchip.error,.cloudchip.offline{color:var(--warn)}
 
+/* ---------- plans and paywall ---------- */
+.plan-row{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:var(--sunk)}
+.plan-row .info{flex:1;min-width:0}
+.plan-row.pro{background:linear-gradient(120deg,var(--primary-soft),transparent)}
+.paywall{gap:16px}
+.pay-hero{position:relative;margin:-20px -18px 0;padding:28px 22px 24px;border-radius:26px 26px 0 0;background:var(--ink);color:#fff;text-align:center;overflow:hidden;
+  background-image:radial-gradient(90% 80% at 100% 0%,rgb(91 75 255/.55),transparent 62%),radial-gradient(70% 70% at 0% 100%,rgb(46 230 166/.18),transparent 60%)}
+.pay-hero h2{font-family:var(--f-display);font-size:26px;font-weight:700;letter-spacing:-.02em;margin:12px 0 6px}
+.pay-hero p{margin:0;color:#c9cbe0;font-size:15px}
+.pay-logo{width:52px;height:52px;border-radius:16px;display:inline-grid;place-items:center;box-shadow:0 10px 30px rgb(91 75 255/.5)}
+.pay-x{position:absolute;top:10px;right:10px;color:#fff}
+.pay-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.pay-list li{display:flex;gap:12px;align-items:flex-start}
+.pay-list li>span:last-child{display:flex;flex-direction:column}
+.pay-list li span span{color:var(--muted);font-size:13.5px}
+.pay-ic{width:36px;height:36px;border-radius:12px;background:var(--primary-soft);color:var(--primary);display:grid;place-items:center;flex:none}
+.plan-opts{display:flex;flex-direction:column;gap:8px}
+.plan-opt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:13px 14px;border-radius:16px;border:1.5px solid var(--line);background:var(--surface)}
+.plan-opt .info{flex:1;display:flex;flex-direction:column}
+.plan-opt .info span{color:var(--muted);font-size:14px}
+.plan-opt .radio{width:20px;height:20px;border-radius:50%;border:2px solid var(--line);flex:none}
+.plan-opt.on{border-color:var(--primary);background:var(--primary-soft)}
+.plan-opt.on .radio{border:6px solid var(--primary)}
+.auto-rem{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:16px;border:1.5px dashed var(--line)}
+.auto-rem.on{border-style:solid;border-color:var(--primary);background:var(--primary-soft)}
+.auto-rem .chk>span{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
+
 .bigicon{width:76px;height:76px;border-radius:24px;display:grid;place-items:center;background:var(--primary-soft);color:var(--primary)}
 .bigicon.ok{background:var(--ok-soft);color:var(--ok)}
 
@@ -463,7 +490,7 @@ function defaults(){return{
   v:1,
   settings:{therapist:'',currency:'$',cc:'961',startHour:8,endHour:20,slot:45,weekStart:1,clock:'12',theme:'auto',pinHash:'',autoLock:true,onboarded:false,lastBackup:'',
     remindBefore:'60',goal:0,remindMode:'sms',smsAsked:false,calSync:false,calId:'',calName:'',notifAsked:false,lastPlace:'',
-    reminder:'Hello {name}, just a reminder of your physiotherapy session {day} at {time}. See you soon!'},
+    reminder:'Hello {name}, just a reminder of your physiotherapy session {day} at {time}. See you soon!',autoRemind:false,autoBefore:'eve',tz:''},
   places:[{id:'own',name:'Private (no clinic)',cut:0,fee:0,own:true},{id:'p1',name:'Clinic',cut:30,fee:15}],
   calTrash:[],
   services:[
@@ -560,6 +587,7 @@ alert:'<path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18v.01"/>',
 pulse:'<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>',
 mail:'<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/>',
 share:'<circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4M8.2 13.2l7.6 4"/>',
+info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/>',
 eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
 gift:'<rect x="3" y="9" width="18" height="12" rx="2"/><path d="M12 9v12M3 13h18M12 9C10 5 6.5 5 6.5 7.2S9.5 9 12 9zM12 9c2-4 5.5-4 5.5-1.8S14.5 9 12 9z"/>',
 move:'<circle cx="14" cy="4.5" r="2"/><path d="M8 21l3-6 3 2v4M11 15l1-6 4 3 3-1M12 9l-3.5 1.2L6 13"/>',
@@ -683,6 +711,7 @@ function viewToday(){
     ${review.length>1?`<button class="btn sm ok" data-act="reviewAllDone">${ic('check',16)} All done & paid</button>`:''}</div>
     <div class="list">${review.slice(0,6).map(a=>apptRow(a,{showDate:a.date!==t,right:`<div class="btn-row"><button class="btn sm ok" data-act="quickDone" data-id="${a.id}" aria-label="Done">${ic('check',16)}</button><button class="btn sm bad" data-act="quickNoshow" data-id="${a.id}" aria-label="No-show">${ic('x',16)}</button></div>`})).join('')}</div>
     ${review.length>6?`<p class="hint" style="margin-top:8px">and ${review.length-6} more. Mark these first and the rest show up here.</p>`:''}</section>`;
+  out+=remindersCard();
   out+=followUps();
   out+=`<section class="card"><div class="card-head"><h2 class="h2">Today's sessions</h2><a class="btn sm ghost" href="#calendar">${ic('cal',16)} Calendar</a></div>
     ${todays.length?`<div class="list">${todays.map(a=>apptRow(a)).join('')}</div>`:
@@ -1038,6 +1067,7 @@ function viewSettings(){
     <div>${S.services.map(v=>`<div class="svc-row" style="--svc:${v.color}"><span class="dot"></span><div class="info"><b>${esc(v.name)}</b><div class="muted small">${v.duration} min</div></div><b class="num">${money(v.price)}</b><button class="btn sm ghost icon" data-act="editService" data-id="${v.id}" aria-label="Edit ${esc(v.name)}">${ic('edit',16)}</button></div>`).join('')}</div></section>
   <div class="grid2">
   <section class="card set-list"><h2 class="h2">Client reminders</h2>
+    ${autoRemindSettings()}
     <label class="fld"><span>Remind me to message the client</span><select id="set-remindBefore" data-change="setting" data-k="remindBefore">${[['0','Off'],['30','30 minutes before'],['60','1 hour before'],['120','2 hours before'],['180','3 hours before'],['eve','The evening before, at 8 pm']].map(([v,l])=>`<option value="${v}" ${String(s.remindBefore)===v?'selected':''}>${l}</option>`).join('')}</select></label>
     ${smsAvailable()?`<label class="fld"><span>How</span><select id="set-remindMode" data-change="setting" data-k="remindMode"><option value="sms" ${s.remindMode==='sms'?'selected':''}>Send an SMS automatically</option><option value="whatsapp" ${s.remindMode!=='sms'?'selected':''}>Notify me to send it on WhatsApp</option></select></label>`:''}
     ${s.remindMode==='sms'&&smsAvailable()?`<p class="hint">The phone sends the SMS by itself from your number, even when the app is closed, and shows you a "Reminder SMS sent" notification. Normal SMS rates of your line apply.${isNative()?'':' (Works in the installed app.)'}</p>
@@ -1122,6 +1152,7 @@ function apptDetail(a){
   <dl class="kv"><dt>Where</dt><dd>${esc(pl.name)}${pl.own?'':a.kind==='clinic'?' · clinic’s client':' · your client'}</dd>
     ${a.kind==='clinic'&&!pl.own?`<dt>Clinic pays you</dt><dd>${money(a.price)}</dd>`:`<dt>Client pays</dt><dd>${money(a.price)}</dd>${+a.cut?`<dt>Clinic keeps</dt><dd>−${money(a.cut)}${a.cutPct?` (${a.cutPct}%)`:''}</dd><dt>You get</dt><dd>${money(earn(a))}</dd>`:''}`}
     ${+a.cost?`<dt>Session cost</dt><dd>−${money(a.cost)}</dd>`:''}<dt>Your profit</dt><dd>${money(profit)}</dd>
+    ${a.sms?'':remStatusDt(a)}
     ${a.sms?`<dt>Reminder</dt><dd style="color:${a.sms.ok?'var(--ok)':'var(--bad)'}">${a.sms.ok?'SMS sent':'SMS not sent'} ${esc(/^(Today|Yesterday|Tomorrow)$/.test(relDay(ymd(new Date(a.sms.at))))?relDay(ymd(new Date(a.sms.at))).toLowerCase():'on '+relDay(ymd(new Date(a.sms.at))))} at ${fmtT(pad(new Date(a.sms.at).getHours())+':'+pad(new Date(a.sms.at).getMinutes()))}${a.sms.ok?'':' · '+esc(a.sms.error)}</dd>`:''}<dt>Length</dt><dd>${a.duration} min</dd>${c?.phone?`<dt>Phone</dt><dd>${esc(c.phone)}</dd>`:''}${a.notes?`<dt>Notes</dt><dd style="font-weight:500;white-space:pre-wrap">${esc(a.notes)}</dd>`:''}</dl>
   <div class="btn-row">
     ${c?.phone?`<a class="btn soft" href="${waHref(c.phone,reminderText(a))}" data-ext target="_blank" rel="noopener">${ic('chat',16)} Remind</a><a class="btn soft" href="${telHref(c.phone)}" data-ext>${ic('phone',16)} Call</a>`:''}
@@ -1373,7 +1404,8 @@ const FORMS={
     const name=String(fd.get('clientName')||'').trim();if(!name){toast('Type the client name');return}
     let c=getClient(fd.get('clientId'));
     if(!c||c.name.toLowerCase()!==name.toLowerCase()){c=S.clients.find(x=>x.name.toLowerCase()===name.toLowerCase());
-      if(!c){c={id:uid(),name,phone:String(fd.get('phone')||'').trim(),createdAt:today()};S.clients.push(c)}}
+      if(!c){if(!isPro()&&S.clients.filter(x=>!x.demo).length>=FREE_CLIENTS){needPro('clients');return}
+        c={id:uid(),name,phone:String(fd.get('phone')||'').trim(),createdAt:today()};S.clients.push(c)}}
     const pl=getPlace(fd.get('placeId')),kind=pl.own?'private':(fd.get('kind')||'private'),price=+fd.get('price')||0;
     const pct=kind==='private'?(+pl.cut||0):0;
     const base={clientId:c.id,serviceId:fd.get('serviceId'),placeId:pl.id,kind,date:fd.get('date'),time:fd.get('time'),duration:Math.max(5,+fd.get('duration')||45),
@@ -1397,6 +1429,7 @@ const FORMS={
     const o={};for(const k of['name','phone','email','dob','gender','condition','referral','address','notes'])o[k]=String(fd.get(k)||'').trim();
     if(!o.name){toast('Type the client name');return}
     let id=f.dataset.id;
+    if(!id&&!isPro()&&S.clients.filter(c=>!c.demo).length>=FREE_CLIENTS){needPro('clients');return}
     if(id)Object.assign(getClient(id),o);else{id=uid();S.clients.push({id,...o,createdAt:today()})}
     save();closeModal(()=>{if(!f.dataset.id)go('client-'+id)});render();toast('Saved');
   },
@@ -1774,10 +1807,10 @@ async function progLink(c){
 function progMessage(c,link){const p=c.program,first=(c.name||'').split(' ')[0],me=S.settings.docName||S.settings.therapist||'';
   return`Hi ${first}, here are your home exercises. Open the link to see how to do each one, step by step, and tick them off when they’re done:\n${link}\n\nHow often: ${p.freq||'Every day'}.${p.note?`\n${p.note}`:''}\nStop any exercise that causes sharp pain and tell me.${me?`\n${me}`:''}`}
 function openExt(url){if(isNative()){location.href=url;return}const w=window.open(url,'_blank');if(w)w.opener=null;else location.href=url}
-ACT.progSend=async el=>{const c=getClient(el.dataset.id);el.disabled=true;
+ACT.progSend=async el=>{if(!needPro('pages'))return;const c=getClient(el.dataset.id);el.disabled=true;
   try{const link=await progLink(c);openExt(waHref(c.phone,progMessage(c,link)));if(!link.includes('#t='))toast('Sent with the program inside the link (no cloud connection)')}
   finally{el.disabled=false;setTimeout(render,600)}};
-ACT.progShare=async el=>{const c=getClient(el.dataset.id);el.disabled=true;
+ACT.progShare=async el=>{if(!needPro('pages'))return;const c=getClient(el.dataset.id);el.disabled=true;
   try{const link=await progLink(c),text=progMessage(c,link),Cap=window.Capacitor;
     if(isNative()&&Cap.Plugins&&Cap.Plugins.Share){try{await Cap.Plugins.Share.share({title:'Home exercises',text,dialogTitle:'Send the exercise page'})}catch(e){}}
     else if(navigator.share){try{await navigator.share({title:'Home exercises',text})}catch(e){}}
@@ -2023,8 +2056,8 @@ async function makeInvoice(c,appts,kind){
     sign:true};
   const cv=await renderDoc(d);await shareImage(`${isRec?'Receipt':'Invoice'} ${num} ${c.name}.png`,cv);
 }
-ACT.invoiceAppt=el=>{const a=S.appts.find(x=>x.id===el.dataset.id);closeModal(()=>makeInvoice(getClient(a.clientId),[a]))};
-ACT.invoiceClient=el=>{const c=getClient(el.dataset.id);const st=clientStats(c.id);const m=today().slice(0,7);
+ACT.invoiceAppt=el=>{if(!needPro('docs'))return;const a=S.appts.find(x=>x.id===el.dataset.id);closeModal(()=>makeInvoice(getClient(a.clientId),[a]))};
+ACT.invoiceClient=el=>{if(!needPro('docs'))return;const c=getClient(el.dataset.id);const st=clientStats(c.id);const m=today().slice(0,7);
   const unpaid=st.A.filter(a=>countsIncome(a)&&!a.paid),month=st.A.filter(a=>countsIncome(a)&&a.date.startsWith(m)),last=st.A.filter(countsIncome).slice(-1);
   openModal(`<div class="form"><div class="card-head" style="margin:0"><div><h2 class="h2">Invoice or receipt</h2><div class="muted small">${esc(c.name)}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
     <div class="list">${[['unpaid','Unpaid sessions',unpaid],['month','This month’s sessions',month],['last','Last session',last]].map(([k,l,L])=>`<button class="row" data-act="invPick" data-id="${c.id}" data-k="${k}" ${L.length?'':'disabled'}><div class="info"><b>${l}</b><span>${L.length} session${L.length===1?'':'s'} · ${money(sum(L,a=>+a.price))}</span></div>${ic('right',18)}</button>`).join('')}</div></div>`)};
@@ -2038,7 +2071,7 @@ function letterModal(c,kind){
     <p class="hint">The letter adds the diagnosis, sessions attended, outcome measures, goals and home program by itself.</p>
     <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('note',16)} Make letter</button></div></form>`);
 }
-ACT.letter=el=>letterModal(getClient(el.dataset.id),el.dataset.kind);
+ACT.letter=el=>needPro('docs')&&letterModal(getClient(el.dataset.id),el.dataset.kind);
 FORMS.letter=async(f,fd)=>{
   const c=getClient(f.dataset.id),kind=f.dataset.kind,p=c.plan||{};const{done}=planSessions(c);const st=clientStats(c.id);
   const ser=measureSeries(c.id).filter(s=>s.pts.length);
@@ -2126,6 +2159,7 @@ function localRecords(){
   return out;
 }
 async function pushChanges(){
+  keepTimeZone();
   const cur=localRecords(),rows=[],uid=SESSION.user.id;
   for(const[key,r]of cur){const h=hashStr(JSON.stringify(r.data));if(SYNC.hashes[key]!==h)rows.push({row:{user_id:uid,kind:r.kind,id:r.id,data:r.data,deleted:false},key,h})}
   for(const key in SYNC.hashes)if(!cur.has(key)){const i=key.indexOf(':');rows.push({row:{user_id:uid,kind:key.slice(0,i),id:key.slice(i+1),data:{},deleted:true},key,h:null})}
@@ -2181,6 +2215,7 @@ async function cloudSync(){
     }else{await pushChanges();changed=await pullChanges()}
     if(changed){S=migrate(S);saveQuiet();scheduleSync();const a=document.activeElement;if(!stack.length&&!(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)))render()}
     setCloud('ok');
+    if(S.settings.autoRemind){const n=REMLOG.size;loadRemLog().then(()=>{if(REMLOG.size!==n&&!stack.length&&route().tab==='today')render()})}
   }catch(e){setCloud(navigator.onLine===false?'offline':'error',e&&e.message||String(e))}
   cloudBusy=false;if(cloudAgain){cloudAgain=false;cloudSync()}
 }
@@ -2189,8 +2224,150 @@ function cloudBadge(){
   const s=CLOUD.state,t=s==='syncing'?'Syncing':s==='ok'?'Synced':s==='offline'?'Offline':s==='error'?'Not synced':'';
   return`<span id="cloud-state" class="cloudchip ${s}" title="${esc(CLOUD.err||t)}">${ic(s==='error'||s==='offline'?'alert':s==='ok'?'check':'repeat',13)}<span>${t}</span></span>`;
 }
-async function loadProfile(){try{const{data}=await sb().from('profiles').select('name,plan,trial_ends').eq('id',SESSION.user.id).maybeSingle();PROFILE=data||null}catch(e){}}
+async function loadProfile(){try{const{data,error}=await sb().from('profiles').select('name,plan,trial_ends,pro_until').eq('id',SESSION.user.id).maybeSingle();if(error)throw error;PROFILE=data||null;savePlan()}catch(e){}}
 function trialLeft(){if(!PROFILE||PROFILE.plan!=='trial')return null;return Math.max(0,Math.ceil((new Date(PROFILE.trial_ends)-Date.now())/864e5))}
+/* ================= plans: free, trial and Pro ================= */
+/* The plan comes from the server (profiles: plan, trial_ends, pro_until), set by the sign-up trigger
+   and by the store webhook (supabase/functions/revenuecat-webhook). The app only reads it, and keeps
+   the last copy so an offline phone keeps the same features. Without the cloud everything is open. */
+const PRO_FEATURES=[
+  ['users','Unlimited clients','Free accounts keep up to '+'20'+' clients'],
+  ['chat','Automatic WhatsApp reminders','Sent for you, even with the app closed'],
+  ['move','Client exercise pages','Animated exercises, guided sessions, and the days they did them'],
+  ['wallet','Invoices, receipts and letters','Branded, ready to send to clients and doctors'],
+];
+const FREE_CLIENTS=20;
+const PLAN_KEY='physiodesk.plan';
+try{const p=JSON.parse(localStorage.getItem(PLAN_KEY)||'null');if(p&&!PROFILE)PROFILE=p}catch(e){}
+function proUntil(){return PROFILE&&PROFILE.pro_until?new Date(PROFILE.pro_until).getTime():0}
+function isPro(){
+  if(!cloudOn())return true;
+  if(!PROFILE)return true;                       // not known yet: never block someone offline
+  if(PROFILE.plan==='pro'||proUntil()>Date.now())return true;
+  return PROFILE.plan==='trial'&&new Date(PROFILE.trial_ends).getTime()>Date.now();
+}
+function planLabel(){
+  if(!PROFILE)return'';
+  if(PROFILE.plan==='pro'||proUntil()>Date.now())return'Junctura Pro';
+  const t=trialLeft();return t?`Free trial · ${t} day${t>1?'s':''} left`:'Free plan';
+}
+// Pro feature gate: true when allowed, otherwise shows what Pro adds
+function needPro(why){if(isPro())return true;paywall(why);return false}
+
+/* ---------- the paywall ---------- */
+const RCP=()=>isNative()&&window.Capacitor.Plugins&&window.Capacitor.Plugins.Purchases;
+let RC_USER='';
+async function rcReady(){
+  const P=RCP(),key=CFG.revenuecatKey;if(!P||!key||!SESSION)return null;
+  if(!RC_USER){await P.configure({apiKey:key,appUserID:SESSION.user.id});RC_USER=SESSION.user.id}
+  else if(RC_USER!==SESSION.user.id){await P.logIn({appUserID:SESSION.user.id});RC_USER=SESSION.user.id}
+  return P;
+}
+const PLAN_PRICES={annual:'$79.99 / year',monthly:'$9.99 / month'};
+let PAY={pkgs:null,pick:'annual'};
+async function paywall(why){
+  PAY={pkgs:null,pick:'annual',why:why||''};
+  openModal(paywallHtml(),async()=>{
+    try{const P=await rcReady();if(!P)return;const o=await P.getOfferings();const L=(o&&o.current&&o.current.availablePackages)||[];
+      PAY.pkgs={};for(const p of L){const t=String(p.packageType||p.identifier||'').toLowerCase();if(/annual|year/.test(t))PAY.pkgs.annual=p;else if(/month/.test(t))PAY.pkgs.monthly=p}
+      replaceModal(paywallHtml());
+    }catch(e){console.warn('offerings',e)}
+  });
+}
+function paywallHtml(){
+  const store=!!(RCP()&&CFG.revenuecatKey),pk=PAY.pkgs||{};
+  const price=k=>pk[k]&&pk[k].product?pk[k].product.priceString+(k==='annual'?' / year':' / month'):PLAN_PRICES[k];
+  const opt=(k,label,note)=>`<button type="button" class="plan-opt ${PAY.pick===k?'on':''}" data-act="payPick" data-k="${k}" aria-pressed="${PAY.pick===k}"><span class="radio"></span><span class="info"><b>${label}</b><span>${esc(price(k))}</span></span>${note?`<span class="badge b-paid">${note}</span>`:''}</button>`;
+  const why={clients:`Free accounts keep up to ${FREE_CLIENTS} clients.`,pages:'Client exercise pages are part of Pro.',docs:'Invoices, receipts and letters are part of Pro.',remind:'Automatic WhatsApp reminders are part of Pro.'}[PAY.why]||'';
+  return`<div class="form paywall">
+    <div class="pay-hero"><button type="button" class="btn icon ghost pay-x" data-act="close" aria-label="Close">${ic('x')}</button>
+      <span class="logo pay-logo">${jmark(26)}</span><h2>Junctura Pro</h2><p>${why?esc(why)+' ':''}Run your whole practice from your phone.</p></div>
+    <ul class="pay-list">${PRO_FEATURES.map(([i,t,s])=>`<li><span class="pay-ic">${ic(i,18)}</span><span><b>${t}</b><span>${s}</span></span></li>`).join('')}</ul>
+    <div class="plan-opts">${opt('annual','Yearly','Save 33%')}${opt('monthly','Monthly','')}</div>
+    ${store?`<button type="button" class="btn primary block" data-act="payBuy">${PAY.busy?'Opening Google Play…':'Continue'}</button>
+      <button type="button" class="btn ghost block" data-act="payRestore">Restore purchases</button>
+      <p class="hint" style="text-align:center;margin:0">Billed by ${window.Capacitor&&Capacitor.getPlatform&&Capacitor.getPlatform()==='ios'?'the App Store':'Google Play'}. Renews automatically; cancel any time in your store's subscriptions. <a href="${SITE}terms.html" data-ext target="_blank" rel="noopener">Terms</a> · <a href="${SITE}privacy.html" data-ext target="_blank" rel="noopener">Privacy</a></p>`
+    :`<div class="banner">${ic('info')}<div style="flex:1;min-width:0"><b>Pro is sold in the Google Play version</b><span class="small">This copy of Junctura can't take payments. Write to <a href="mailto:junctura.app@gmail.com">junctura.app@gmail.com</a> to upgrade.</span></div></div>`}
+  </div>`;
+}
+ACT.payPick=el=>{PAY.pick=el.dataset.k;replaceModal(paywallHtml())};
+ACT.payBuy=async()=>{
+  const P=await rcReady().catch(()=>null);const pkg=PAY.pkgs&&PAY.pkgs[PAY.pick];
+  if(!P||!pkg){toast('The store is not ready yet. Try again in a moment.');return}
+  PAY.busy=true;replaceModal(paywallHtml());
+  try{const r=await P.purchasePackage({aPackage:pkg});proGranted(r&&r.customerInfo)}
+  catch(e){if(!(e&&(e.userCancelled||String(e.code)==='1')))toast('The purchase did not go through: '+(e&&e.message||e))}
+  finally{PAY.busy=false;if(stack.length)replaceModal(paywallHtml())}
+};
+ACT.payRestore=async()=>{const P=await rcReady().catch(()=>null);if(!P)return;
+  try{const r=await P.restorePurchases();if(!proGranted(r&&r.customerInfo))toast('No Junctura Pro purchase found on this store account.')}catch(e){toast('Could not restore: '+(e&&e.message||e))}};
+// the store confirmed Pro: open it now; the server copy follows from the store's webhook
+function proGranted(info){
+  const ent=info&&info.entitlements&&info.entitlements.active&&info.entitlements.active.pro;if(!ent)return false;
+  PROFILE={...(PROFILE||{}),plan:'pro',pro_until:ent.expirationDate||null};savePlan();
+  closeModal(()=>{render();toast('Welcome to Junctura Pro')});
+  setTimeout(()=>loadProfile().then(render),8000);return true;
+}
+function savePlan(){try{localStorage.setItem(PLAN_KEY,JSON.stringify(PROFILE))}catch(e){}}
+
+/* ================= client reminders ================= */
+/* Free: a "Reminders to send" card, one tap each on WhatsApp (works on every phone and store).
+   Pro: Junctura's server sends them on WhatsApp by itself (supabase/functions/send-reminders);
+   the app shows which ones went out (reminder_log). */
+const remKey=a=>a.date+' '+a.time;
+function autoRemindOn(){return cloudOn()&&!!SESSION&&!!S.settings.autoRemind&&isPro()}
+let REMLOG=new Map();
+async function loadRemLog(){
+  if(!cloudOn()||!SESSION||!S.settings.autoRemind)return;
+  try{const{data,error}=await sb().from('reminder_log').select('appt_id,appt_key,status,sent_at,error').gte('sent_at',new Date(Date.now()-14*864e5).toISOString());
+    if(error)throw error;REMLOG=new Map((data||[]).map(r=>[r.appt_id,r]))}catch(e){}
+}
+function remStatusDt(a){
+  const r=autoSent(a),when=t=>{const d=new Date(t),rd=relDay(ymd(d));return(/^(Today|Yesterday|Tomorrow)$/.test(rd)?rd.toLowerCase():fmtD(ymd(d),{day:'numeric',month:'short'}))+' '+fmtT(String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'))};
+  if(r)return`<dt>Reminder</dt><dd style="color:${r.status==='sent'?'var(--ok)':'var(--bad)'}">${r.status==='sent'?'WhatsApp sent by Junctura '+esc(when(r.sent_at)):'Not sent: '+esc(r.error||'WhatsApp refused it')}</dd>`;
+  if(a.reminded===remKey(a))return`<dt>Reminder</dt><dd style="color:var(--ok)">Sent</dd>`;
+  return'';
+}
+function autoSent(a){const r=REMLOG.get(a.id);return r&&r.appt_key===remKey(a)?r:null}
+function remindersDue(){
+  const t=today(),tm=addDays(t,1),now=new Date(),hm=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+  return S.appts.filter(a=>a.status==='scheduled'&&(a.date===tm||(a.date===t&&a.time>hm)))
+    .filter(a=>{const c=getClient(a.clientId);return c&&c.phone&&a.reminded!==remKey(a)&&!(a.sms&&a.sms.ok&&a.sms.key===smsKey(a))&&!autoSent(a)})
+    .sort((x,y)=>(x.date+x.time).localeCompare(y.date+y.time));
+}
+function remindersCard(){
+  if(autoRemindOn()||String(S.settings.remindBefore)==='0')return'';
+  const L=remindersDue();if(!L.length)return'';
+  const t=today();
+  return`<section class="card" id="rem-card"><div class="card-head"><div><h2 class="h2">Reminders to send</h2><div class="muted small">${L.length} session${L.length>1?'s':''} ${L.every(a=>a.date!==t)?'tomorrow':'coming up'} · one tap each on WhatsApp</div></div></div>
+    <div class="list">${L.slice(0,8).map(a=>apptRow(a,{showDate:a.date!==t,right:`<div class="btn-row" style="flex-wrap:nowrap"><button class="btn sm primary" data-act="remSend" data-id="${a.id}">${ic('chat',15)} Send</button><button class="btn sm ghost icon" data-act="remSkip" data-id="${a.id}" aria-label="Already reminded">${ic('check',15)}</button></div>`})).join('')}</div>
+    ${cloudOn()?`<p class="hint" style="margin:10px 0 0">${isPro()?'Junctura can send these for you.':'With Junctura Pro these go out by themselves.'} <a href="#setup" data-act="autoRemindInfo">Automatic reminders</a></p>`:''}</section>`;
+}
+ACT.remSend=el=>{const a=S.appts.find(x=>x.id===el.dataset.id),c=a&&getClient(a.clientId);if(!c)return;a.reminded=remKey(a);save();openExt(waHref(c.phone,reminderText(a)));setTimeout(render,500)};
+ACT.remSkip=el=>{const a=S.appts.find(x=>x.id===el.dataset.id);if(!a)return;a.reminded=remKey(a);save();render()};
+ACT.autoRemindInfo=()=>{if(!needPro('remind'))return;UI.focusAuto=true;go('setup')};
+
+// the automatic reminders part of Settings → Client reminders
+function autoRemindSettings(){
+  if(!cloudOn())return'';
+  const s=S.settings,on=!!s.autoRemind;
+  return`<div class="auto-rem ${on?'on':''}" id="auto-rem">
+    <label class="chk"><input type="checkbox" id="set-autoRemind" data-change="autoRemind" ${on?'checked':''}> <span><b>Junctura sends them on WhatsApp</b> <span class="badge b-paid">Pro</span></span></label>
+    <p class="hint" style="margin:0">Sent by Junctura's server, even when your phone is off. The message comes from Junctura's WhatsApp number, with your name and your number in it, so clients reply to you.</p>
+    ${on?`<label class="fld"><span>When</span><select id="set-autoBefore" data-change="setting" data-k="autoBefore">${[['120','2 hours before'],['180','3 hours before'],['eve','The evening before, at 8 pm'],['1440','24 hours before']].map(([v,l])=>`<option value="${v}" ${String(s.autoBefore||'eve')===v?'selected':''}>${l}</option>`).join('')}</select></label>
+      ${s.docPhone?'':`<div class="banner">${ic('alert')}<div style="flex:1;min-width:0"><b>Add your phone number</b><span class="small">It goes in each reminder so clients can reach you. Settings → Documents → Phone.</span></div></div>`}
+      ${isPro()?'':`<div class="banner">${ic('alert')}<div style="flex:1;min-width:0"><b>Paused: your Pro plan has ended</b><span class="small">Reminders start again when you renew.</span></div><button class="btn sm" data-act="openPaywall">See Pro</button></div>`}`:''}
+  </div>`;
+}
+CHANGE.autoRemind=el=>{
+  if(el.checked&&!needPro('remind')){el.checked=false;return}
+  S.settings.autoRemind=el.checked;if(el.checked&&!S.settings.autoBefore)S.settings.autoBefore='eve';
+  save();scheduleSync();render();toast(el.checked?'Junctura will send your reminders on WhatsApp':'Automatic reminders off');
+};
+ACT.openPaywall=()=>paywall('');
+// the server needs the phone's time zone to send reminders at the right local time
+function keepTimeZone(){try{const z=Intl.DateTimeFormat().resolvedOptions().timeZone;if(z&&S.settings.tz!==z){S.settings.tz=z;saveQuiet()}}catch(e){}}
+
 function wipeLocal(){try{localStorage.removeItem(KEY);localStorage.removeItem(SYNC_KEY)}catch(e){}SYNC={uid:'',lastPull:'',hashes:{}};S=defaults();saveQuiet()}
 
 /* ---------- sign in / create account ---------- */
@@ -2341,7 +2518,8 @@ function accountCard(){
   if(!cloudOn())return`<section class="card set-list"><h2 class="h2">Account</h2><p class="hint">This copy of Junctura keeps everything on this phone only.</p>${legalLinks()}</section>`;
   const t=trialLeft(),last=CLOUD.at?Math.round((Date.now()-CLOUD.at)/60000):null;
   return`<section class="card set-list"><div class="card-head" style="margin:0"><div><h2 class="h2">Account</h2><div class="muted small">${esc(SESSION?SESSION.user.email:'')}</div></div>${cloudBadge()}</div>
-    ${PROFILE?`<div class="svc-row" style="border:0;padding:0"><span class="info"><b>${PROFILE.plan==='trial'?'Free trial':esc(PROFILE.plan[0].toUpperCase()+PROFILE.plan.slice(1))+' plan'}</b><div class="muted small">${t!=null?(t?t+' day'+(t>1?'s':'')+' left':'Trial ended'):'Active'}</div></span></div>`:''}
+    ${PROFILE?`<div class="plan-row ${isPro()?'pro':''}"><span class="info"><b>${esc(planLabel())}</b><div class="muted small">${PROFILE.plan==='pro'||proUntil()>Date.now()?(proUntil()?'Renews or ends on '+esc(fmtD(ymd(new Date(proUntil())),{day:'numeric',month:'long',year:'numeric'})):'All Pro features are on'):isPro()?'Every Pro feature is open during the trial':'Upgrade for unlimited clients, automatic reminders, exercise pages and documents'}</div></span>
+      ${PROFILE.plan==='pro'||proUntil()>Date.now()?(RCP()?`<a class="btn sm" href="https://play.google.com/store/account/subscriptions" data-ext target="_blank" rel="noopener">Manage</a>`:''):`<button class="btn sm primary" data-act="openPaywall">${isPro()?'See Pro':'Upgrade'}</button>`}</div>`:''}
     <p class="hint">Your data is saved in your account and on this phone. ${last!=null?'Last synced '+(last<1?'just now':last+' min ago')+'.':''}${CLOUD.state==='error'?' Last try failed: '+esc(CLOUD.err):''}</p>
     <div class="btn-row"><button class="btn" data-act="syncNow">${ic('repeat',15)} Sync now</button><button class="btn" data-act="changePass">${ic('lock',15)} Change password</button><button class="btn" data-act="signOut">Sign out</button></div>
     <button class="btn sm bad" style="align-self:flex-start" data-act="deleteAccount">${ic('trash',14)} Delete my account</button>${legalLinks()}</section>`;
@@ -2432,6 +2610,7 @@ async function syncReminders(){
   const pend=(await L.getPending()).notifications||[];
   if(pend.length)await L.cancel({notifications:pend.map(n=>({id:n.id}))});
   const SP=SMSP();
+  if(autoRemindOn()){if(SP)await SP.cancelAll();return}
   if(String(S.settings.remindBefore||'0')==='0'){if(SP)await SP.cancelAll();return}
   if(S.settings.remindMode==='sms'&&SP&&await smsCheck()){
     const now=Date.now();
@@ -2555,6 +2734,7 @@ function welcome(){
 
 /* ================= boot ================= */
 applyTheme();
+keepTimeZone();
 render();
 const cloudMode=bootCloud();
 if(S.settings.pinHash)lockNow();

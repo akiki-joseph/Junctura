@@ -12,7 +12,10 @@ function shares(){let del=false,filters=[],single=false;const api={
   then(res){const s=st();s.shares=s.shares||{};const L=Object.values(s.shares).filter(x=>session&&x.user_id===session.user.id&&filters.every(f=>f(x)));
     if(del){for(const x of L)delete s.shares[x.token];put(s);window.__shareDels=(window.__shareDels||0)+L.length;return res({error:null})}
     res(single?{data:L[0]?{...L[0]}:null,error:null}:{data:L,error:null})}};return api}
-function q(table){if(table==='shared_programs')return shares();let rows=null,filters=[],ord=null,rng=null,single=false;const api={
+// reminder_log: what the server sent (tests put rows in fakeServer.remlog)
+function remlog(){const filters=[];const api={select(){return api},gte(c,v){filters.push(x=>x[c]>=v);return api},
+  then(res){const s=st();res({data:(s.remlog||[]).filter(x=>session&&x.user_id===session.user.id&&filters.every(f=>f(x))),error:null})}};return api}
+function q(table){if(table==='shared_programs')return shares();if(table==='reminder_log')return remlog();let rows=null,filters=[],ord=null,rng=null,single=false;const api={
   upsert(r){const s=st();for(const x of r){if(x.user_id!==session.user.id)return Promise.resolve({error:{message:'RLS'}});const i=s.records.findIndex(y=>y.user_id===x.user_id&&y.kind===x.kind&&y.id===x.id);const rec={...x,updated_at:now(s)};if(i>=0)s.records[i]=rec;else s.records.push(rec)}put(s);window.__upserts=(window.__upserts||0)+r.length;return Promise.resolve({error:null})},
   select(){return api},gt(c,v){filters.push(x=>x[c]>v);return api},eq(c,v){filters.push(x=>x[c]===v);return api},order(){ord=1;return api},range(a,b){rng=[a,b];return api},maybeSingle(){single=true;return api},
   then(res){const s=st();let L=(table==='records'?s.records.filter(x=>x.user_id===session.user.id):s.profiles).filter(x=>filters.every(f=>f(x)));if(ord)L.sort((a,b)=>a.updated_at.localeCompare(b.updated_at));if(rng)L=L.slice(rng[0],rng[1]+1);res(single?{data:L[0]||null,error:null}:{data:L.map(x=>({...x})),error:null})}};return api}

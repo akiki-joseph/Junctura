@@ -16,7 +16,7 @@ async function closeBrowser() { if (browser) await browser.close(); browser = nu
 // opts.cloud: use the fake Supabase. opts.confirm: new accounts must confirm their email first.
 async function openApp(opts = {}) {
   const b = await getBrowser();
-  const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, timezoneId: opts.tz || 'Asia/Beirut' });
   await ctx.route('**/config.js', r => r.fulfill({ contentType: 'text/javascript', body: opts.cloud ? CLOUD_CONFIG : 'window.PD_CONFIG={}' }));
   await ctx.route('**/vendor/supabase.js', r => r.fulfill({ contentType: 'text/javascript', path: FAKE }));
   if (opts.confirm) await ctx.addInitScript(() => localStorage.setItem('fakeConfirm', '1'));
