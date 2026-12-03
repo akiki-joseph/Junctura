@@ -2386,7 +2386,7 @@ function authScreen(msg){
       <label class="fld"><span>Email</span><input id="au-email" name="email" type="email" autocomplete="email" inputmode="email" required value="${esc(UI.authEmail||'')}"></label>
       ${m==='code'?(UI.codeSent?`<label class="fld"><span>Code from the email (if it shows one)</span><input id="au-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>`:'')
         :`<label class="fld"><span>Password</span><input id="au-pass" name="password" type="password" autocomplete="${m==='up'?'new-password':'current-password'}" required minlength="8" placeholder="${m==='up'?'At least 8 characters':''}"></label>`}
-      ${m==='up'?`<label class="chk small" style="font-weight:500"><input type="checkbox" name="agree" id="au-agree" required> I agree to the <a href="${SITE}terms.html" data-ext target="_blank" rel="noopener">terms of use</a> and the <a href="${SITE}privacy.html" data-ext target="_blank" rel="noopener">privacy policy</a></label>`:''}
+      ${m==='up'?`<label class="chk small" style="font-weight:500"><input type="checkbox" name="agree" id="au-agree" required> <span>I agree to the <a href="${SITE}terms.html" data-ext target="_blank" rel="noopener">terms of use</a> and the <a href="${SITE}privacy.html" data-ext target="_blank" rel="noopener">privacy policy</a></span></label>`:''}
       <div class="auth-msg" id="au-msg" role="alert">${msg?esc(msg):''}</div>
       <button class="btn primary block" type="submit" id="au-go">${m==='up'?'Create account and start the free trial':m==='code'?(UI.codeSent?'Sign in':'Email me a code'):'Sign in'}</button>
     </form>
@@ -2725,7 +2725,7 @@ function clearDemo(){const isD=x=>x.demo;S.measures=(S.measures||[]).filter(x=>!
 /* ================= welcome ================= */
 function welcome(){
   openModal(`<div class="form"><span class="logo" style="width:48px;height:48px;border-radius:14px">${jmark(26)}</span>
-    <div><h2 class="h1" style="font-size:25px">Welcome to Junctura</h2><p class="muted" style="margin:6px 0 0">Your appointments, clients, treatment notes and income in one place, for the clinics you work at and your own clients. Everything stays on this phone.</p></div>
+    <div><h2 class="h1" style="font-size:25px">Welcome to Junctura</h2><p class="muted" style="margin:6px 0 0">Your appointments, clients, treatment notes and income in one place, for the clinics you work at and your own clients. ${cloudOn()?'Saved to your account, and it works offline too.':'Everything stays on this phone.'}</p></div>
     <div class="r2"><label class="fld"><span>Your name</span><input id="o-name" placeholder="e.g. Karim" value="${esc(S.settings.therapist)}"></label>
     <label class="fld"><span>Currency</span><input id="o-cur" value="${esc(S.settings.currency)}" maxlength="4"></label></div>
     <label class="fld"><span>Clinic you work at <i>(more in Settings)</i></span><input id="o-place" placeholder="e.g. Hamra Physio Center"></label>
