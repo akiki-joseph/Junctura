@@ -54,6 +54,8 @@ test('automatic WhatsApp reminders: turned on, saved to the account with the tim
   assert.equal(set.tz, 'Asia/Beirut', 'the phone’s time zone goes with it');
   assert.ok(await page.$('#set-autoBefore'));
   assert.match(await page.textContent('#auto-rem'), /Add your phone number/);
+  assert.equal(await page.$('#set-remindBefore'), null, 'the phone’s own reminder options step aside');
+  assert.match(await page.locator('section.set-list', { hasText: 'Client reminders' }).innerText(), /phone's own reminders are off/);
 
   // the Today list steps aside: the server sends these
   await page.evaluate(() => go('today'));

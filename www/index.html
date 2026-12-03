@@ -1069,6 +1069,7 @@ function viewSettings(){
   <div class="grid2">
   <section class="card set-list"><h2 class="h2">Client reminders</h2>
     ${autoRemindSettings()}
+    ${autoRemindOn()?`<p class="hint" style="margin:0">Your phone's own reminders are off while Junctura sends them. The WhatsApp message uses Junctura's approved wording, with your client's name, the day, time and place, and your name and number.</p>`:`
     <label class="fld"><span>Remind me to message the client</span><select id="set-remindBefore" data-change="setting" data-k="remindBefore">${[['0','Off'],['30','30 minutes before'],['60','1 hour before'],['120','2 hours before'],['180','3 hours before'],['eve','The evening before, at 8 pm']].map(([v,l])=>`<option value="${v}" ${String(s.remindBefore)===v?'selected':''}>${l}</option>`).join('')}</select></label>
     ${smsAvailable()?`<label class="fld"><span>How</span><select id="set-remindMode" data-change="setting" data-k="remindMode"><option value="sms" ${s.remindMode==='sms'?'selected':''}>Send an SMS automatically</option><option value="whatsapp" ${s.remindMode!=='sms'?'selected':''}>Notify me to send it on WhatsApp</option></select></label>`:''}
     ${s.remindMode==='sms'&&smsAvailable()?`<p class="hint">The phone sends the SMS by itself from your number, even when the app is closed, and shows you a "Reminder SMS sent" notification. Normal SMS rates of your line apply.${isNative()?'':' (Works in the installed app.)'}</p>
@@ -1076,7 +1077,7 @@ function viewSettings(){
       <div class="r2" style="align-items:end"><label class="fld"><span>Test it on your own number</span><input id="sms-test" type="tel" inputmode="tel" placeholder="e.g. 03 123 456"></label><button class="btn" data-act="smsTest">Send test SMS</button></div>`
     :`<p class="hint">At that time the phone shows a notification. Tap it and WhatsApp opens with the message ready; tap send. WhatsApp doesn't let apps send messages on their own.${isNative()?'':' (Notifications work in the installed app.)'}</p>`}
     <label class="fld"><span>Message</span><textarea id="set-reminder" rows="3" data-change="setting" data-k="reminder">${esc(s.reminder)}</textarea></label>
-    <p class="hint">{name}, {day}, {time} and {place} are filled in for each client.</p></section>
+    <p class="hint">{name}, {day}, {time} and {place} are filled in for each client.</p>`}</section>
   <section class="card set-list"><div><h2 class="h2">Invoices, letters and consent</h2><div class="muted small">Printed at the top of receipts, invoices and letters to doctors</div></div>
     <div class="r2">${fld('docName','Name on documents','text',`placeholder="${esc(s.therapist||'e.g. Karim Haddad')}"`)}${fld('docTitle','Title','text','placeholder="Physiotherapist"')}</div>
     <div class="r2">${fld('docReg','Registration number','text','placeholder="Order of Physiotherapists no."')}${fld('docPhone','Phone','tel')}</div>
