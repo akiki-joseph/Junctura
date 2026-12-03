@@ -75,7 +75,7 @@ test('free plan: 20 clients, then the paywall; Pro features ask to upgrade', asy
 
 test('buying Pro in the Google Play version: store prices, purchase, Pro straight away', async () => {
   const ctx = await (await getBrowser()).newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Asia/Beirut' });
-  await ctx.route('**/config.js', r => r.fulfill({ contentType: 'text/javascript', body: "window.PD_CONFIG={supabaseUrl:'https://x.supabase.co',supabaseKey:'k',siteUrl:'https://site.example/',revenuecatKey:'goog_test'}" }));
+  await ctx.route('**/config.js', r => r.fulfill({ contentType: 'text/javascript', body: "window.PD_CONFIG={supabaseUrl:'https://x.supabase.co',supabaseKey:'k',siteUrl:'https://site.example/',revenuecatKey:'goog_test',autoRemindLive:true}" }));
   await ctx.route('**/vendor/supabase.js', r => r.fulfill({ contentType: 'text/javascript', path: require('node:path').join(__dirname, 'fake-supabase.js') }));
   // a phone app with a fake RevenueCat plugin
   await ctx.addInitScript(() => {
@@ -121,6 +121,32 @@ test('buying Pro in the Google Play version: store prices, purchase, Pro straigh
   await page.waitForTimeout(300);
   assert.match(await page.textContent('.plan-row'), /Junctura Pro/);
   assert.match(await page.textContent('.plan-row'), /3 January 2027/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('before launch: Play version says Pro is coming soon, and automatic reminders stay hidden', async () => {
+  const { getBrowser, APP } = require('./helpers');
+  const ctx = await (await getBrowser()).newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Asia/Beirut' });
+  // the real config as shipped today: no store key yet, WhatsApp sending not set up
+  await ctx.route('**/config.js', r => r.fulfill({ contentType: 'text/javascript', body: "window.PD_CONFIG={supabaseUrl:'https://x.supabase.co',supabaseKey:'k',siteUrl:'https://site.example/',revenuecatKey:'',autoRemindLive:false}" }));
+  await ctx.route('**/vendor/supabase.js', r => r.fulfill({ contentType: 'text/javascript', path: require('node:path').join(__dirname, 'fake-supabase.js') }));
+  await ctx.addInitScript(() => { window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { Purchases: {} } }; });
+  const page = await ctx.newPage(); const errors = []; page.on('pageerror', e => errors.push(e.message));
+  await page.goto(APP); await page.waitForTimeout(500);
+  await signUp(page);
+  await page.click('[data-act=onbStart]:not([data-demo])', { timeout: 2000 }).catch(() => {});
+  await page.evaluate(() => paywall(''));
+  await page.waitForTimeout(400);
+  const pw = await page.textContent('.paywall');
+  assert.match(pw, /Pro is coming soon/);
+  assert.match(pw, /every Pro feature is open in your trial/);
+  assert.match(pw, /\$14\.99 \/ month/);
+  assert.match(pw, /Coming soon\. Sent for you/);
+  await closeAll(page);
+  await page.evaluate(() => go('setup'));
+  await page.waitForTimeout(300);
+  assert.equal(await page.$('#set-autoRemind'), null, 'no automatic reminders switch yet');
   assert.deepEqual(errors, []);
   await ctx.close();
 });

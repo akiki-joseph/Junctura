@@ -2262,13 +2262,16 @@ function needPro(why){if(isPro())return true;paywall(why);return false}
 /* ---------- the paywall ---------- */
 const RCP=()=>isNative()&&window.Capacitor.Plugins&&window.Capacitor.Plugins.Purchases;
 let RC_USER='';
+// the Google Play version is the phone app without the SMS part; only it can be billed by Google Play
+const playBuild=()=>isNative()&&!SMSP();
+const storeReady=()=>!!(playBuild()&&RCP()&&CFG.revenuecatKey);
 async function rcReady(){
-  const P=RCP(),key=CFG.revenuecatKey;if(!P||!key||!SESSION)return null;
+  const P=RCP(),key=CFG.revenuecatKey;if(!storeReady()||!P||!key||!SESSION)return null;
   if(!RC_USER){await P.configure({apiKey:key,appUserID:SESSION.user.id});RC_USER=SESSION.user.id}
   else if(RC_USER!==SESSION.user.id){await P.logIn({appUserID:SESSION.user.id});RC_USER=SESSION.user.id}
   return P;
 }
-const PLAN_PRICES={annual:'$79.99 / year',monthly:'$9.99 / month'};
+const PLAN_PRICES={annual:'$119.99 / year',monthly:'$14.99 / month'};
 let PAY={pkgs:null,pick:'annual'};
 async function paywall(why){
   PAY={pkgs:null,pick:'annual',why:why||''};
@@ -2280,18 +2283,19 @@ async function paywall(why){
   });
 }
 function paywallHtml(){
-  const store=!!(RCP()&&CFG.revenuecatKey),pk=PAY.pkgs||{};
+  const store=storeReady(),pk=PAY.pkgs||{};
   const price=k=>pk[k]&&pk[k].product?pk[k].product.priceString+(k==='annual'?' / year':' / month'):PLAN_PRICES[k];
   const opt=(k,label,note)=>`<button type="button" class="plan-opt ${PAY.pick===k?'on':''}" data-act="payPick" data-k="${k}" aria-pressed="${PAY.pick===k}"><span class="radio"></span><span class="info"><b>${label}</b><span>${esc(price(k))}</span></span>${note?`<span class="badge b-paid">${note}</span>`:''}</button>`;
   const why={clients:`Free accounts keep up to ${FREE_CLIENTS} clients.`,pages:'Client exercise pages are part of Pro.',docs:'Invoices, receipts and letters are part of Pro.',remind:'Automatic WhatsApp reminders are part of Pro.'}[PAY.why]||'';
   return`<div class="form paywall">
     <div class="pay-hero"><button type="button" class="btn icon ghost pay-x" data-act="close" aria-label="Close">${ic('x')}</button>
       <span class="logo pay-logo">${jmark(26)}</span><h2>Junctura Pro</h2><p>${why?esc(why)+' ':''}Run your whole practice from your phone.</p></div>
-    <ul class="pay-list">${PRO_FEATURES.map(([i,t,s])=>`<li><span class="pay-ic">${ic(i,18)}</span><span><b>${t}</b><span>${s}</span></span></li>`).join('')}</ul>
+    <ul class="pay-list">${PRO_FEATURES.map(([i,t,s])=>`<li><span class="pay-ic">${ic(i,18)}</span><span><b>${t}</b><span>${i==='chat'&&!autoRemindLive()?'Coming soon. ':''}${s}</span></span></li>`).join('')}</ul>
     <div class="plan-opts">${opt('annual','Yearly','Save 33%')}${opt('monthly','Monthly','')}</div>
     ${store?`<button type="button" class="btn primary block" data-act="payBuy">${PAY.busy?'Opening Google Play…':'Continue'}</button>
       <button type="button" class="btn ghost block" data-act="payRestore">Restore purchases</button>
       <p class="hint" style="text-align:center;margin:0">Billed by ${window.Capacitor&&Capacitor.getPlatform&&Capacitor.getPlatform()==='ios'?'the App Store':'Google Play'}. Renews automatically; cancel any time in your store's subscriptions. <a href="${SITE}terms.html" data-ext target="_blank" rel="noopener">Terms</a> · <a href="${SITE}privacy.html" data-ext target="_blank" rel="noopener">Privacy</a></p>`
+    :playBuild()?`<div class="banner">${ic('info')}<div style="flex:1;min-width:0"><b>Pro is coming soon</b><span class="small">Subscriptions open here shortly. ${isPro()?'Until then every Pro feature is open in your trial.':'Write to <a href="mailto:junctura.app@gmail.com">junctura.app@gmail.com</a> in the meantime.'}</span></div></div>`
     :`<div class="banner">${ic('info')}<div style="flex:1;min-width:0"><b>Pro is sold in the Google Play version</b><span class="small">This copy of Junctura can't take payments. Write to <a href="mailto:junctura.app@gmail.com">junctura.app@gmail.com</a> to upgrade.</span></div></div>`}
   </div>`;
 }
@@ -2320,7 +2324,8 @@ function savePlan(){try{localStorage.setItem(PLAN_KEY,JSON.stringify(PROFILE))}c
    Pro: Junctura's server sends them on WhatsApp by itself (supabase/functions/send-reminders);
    the app shows which ones went out (reminder_log). */
 const remKey=a=>a.date+' '+a.time;
-function autoRemindOn(){return cloudOn()&&!!SESSION&&!!S.settings.autoRemind&&isPro()}
+const autoRemindLive=()=>!!(window.PD_CONFIG||{}).autoRemindLive;
+function autoRemindOn(){return autoRemindLive()&&cloudOn()&&!!SESSION&&!!S.settings.autoRemind&&isPro()}
 let REMLOG=new Map();
 async function loadRemLog(){
   if(!cloudOn()||!SESSION||!S.settings.autoRemind)return;
@@ -2347,7 +2352,7 @@ function remindersCard(){
   return`<section class="card" id="rem-card"><div class="card-head"><div><h2 class="h2">Reminders to send</h2><div class="muted small">${L.length} session${L.length>1?'s':''} tomorrow · one tap each on WhatsApp</div></div></div>
     <div class="list">${shown.map(a=>apptRow(a,{right:`<div class="btn-row" style="flex-wrap:nowrap"><button class="btn sm primary" data-act="remSend" data-id="${a.id}">${ic('chat',15)} Send</button><button class="btn sm ghost icon" data-act="remSkip" data-id="${a.id}" aria-label="Already reminded">${ic('check',15)}</button></div>`})).join('')}</div>
     ${L.length>shown.length?`<button class="btn sm ghost block" style="margin-top:6px" data-act="remAll">Show all ${L.length}</button>`:''}
-    ${cloudOn()?`<p class="hint" style="margin:10px 0 0">${isPro()?'Junctura can send these for you.':'With Junctura Pro these go out by themselves.'} <a href="#setup" data-act="autoRemindInfo">Automatic reminders</a></p>`:''}</section>`;
+    ${cloudOn()&&autoRemindLive()?`<p class="hint" style="margin:10px 0 0">${isPro()?'Junctura can send these for you.':'With Junctura Pro these go out by themselves.'} <a href="#setup" data-act="autoRemindInfo">Automatic reminders</a></p>`:''}</section>`;
 }
 ACT.remSend=el=>{const a=S.appts.find(x=>x.id===el.dataset.id),c=a&&getClient(a.clientId);if(!c)return;a.reminded=remKey(a);save();openExt(waHref(c.phone,reminderText(a)));setTimeout(render,500)};
 ACT.remAll=()=>{UI.remAll=true;render()};
@@ -2356,7 +2361,7 @@ ACT.autoRemindInfo=()=>{if(!needPro('remind'))return;UI.focusAuto=true;go('setup
 
 // the automatic reminders part of Settings → Client reminders
 function autoRemindSettings(){
-  if(!cloudOn())return'';
+  if(!cloudOn()||!autoRemindLive())return'';
   const s=S.settings,on=!!s.autoRemind;
   return`<div class="auto-rem ${on?'on':''}" id="auto-rem">
     <label class="chk"><input type="checkbox" id="set-autoRemind" data-change="autoRemind" ${on?'checked':''}> <span><b>Junctura sends them on WhatsApp</b> <span class="badge b-paid">Pro</span></span></label>

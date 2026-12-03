@@ -50,11 +50,11 @@ It should say "Success. 1 row" (if it says 0 rows, the email is not the one he s
 |---|---|---|
 | Free trial | Everything, 30 days | free |
 | Free | Calendar, sessions, payments, notes, one-tap WhatsApp reminders, up to 20 clients | free |
-| **Junctura Pro** | Unlimited clients, automatic WhatsApp reminders (300/month), client exercise pages, invoices, receipts and letters | **$9.99/month** or **$79.99/year** |
+| **Junctura Pro** | Unlimited clients, automatic WhatsApp reminders (300/month), client exercise pages, invoices, receipts and letters | **$14.99/month** or **$119.99/year** |
 
-Lebanon tip: Play Console lets you set a lower local price per country (for example $6.99/month in Lebanon).
+**Lebanon price:** when you set each base plan's price, Play Console lists every country; change Lebanon to **$9.99/month** and **$79.99/year** (Google shows it in Lebanese pounds; pick the amount closest to those). Everyone else pays the main price.
 
-1. **Play Console → Monetize → Products → Subscriptions → Create subscription:** product ID `junctura_pro`, name "Junctura Pro". Add two **base plans**: `monthly` (auto-renewing, 1 month) and `yearly` (auto-renewing, 1 year), set prices, **Activate**.
+1. **Play Console → Monetize → Products → Subscriptions → Create subscription:** product ID `junctura_pro`, name "Junctura Pro". Add two **base plans**: `monthly` (auto-renewing, 1 month, $14.99) and `yearly` (auto-renewing, 1 year, $119.99), set the Lebanon prices as above, **Activate**.
 2. **RevenueCat** (free until you earn $2,500/month): https://app.revenuecat.com → create project "Junctura" → **Add app** → Google Play → package `com.junctura.app` → follow their guide to connect Play ("service account credentials").
 3. In RevenueCat: **Entitlements → New** → identifier `pro`. **Products** → add the two Play base plans and attach them to `pro`. **Offerings** → the `default` offering → add packages **Monthly** and **Annual** with those products.
 4. **API keys** → copy the **Google Play public key** (starts with `goog_`) and send it to me. It is public, safe to send. I put it in the app and the paywall starts selling.
@@ -79,7 +79,8 @@ These come from **Junctura's own WhatsApp number**, with the therapist's name an
 7. **Supabase → Edge Functions → Secrets:** add `WHATSAPP_TOKEN` (the token) and `WHATSAPP_PHONE_NUMBER_ID` (the ID from step 3).
 8. **Put the functions on Supabase:** Supabase → your avatar → **Account → Access Tokens → Generate new token**, copy it. GitHub → Settings → Secrets and variables → Actions → New repository secret `SUPABASE_ACCESS_TOKEN`. Then GitHub → Actions → **Deploy the server functions** → **Run workflow**.
 9. **Start the 5-minute timer:** copy all of https://github.com/akiki-joseph/Junctura/blob/main/supabase/reminders-cron.sql → Supabase SQL Editor → Run.
-10. **Try it:** in the app, Settings → Client reminders → tick **Junctura sends them on WhatsApp** → "The evening before". Book a session tomorrow for yourself (your own number as the client) and wait for 8 pm. The session's details then show "WhatsApp sent by Junctura".
+10. **Tell me it's set up.** Until then the app hides this setting, so nobody turns on reminders that can't be sent yet. I switch it on in the app (one merge).
+11. **Try it:** in the app, Settings → Client reminders → tick **Junctura sends them on WhatsApp** → "The evening before". Book a session tomorrow for yourself (your own number as the client) and wait for 8 pm. The session's details then show "WhatsApp sent by Junctura".
 
 ---
 
