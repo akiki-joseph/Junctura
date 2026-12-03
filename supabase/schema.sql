@@ -93,9 +93,11 @@ create policy "own shared programs" on public.shared_programs for all to authent
 revoke all on public.shared_programs from anon;
 grant select, insert, update, delete on public.shared_programs to authenticated;
 
+alter table public.shared_programs add column if not exists feedback jsonb not null default '{}'::jsonb;
+
 create or replace function public.get_shared_program(p_token text) returns jsonb
 language sql security definer set search_path = public stable as $$
-  select data || jsonb_build_object('done', done, 'updated', updated_at)
+  select data || jsonb_build_object('done', done, 'feedback', feedback, 'updated', updated_at)
   from public.shared_programs where token = p_token and length(p_token) >= 20
 $$;
 
@@ -211,3 +213,18 @@ do $$ begin
     grant select, insert, update, delete on public.reminder_log to service_role;
   end if;
 end $$;
+
+-- The client's pain after the day's exercises (0 = none, 10 = worst), from their exercise page.
+create or replace function public.rate_program_day(p_token text, p_day date, p_pain int) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if p_day is null or p_day < current_date - 2 or p_day > current_date + 2 then return; end if;
+  if p_pain is null or p_pain < 0 or p_pain > 10 then return; end if;
+  update public.shared_programs s
+     set feedback = (select coalesce(jsonb_object_agg(k, v), '{}'::jsonb)
+                       from jsonb_each(s.feedback || jsonb_build_object(p_day::text, p_pain)) as e(k, v)
+                      where k::date > current_date - 90)
+   where token = p_token and length(p_token) >= 20;
+end $$;
+revoke all on function public.rate_program_day(text, date, int) from public;
+grant execute on function public.rate_program_day(text, date, int) to anon, authenticated;
