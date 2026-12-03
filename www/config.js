@@ -6,7 +6,7 @@ window.PD_CONFIG = {
   supabaseUrl: 'https://rgodkxfkucymoqqatldc.supabase.co',
   supabaseKey: 'sb_publishable_yoFvTzdS8ERJ6lfBOSUG3w_jbvJpnU2',
   // The website with the page clients open from their exercise link (published from site/)
-  siteUrl: 'https://akiki-joseph.github.io/physiodesk/',
+  siteUrl: 'https://akiki-joseph.github.io/junctura/',
   // RevenueCat public SDK key for Google Play (starts with goog_). Empty: the paywall shows plans but can't sell yet.
   revenuecatKey: ''
 };

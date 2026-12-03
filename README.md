@@ -147,7 +147,7 @@ When `www/config.js` holds a Supabase project URL and its public (anon) key, Jun
 The page clients open from their exercise link lives in `site/` and is published on GitHub Pages by the **Publish the Junctura website** workflow, together with the app's exercise animations and catalogue. Set it up once:
 
 1. In this repo on GitHub open **Settings → Pages** and under **Build and deployment → Source** choose **GitHub Actions**.
-2. Open **Actions → Publish the Junctura website → Run workflow**. The site appears at `https://akiki-joseph.github.io/physiodesk/` (the client page is `…/p/`). After that it republishes by itself when `site/` or the exercises change.
+2. Open **Actions → Publish the Junctura website → Run workflow**. The site appears at `https://akiki-joseph.github.io/junctura/` (the client page is `…/p/`). After that it republishes by itself when `site/` or the exercises change.
 3. Run `supabase/schema.sql` again in the Supabase SQL Editor. It adds the `shared_programs` table: each program is stored under a long random code that only its link contains, and the page can read that one program and tick its days, nothing else.
 
 If the website address changes (for example a custom domain), change `siteUrl` in `www/config.js`. Without the cloud, or when the phone is offline, the link carries the program itself after the `#`, so it still opens (without the ticks reaching the app).

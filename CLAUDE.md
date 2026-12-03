@@ -4,7 +4,7 @@ Practice app for physiotherapists (appointments, clients, notes, home exercises,
 
 ## Working with the owner
 
-The owner is not a developer and follows along on a phone. Explain in plain words what changed and what they must do, with exact clicks. They merge through GitHub compare links (`https://github.com/akiki-joseph/physiodesk/compare/main...<branch>`), so end a piece of work with that link. Commit to a `claude/…` branch; `main` holds the owner's own merge commits, which stay as they are.
+The owner is not a developer and follows along on a phone. Explain in plain words what changed and what they must do, with exact clicks. They merge through GitHub compare links (`https://github.com/akiki-joseph/junctura/compare/main...<branch>`), so end a piece of work with that link. Commit to a `claude/…` branch; `main` holds the owner's own merge commits, which stay as they are.
 
 A therapist already uses the app daily with real patient data. Every change keeps that data readable: the localStorage keys (`physiodesk.v1`, `.auth`, `.sync`, `.pending`) and the PIN salt `physiodesk:` keep their old names on purpose, and a change to the shape of `S` ships with code that upgrades old data.
 
