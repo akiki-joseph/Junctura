@@ -8,5 +8,7 @@ window.PD_CONFIG = {
   // The website with the page clients open from their exercise link (published from site/)
   siteUrl: 'https://akiki-joseph.github.io/Junctura/',
   // RevenueCat public SDK key for Google Play (starts with goog_). Empty: the paywall shows plans but can't sell yet.
-  revenuecatKey: ''
+  revenuecatKey: '',
+  // true once WhatsApp sending is set up on the server (docs/LAUNCH.md part 4); until then the setting stays hidden
+  autoRemindLive: false
 };
