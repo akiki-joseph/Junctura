@@ -2243,12 +2243,12 @@ function proUntil(){return PROFILE&&PROFILE.pro_until?new Date(PROFILE.pro_until
 function isPro(){
   if(!cloudOn())return true;
   if(!PROFILE)return true;                       // not known yet: never block someone offline
-  if(PROFILE.plan==='pro'||proUntil()>Date.now())return true;
+  if(PROFILE.plan==='pro')return!proUntil()||proUntil()>Date.now();
   return PROFILE.plan==='trial'&&new Date(PROFILE.trial_ends).getTime()>Date.now();
 }
 function planLabel(){
   if(!PROFILE)return'';
-  if(PROFILE.plan==='pro'||proUntil()>Date.now())return'Junctura Pro';
+  if(PROFILE.plan==='pro'&&(!proUntil()||proUntil()>Date.now()))return'Junctura Pro';
   const t=trialLeft();return t?`Free trial · ${t} day${t>1?'s':''} left`:'Free plan';
 }
 // Pro feature gate: true when allowed, otherwise shows what Pro adds
@@ -2518,8 +2518,8 @@ function accountCard(){
   if(!cloudOn())return`<section class="card set-list"><h2 class="h2">Account</h2><p class="hint">This copy of Junctura keeps everything on this phone only.</p>${legalLinks()}</section>`;
   const t=trialLeft(),last=CLOUD.at?Math.round((Date.now()-CLOUD.at)/60000):null;
   return`<section class="card set-list"><div class="card-head" style="margin:0"><div><h2 class="h2">Account</h2><div class="muted small">${esc(SESSION?SESSION.user.email:'')}</div></div>${cloudBadge()}</div>
-    ${PROFILE?`<div class="plan-row ${isPro()?'pro':''}"><span class="info"><b>${esc(planLabel())}</b><div class="muted small">${PROFILE.plan==='pro'||proUntil()>Date.now()?(proUntil()?'Renews or ends on '+esc(fmtD(ymd(new Date(proUntil())),{day:'numeric',month:'long',year:'numeric'})):'All Pro features are on'):isPro()?'Every Pro feature is open during the trial':'Upgrade for unlimited clients, automatic reminders, exercise pages and documents'}</div></span>
-      ${PROFILE.plan==='pro'||proUntil()>Date.now()?(RCP()?`<a class="btn sm" href="https://play.google.com/store/account/subscriptions" data-ext target="_blank" rel="noopener">Manage</a>`:''):`<button class="btn sm primary" data-act="openPaywall">${isPro()?'See Pro':'Upgrade'}</button>`}</div>`:''}
+    ${PROFILE?`<div class="plan-row ${isPro()?'pro':''}"><span class="info"><b>${esc(planLabel())}</b><div class="muted small">${PROFILE.plan==='pro'&&isPro()?(proUntil()?'Renews or ends on '+esc(fmtD(ymd(new Date(proUntil())),{day:'numeric',month:'long',year:'numeric'})):'All Pro features are on'):isPro()?'Every Pro feature is open during the trial':'Upgrade for unlimited clients, automatic reminders, exercise pages and documents'}</div></span>
+      ${PROFILE.plan==='pro'&&isPro()?(RCP()?`<a class="btn sm" href="https://play.google.com/store/account/subscriptions" data-ext target="_blank" rel="noopener">Manage</a>`:''):`<button class="btn sm primary" data-act="openPaywall">${isPro()?'See Pro':'Upgrade'}</button>`}</div>`:''}
     <p class="hint">Your data is saved in your account and on this phone. ${last!=null?'Last synced '+(last<1?'just now':last+' min ago')+'.':''}${CLOUD.state==='error'?' Last try failed: '+esc(CLOUD.err):''}</p>
     <div class="btn-row"><button class="btn" data-act="syncNow">${ic('repeat',15)} Sync now</button><button class="btn" data-act="changePass">${ic('lock',15)} Change password</button><button class="btn" data-act="signOut">Sign out</button></div>
     <button class="btn sm bad" style="align-self:flex-start" data-act="deleteAccount">${ic('trash',14)} Delete my account</button>${legalLinks()}</section>`;
