@@ -455,6 +455,8 @@ button.row[disabled]{opacity:.45}
 /* ---------- lock + toast ---------- */
 .lock{position:fixed;inset:0;z-index:80;background:var(--ink);color:var(--on-ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:calc(24px + var(--sat)) 24px calc(24px + var(--sab))}
 .lock .muted{color:var(--ink-muted)}
+.lock{overflow:auto}.lock #pin-forgot{color:var(--ink-muted)}
+.pin-help{max-width:330px;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center;font-size:13.5px;color:var(--ink-muted)}.pin-help[hidden]{display:none}.pin-help p{margin:0}.pin-help b{color:var(--on-ink)}
 .pin-dots{display:flex;gap:14px}
 .pin-dots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--on-ink)}
 .pin-dots i.f{background:var(--accent);border-color:var(--accent)}
@@ -638,7 +640,8 @@ function fmtT(t){if(!t)return'';let[h,m]=t.split(':').map(Number);if(S.settings.
 function fmtTs(t){if(S.settings.clock==='24')return fmtT(t);let[h,m]=t.split(':').map(Number);h=h%12||12;return h+':'+pad(m)}
 const fmtD=(s,o)=>pd(s).toLocaleDateString('en-GB',o||{weekday:'short',day:'numeric',month:'short'});
 const monthLabel=ym=>pd(ym+'-01').toLocaleDateString('en-GB',{month:'long',year:'numeric'});
-function relDay(s){const t=today();if(s===t)return'Today';if(s===addDays(t,1))return'Tomorrow';if(s===addDays(t,-1))return'Yesterday';return fmtD(s)}
+// at: the moment the text will be read (a scheduled reminder is written now but sent later); without it, now
+function relDay(s,at){const t=at?ymd(new Date(at)):today();if(s===t)return'Today';if(s===addDays(t,1))return'Tomorrow';if(s===addDays(t,-1))return'Yesterday';return fmtD(s)}
 function money(n){n=+n||0;const c=esc(S.settings.currency||'$');const v=Math.abs(n).toLocaleString('en-US',Math.round(n*100)%100?{minimumFractionDigits:2,maximumFractionDigits:2}:{maximumFractionDigits:0});const neg=n<0?'−':'';return /^[A-Za-z.]{2,}$/.test(c)?neg+v+' '+c:neg+c+v}
 function moneyShort(n){n=+n||0;if(Math.abs(n)>=10000)return money(Math.round(n/100)/10).replace(/(\d)(\s|$)/,'$1k$2');return money(Math.round(n))}
 function hueOf(s){let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))>>>0;return SVC_COLORS[h%SVC_COLORS.length]}
@@ -1280,7 +1283,7 @@ function apptDetail(a){
     <button class="btn bad icon" data-act="apptDelete" data-id="${a.id}" aria-label="Delete">${ic('trash',16)}</button></div>
   </div>`;
 }
-function reminderText(a){const c=getClient(a.clientId),p=getPlace(a.placeId),rd=relDay(a.date);
+function reminderText(a,at){const c=getClient(a.clientId),p=getPlace(a.placeId),rd=relDay(a.date,at);
   const day=rd==='Today'||rd==='Tomorrow'?rd.toLowerCase():'on '+fmtD(a.date,{weekday:'long',day:'numeric',month:'long'});
   return(S.settings.reminder||'').replaceAll('{name}',(c?.name||'').split(' ')[0]).replaceAll('{place}',p.own?'':p.name).replaceAll('{clinic}',p.own?'':p.name)
     .replaceAll('{day}',day).replaceAll('{time}',fmtT(a.time)).replace(/ at \.|\s+\./g,'.').replace(/ {2,}/g,' ')}
@@ -1473,7 +1476,7 @@ const ACT={
     if(n){ask(`${p.name} has ${n} session${n>1?'s':''}`,'Clinics with sessions can’t be deleted, so your past income stays right. Rename it instead if it changed.',[]);return}
     ask(`Delete ${p.name}?`,'',[{label:'Delete',cls:'bad',run:()=>{S.places=S.places.filter(x=>x.id!==p.id);save();toast('Clinic deleted')}}])},
   setPin:()=>pinSetup(),
-  removePin:()=>ask('Turn off the PIN lock?','Anyone holding the phone could then open client files.',[{label:'Turn off',cls:'bad',run:()=>{S.settings.pinHash='';save();toast('PIN lock is off')}}]),
+  removePin:()=>ask('Turn off the PIN lock?','Anyone holding the phone could then open client files.',[{label:'Turn off',cls:'bad',run:()=>{S.settings.pinHash='';pinClear();save();toast('PIN lock is off')}}]),
   exportBackup:()=>exportBackup(),
   restoreBackup:()=>pickFile('backup'),
   importIcs:()=>pickFile('ics'),
@@ -1581,26 +1584,57 @@ document.addEventListener('submit',e=>{const f=e.target;if(f.dataset.form&&FORMS
 /* ================= PIN lock ================= */
 async function hashPin(p){const salted='physiodesk:'+p;try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(salted));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch(e){let h=5381;for(const c of salted)h=((h*33)^c.charCodeAt(0))>>>0;return'd'+h.toString(16)}}
 function keypad(title,sub,onDone,opts={}){
-  const root=$('#lock-root');let pin='';
+  const root=$('#lock-root');let pin='';const close=()=>{root.innerHTML='';removeEventListener('keydown',kb)};
   root.innerHTML=`<div class="lock" role="dialog" aria-label="${esc(title)}"><span class="logo" style="width:52px;height:52px;border-radius:16px">${ic('lock',26)}</span>
     <div style="text-align:center"><div class="h2">${esc(title)}</div><div class="muted small" id="pin-sub">${esc(sub)}</div></div>
     <div class="pin-dots" id="pin-dots">${'<i></i>'.repeat(4)}</div>
-    <div class="pad">${[1,2,3,4,5,6,7,8,9].map(n=>`<button data-k="${n}">${n}</button>`).join('')}<button class="ghost" data-k="c">${opts.cancel?'Cancel':''}</button><button data-k="0">0</button><button class="ghost" data-k="b">Delete</button></div></div>`;
+    <div class="pad">${[1,2,3,4,5,6,7,8,9].map(n=>`<button data-k="${n}">${n}</button>`).join('')}<button class="ghost" data-k="c">${opts.cancel?'Cancel':''}</button><button data-k="0">0</button><button class="ghost" data-k="b">Delete</button></div>${opts.foot||''}</div>`;
   const dots=()=>root.querySelectorAll('#pin-dots i').forEach((d,i)=>d.classList.toggle('f',i<pin.length));
   const fail=msg=>{pin='';dots();const d=$('#pin-dots');d.classList.remove('shake');void d.offsetWidth;d.classList.add('shake');if(msg)$('#pin-sub').textContent=msg};
-  const press=async k=>{if(k==='b'){pin=pin.slice(0,-1);dots();return}if(k==='c'){if(opts.cancel){root.innerHTML='';removeEventListener('keydown',kb)}return}
-    if(pin.length>=4)return;pin+=k;dots();if(pin.length===4){const p=pin;const ok=await onDone(p,fail);if(ok){root.innerHTML='';removeEventListener('keydown',kb)}}};
+  const press=async k=>{if(k==='b'){pin=pin.slice(0,-1);dots();return}if(k==='c'){if(opts.cancel)close();return}
+    if(pin.length>=4)return;pin+=k;dots();if(pin.length===4){const p=pin;const ok=await onDone(p,fail);if(ok)close()}};
   root.querySelector('.pad').addEventListener('click',e=>{const b=e.target.closest('button');if(b)press(b.dataset.k)});
   const kb=e=>{if(/^\d$/.test(e.key))press(e.key);else if(e.key==='Backspace')press('b')};addEventListener('keydown',kb);
+  return close;
 }
-let LOCKED=false;
-function lockNow(){if(!S.settings.pinHash||$('#lock-root').innerHTML)return;
-  keypad('Junctura is locked','Enter your 4-digit PIN',async(p,fail)=>{if(await hashPin(p)===S.settings.pinHash)return true;fail('Wrong PIN, try again');return false})}
+/* The lock is there to slow down someone who holds the phone. After 5 wrong PINs every further try has to wait: 30 seconds,
+   then 1, 5 and 15 minutes. The count is kept in the phone's storage, so closing the app does not reset it.
+   LOCKED is true while the lock screen is up (the same keypad also serves to choose a PIN, which is not a lock).
+   Things that would open client data from outside (a tapped reminder notification) wait in UNLOCK_Q until the PIN is in. */
+const LOCK_KEY='physiodesk.lock';
+let LOCKED=false;const UNLOCK_Q=[];
+function whenUnlocked(f){if(LOCKED)UNLOCK_Q.push(f);else f()}
+function pinTries(){try{const o=JSON.parse(localStorage.getItem(LOCK_KEY));if(o&&typeof o==='object')return{n:+o.n||0,until:+o.until||0}}catch(e){}return{n:0,until:0}}
+function pinFailed(){const t=pinTries();t.n++;const w=t.n<5?0:t.n===5?30:t.n===6?60:t.n===7?300:900;t.until=w?Date.now()+w*1000:0;try{localStorage.setItem(LOCK_KEY,JSON.stringify(t))}catch(e){}return t}
+function pinClear(){try{localStorage.removeItem(LOCK_KEY)}catch(e){}}
+// seconds still to wait; never more than the longest wait, even if the phone's clock was changed
+function pinWait(){return Math.max(0,Math.min(900,Math.ceil((pinTries().until-Date.now())/1000)))}
+const waitWords=s=>s>=90?Math.ceil(s/60)+' minutes':s+' second'+(s===1?'':'s');
+function lockNow(){if(!S.settings.pinHash||LOCKED||$('#lock-root').innerHTML)return;
+  LOCKED=true;let tick=null;
+  const ASKPIN='Enter your 4-digit PIN',waitMsg=()=>`Too many wrong PINs. Try again in ${waitWords(pinWait())}.`;
+  const open=()=>{clearInterval(tick);LOCKED=false;for(const f of UNLOCK_Q.splice(0)){try{f()}catch(e){}}if(signedIn()&&CLOUD.state==='held'&&!stack.length)ACT.syncReview()};
+  const close=keypad('Junctura is locked',pinWait()?waitMsg():ASKPIN,async(p,fail)=>{
+    if(pinWait()>0){fail(waitMsg());return false}
+    if(await hashPin(p)===S.settings.pinHash){pinClear();open();return true}
+    const t=pinFailed();fail(t.until?waitMsg():t.n>=3?`Wrong PIN. ${5-t.n} more ${5-t.n===1?'try':'tries'} before you have to wait.`:'Wrong PIN, try again');return false},
+    {foot:`<button type="button" class="btn sm ghost" id="pin-forgot">Forgot your PIN?</button><div id="pin-help" class="pin-help" hidden></div>`});
+  tick=setInterval(()=>{const s=$('#pin-sub');if(!LOCKED||!s){clearInterval(tick);return}const w=pinWait();if(w>0)s.textContent=waitMsg();else if(/^Too many/.test(s.textContent))s.textContent=ASKPIN},1000);
+  // A forgotten PIN: with an account, signing out removes the phone's copy (and the PIN with it) and signing in again
+  // brings everything back from the account. A copy without accounts has no second door, and says so.
+  $('#pin-forgot').addEventListener('click',()=>{const box=$('#pin-help');if(!box.hidden){box.hidden=true;return}
+    box.innerHTML=signedIn()?`<p>Sign out to remove the PIN. Your clients, sessions and notes stay in your account <b>${esc(SESSION.user.email)}</b>: sign in again with your email and password and they come back on this phone, without a PIN. Anything entered while offline that was not uploaded yet is lost.</p><button type="button" class="btn sm bad" id="pin-out">Sign out and remove the PIN</button>`
+      :`<p>This copy of Junctura keeps everything on this phone only, so a forgotten PIN can’t be reset. If you have a backup file: remove the app, install it again and restore the backup.</p>`;
+    box.hidden=false;const out=$('#pin-out');
+    if(out)out.addEventListener('click',async()=>{out.disabled=true;out.textContent='Signing out…';
+      try{await cloudSync()}catch(e){}try{await sb().auth.signOut()}catch(e){}
+      wipeLocal();SESSION=null;SIGNIN_UID=null;clearInterval(tick);UNLOCK_Q.length=0;LOCKED=false;close();render();authScreen()})});
+}
 function pinSetup(){let first='';
   keypad('Choose a PIN','4 digits you will remember',async(p,fail)=>{
     if(!first){first=p;fail('');$('#pin-sub').textContent='Type the same PIN again';$('#pin-dots').classList.remove('shake');return false}
     if(p!==first){first='';fail('The two PINs were different. Choose a PIN');return false}
-    S.settings.pinHash=await hashPin(p);save();render();toast('PIN lock is on');return true},{cancel:true})}
+    S.settings.pinHash=await hashPin(p);pinClear();save();render();toast('PIN lock is on');return true},{cancel:true})}
 let hiddenAt=0;
 document.addEventListener('visibilitychange',()=>{if(document.hidden)hiddenAt=Date.now();else if(S.settings.pinHash&&hiddenAt&&Date.now()-hiddenAt>3*60*1000)lockNow()});
 
@@ -1998,9 +2032,11 @@ const mDef=k=>MEASURES.find(m=>m.k===k)||MEASURES[4];
 const ROM_NAMES=['Knee flexion','Knee extension','Hip flexion','Hip abduction','Hip internal rotation','Hip external rotation','Ankle dorsiflexion','Ankle plantarflexion','Shoulder flexion','Shoulder abduction','Shoulder external rotation','Shoulder internal rotation','Elbow flexion','Elbow extension','Wrist flexion','Wrist extension','Neck rotation','Neck flexion','Lumbar flexion','Lumbar extension'];
 
 /* ---------- plan of care ---------- */
-function planSessions(c){
-  const p=c.plan;if(!p)return{done:0,list:[]};
-  const list=S.appts.filter(a=>a.clientId===c.id&&a.status==='done'&&a.date>=(p.start||'0')).sort(byTime);
+// Sessions done within one plan of care (episode): from its start, and for a discharged one up to the discharge date.
+function planSessions(c,p=c.plan){
+  if(!p)return{done:0,list:[]};
+  const end=p.status==='discharged'&&p.dischargedAt?p.dischargedAt:'9';
+  const list=S.appts.filter(a=>a.clientId===c.id&&a.status==='done'&&a.date>=(p.start||'0')&&a.date<=end).sort(byTime);
   return{done:list.length,list};
 }
 function sessionNo(a){
@@ -2011,13 +2047,13 @@ function sessionNo(a){
 function reviewDue(c){const p=c.plan;if(!p||p.status==='discharged'||!+p.every)return false;const d=planSessions(c).done;return d>0&&d-(p.reviewed||0)>=+p.every}
 function planCard(c){
   const p=c.plan;
-  if(!p)return`<section class="card"><div class="card-head"><div><h2 class="h2">Plan of care</h2><div class="muted small">Diagnosis, number of sessions, goals and red-flag screening</div></div><button class="btn sm soft" data-act="editPlan" data-id="${c.id}">${ic('plus',14)} Start a plan</button></div></section>`;
+  if(!p)return`<section class="card"><div class="card-head"><div><h2 class="h2">Plan of care</h2><div class="muted small">Diagnosis, number of sessions, goals and red-flag screening</div></div><button class="btn sm soft" data-act="editPlan" data-id="${c.id}">${ic('plus',14)} Start a plan</button></div>${planHistoryHtml(c)}</section>`;
   const{done}=planSessions(c),total=+p.total||0,pct=total?Math.min(100,done/total*100):0;
   const flags=(p.flags||[]).length;
   const goals=p.goals||[];const met=goals.filter(g=>g.done).length;
   const dis=p.status==='discharged';
   return`<section class="card"><div class="card-head"><div><div class="eyebrow">Plan of care${dis?' · discharged '+esc(fmtD(p.dischargedAt||today(),{day:'numeric',month:'short',year:'numeric'})):' · since '+esc(fmtD(p.start||today(),{day:'numeric',month:'short'}))}</div><h2 class="h2">${esc(p.diag||'No diagnosis entered')}</h2></div>
-    <button class="btn sm" data-act="editPlan" data-id="${c.id}">${ic('edit',14)} Edit</button></div>
+    <button class="btn sm" data-act="${dis?'editDischarge':'editPlan'}" data-id="${c.id}">${ic('edit',14)} ${dis?'Edit summary':'Edit'}</button></div>
     ${flags?`<div class="banner" style="background:var(--bad-soft);margin-bottom:12px">${ic('alert')}<div><b>${flags} red flag${flags>1?'s':''} noted</b><span class="small">${esc(p.flags.join(', '))}</span></div></div>`:''}
     <div class="pbar-wrap"><div class="pbar"><i style="width:${pct.toFixed(0)}%"></i></div><span class="small"><b>${done}</b>${total?' of '+total:''} session${(total||done)===1?'':'s'}</span></div>
     ${reviewDue(c)?`<div class="banner" style="margin-top:12px">${ic('clock')}<div style="flex:1"><b>Progress review due</b><span class="small">${done} sessions done. Re-measure, check the goals and update the plan.</span></div><button class="btn sm" data-act="planReviewed" data-id="${c.id}">Reviewed</button></div>`:''}
@@ -2025,12 +2061,24 @@ function planCard(c){
     ${p.summary&&dis?`<p class="hint" style="margin-top:10px;white-space:pre-wrap">${esc(p.summary)}</p>`:''}
     <div class="btn-row" style="margin-top:14px">
       <button class="btn sm soft" data-act="letter" data-id="${c.id}" data-kind="${dis?'discharge':'progress'}">${ic('note',14)} ${dis?'Discharge letter':'Progress report'}</button>
-      ${dis?`<button class="btn sm" data-act="newPlan" data-id="${c.id}">New plan</button>`:`<button class="btn sm" data-act="discharge" data-id="${c.id}">Discharge</button>`}</div></section>`;
+      ${dis?`<button class="btn sm" data-act="newPlan" data-id="${c.id}">New plan</button>`:`<button class="btn sm" data-act="discharge" data-id="${c.id}">Discharge</button>`}</div>${planHistoryHtml(c)}</section>`;
+}
+// Earlier plans of care of this client (closed episodes), newest first. They are records: shown, never edited.
+function planHistoryHtml(c){
+  const H=(c.planHistory||[]).map((p,i)=>({p,i})).filter(x=>x.p).reverse();if(!H.length)return'';
+  const day=d=>d?fmtD(d,{day:'numeric',month:'short',year:'numeric'}):'?';
+  return`<div class="sep" style="margin:16px 0 12px"></div><div class="eyebrow" style="margin-bottom:6px">Previous episodes</div>${H.map(({p,i})=>{const n=planSessions(c,p).done,goals=p.goals||[],met=goals.filter(g=>g.done).length,flags=(p.flags||[]).length;
+    return`<div class="note episode"><div class="meta"><span>${esc(day(p.start))} to ${esc(p.status==='discharged'?day(p.dischargedAt):'not discharged')}</span><button class="btn sm ghost" data-act="letter" data-id="${esc(c.id)}" data-kind="discharge" data-ep="${i}">${ic('note',14)} Discharge letter</button></div>
+      <p><b>${esc(p.diag||'No diagnosis entered')}</b><br>${n} session${n===1?'':'s'}${goals.length?` · ${met} of ${goals.length} goal${goals.length===1?'':'s'} met`:''}${flags?` · ${flags} red flag${flags>1?'s':''}: ${esc(p.flags.join(', '))}`:''}</p>
+      ${goals.length?`<p class="muted small">${goals.map(g=>esc((g.done?'Met: ':'Not met: ')+g.t)).join('<br>')}</p>`:''}
+      ${p.summary?`<p class="hint" style="white-space:pre-wrap">${esc(p.summary)}</p>`:''}</div>`}).join('')}`;
 }
 function planForm(c){
-  const p=c.plan&&c.plan.status!=='discharged'?c.plan:{start:today(),total:8,every:6,goals:[],flags:[]};
+  // a discharged plan is a closed record: the form then starts the next plan, and saving it files the old one under Previous episodes
+  const next=!!c.plan&&c.plan.status==='discharged';
+  const p=c.plan&&!next?c.plan:{start:today(),total:8,every:6,goals:[],flags:[]};
   return`<form class="form" data-form="plan" data-id="${c.id}">
-  <div class="card-head" style="margin:0"><div><h2 class="h2">Plan of care</h2><div class="muted small">${esc(c.name)}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
+  <div class="card-head" style="margin:0"><div><h2 class="h2">${next?'New plan of care':'Plan of care'}</h2><div class="muted small">${esc(c.name)}${next?' · the discharged plan is kept under Previous episodes':''}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   <label class="fld"><span>Diagnosis / working impression</span><input id="pl-diag" name="diag" value="${esc(p.diag||c.condition||'')}" placeholder="e.g. Right patellofemoral pain"></label>
   <div class="r3"><label class="fld"><span>Start</span><input id="pl-start" type="date" name="start" value="${p.start||today()}"></label>
   <label class="fld"><span>Sessions</span><input id="pl-total" type="number" min="1" name="total" value="${p.total||8}" inputmode="numeric"></label>
@@ -2040,7 +2088,9 @@ function planForm(c){
   <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('check',16)} Save plan</button></div></form>`;
 }
 FORMS.plan=(f,fd)=>{
-  const c=getClient(f.dataset.id);const old=c.plan&&c.plan.status!=='discharged'?c.plan:{};
+  const c=getClient(f.dataset.id);const closed=c.plan&&c.plan.status==='discharged'?c.plan:null,old=c.plan&&!closed?c.plan:{};
+  // the closed episode moves to the history only now, when its successor is really saved (Cancel leaves everything as it was)
+  if(closed)c.planHistory=(c.planHistory||[]).concat([closed]);
   const lines=String(fd.get('goals')||'').split('\n').map(x=>x.trim()).filter(Boolean);
   const goals=lines.map(t=>{const g=(old.goals||[]).find(x=>x.t===t);return g||{id:uid(),t,done:false}});
   c.plan={...old,diag:String(fd.get('diag')||'').trim(),start:fd.get('start')||today(),total:Math.max(1,+fd.get('total')||1),every:Math.max(0,+fd.get('every')||0),goals,flags:fd.getAll('flag'),status:'active'};
@@ -2048,7 +2098,13 @@ FORMS.plan=(f,fd)=>{
   save();closeModal();render();toast('Plan saved');
 };
 ACT.editPlan=el=>openModal(planForm(getClient(el.dataset.id)));
-ACT.newPlan=el=>{const c=getClient(el.dataset.id);c.planHistory=(c.planHistory||[]).concat(c.plan?[c.plan]:[]);c.plan=null;openModal(planForm(c))};
+ACT.newPlan=el=>openModal(planForm(getClient(el.dataset.id)));
+// The discharge record itself (diagnosis, goals, dates) is not edited afterwards; only the wording of its summary can be corrected.
+ACT.editDischarge=el=>{const c=getClient(el.dataset.id);if(!c.plan||c.plan.status!=='discharged')return;openModal(`<form class="form" data-form="dischargeEdit" data-id="${esc(c.id)}"><div class="card-head" style="margin:0"><div><h2 class="h2">Edit discharge summary</h2><div class="muted small">${esc(c.name)} · discharged ${esc(fmtD(c.plan.dischargedAt||today(),{day:'numeric',month:'short',year:'numeric'}))}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
+  <label class="fld"><span>Discharge summary</span><textarea id="de-sum" name="summary" rows="6">${esc(c.plan.summary||'')}</textarea></label>
+  <p class="hint">The diagnosis, goals, sessions and the discharge date stay as they were recorded. To treat ${esc(c.name.split(' ')[0])} again, start a new plan.</p>
+  <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('check',16)} Save</button></div></form>`)};
+FORMS.dischargeEdit=(f,fd)=>{const c=getClient(f.dataset.id);if(!c||!c.plan||c.plan.status!=='discharged')return;c.plan.summary=String(fd.get('summary')||'').trim();save();closeModal();render();toast('Summary saved')};
 ACT.toggleGoal=el=>{const c=getClient(el.dataset.id);const g=c.plan.goals.find(x=>x.id===el.dataset.g);g.done=!g.done;g.doneAt=g.done?today():'';save();render();if(g.done)toast('Goal met')};
 ACT.planReviewed=el=>{const c=getClient(el.dataset.id);c.plan.reviewed=planSessions(c).done;save();render();toast('Review recorded')};
 ACT.discharge=el=>{const c=getClient(el.dataset.id);openModal(`<form class="form" data-form="discharge" data-id="${c.id}"><div class="card-head" style="margin:0"><div><h2 class="h2">Discharge ${esc(c.name)}</h2><div class="muted small">${planSessions(c).done} sessions in this plan</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
@@ -2206,22 +2262,24 @@ ACT.invoiceClient=el=>{if(!needPro('docs'))return;const c=getClient(el.dataset.i
 ACT.invPick=el=>{const c=getClient(el.dataset.id),st=clientStats(c.id),m=today().slice(0,7),k=el.dataset.k;
   const L=k==='unpaid'?st.A.filter(a=>countsIncome(a)&&!a.paid):k==='month'?st.A.filter(a=>countsIncome(a)&&a.date.startsWith(m)):st.A.filter(countsIncome).slice(-1);
   closeModal(()=>makeInvoice(c,L))};
-function letterModal(c,kind){
-  openModal(`<form class="form" data-form="letter" data-id="${c.id}" data-kind="${kind}"><div class="card-head" style="margin:0"><div><h2 class="h2">${kind==='discharge'?'Discharge letter':'Progress report'}</h2><div class="muted small">${esc(c.name)}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
+// ep: position of a past episode in c.planHistory; without it the letter is about the current plan
+function letterModal(c,kind,ep){
+  const pl=ep!=null&&ep!==''?(c.planHistory||[])[+ep]:c.plan;
+  openModal(`<form class="form" data-form="letter" data-id="${c.id}" data-kind="${kind}" data-ep="${ep!=null&&ep!==''?+ep:''}"><div class="card-head" style="margin:0"><div><h2 class="h2">${kind==='discharge'?'Discharge letter':'Progress report'}</h2><div class="muted small">${esc(c.name)}${pl&&ep!=null&&ep!==''?' · episode from '+esc(fmtD(pl.start,{day:'numeric',month:'short',year:'numeric'})):''}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
     <label class="fld"><span>To</span><input id="lt-to" name="to" value="${esc(c.referral?(/^dr/i.test(c.referral)?c.referral:c.referral):'')}" placeholder="e.g. Dr. Sami Khoury, orthopaedics"></label>
-    <label class="fld"><span>${kind==='discharge'?'Summary and advice':'Assessment and plan'}</span><textarea id="lt-body" name="body" rows="5">${esc(kind==='discharge'?(c.plan&&c.plan.summary)||'':'')}</textarea></label>
+    <label class="fld"><span>${kind==='discharge'?'Summary and advice':'Assessment and plan'}</span><textarea id="lt-body" name="body" rows="5">${esc(kind==='discharge'?(pl&&pl.summary)||'':'')}</textarea></label>
     <p class="hint">The letter adds the diagnosis, sessions attended, outcome measures, goals and home program by itself.</p>
     <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('note',16)} Make letter</button></div></form>`);
 }
-ACT.letter=el=>needPro('docs')&&letterModal(getClient(el.dataset.id),el.dataset.kind);
+ACT.letter=el=>needPro('docs')&&letterModal(getClient(el.dataset.id),el.dataset.kind,el.dataset.ep);
 FORMS.letter=async(f,fd)=>{
-  const c=getClient(f.dataset.id),kind=f.dataset.kind,p=c.plan||{};const{done}=planSessions(c);const st=clientStats(c.id);
+  const c=getClient(f.dataset.id),kind=f.dataset.kind,past=f.dataset.ep!=='',p=(past?(c.planHistory||[])[+f.dataset.ep]:c.plan)||{};const{done}=planSessions(c,p);const st=clientStats(c.id);
   const ser=measureSeries(c.id).filter(s=>s.pts.length);
   const blocks=[];
-  blocks.push({h:'Patient'},{kv:[['Name',c.name],['Date of birth',c.dob?fmtD(c.dob,{day:'numeric',month:'long',year:'numeric'})+(age(c.dob)!==''?` (${age(c.dob)})`:''):'–'],['Diagnosis',p.diag||c.condition||'–'],['Treatment since',p.start?fmtD(p.start,{day:'numeric',month:'long',year:'numeric'}):'–'],['Sessions attended',`${done}${p.total?' of '+p.total+' planned':''}${st.noshow?` · ${st.noshow} missed`:''}`]]});
+  blocks.push({h:'Patient'},{kv:[['Name',c.name],['Date of birth',c.dob?fmtD(c.dob,{day:'numeric',month:'long',year:'numeric'})+(age(c.dob)!==''?` (${age(c.dob)})`:''):'–'],['Diagnosis',p.diag||c.condition||'–'],['Treatment since',p.start?fmtD(p.start,{day:'numeric',month:'long',year:'numeric'}):'–'],...(p.status==='discharged'&&p.dischargedAt?[['Discharged',fmtD(p.dischargedAt,{day:'numeric',month:'long',year:'numeric'})]]:[]),['Sessions attended',`${done}${p.total?' of '+p.total+' planned':''}${st.noshow?` · ${st.noshow} missed`:''}`]]});
   if(ser.length)blocks.push({h:'Outcome measures'},{table:{cols:['MEASURE','FIRST → LATEST','CHANGE'],rows:ser.map(s=>{const d=mDef(s.kind),a=s.pts[0],b=s.pts[s.pts.length-1],ch=+b.value-+a.value;return[s.name,`${fmtNum(a.value)}${d.unit} (${fmtD(a.date,{day:'numeric',month:'short'})}) → ${fmtNum(b.value)}${d.unit} (${fmtD(b.date,{day:'numeric',month:'short'})})`,(ch>0?'+':'')+fmtNum(ch)]})}});
   if((p.goals||[]).length)blocks.push({h:'Goals'},{list:p.goals.map(g=>(g.done?'Met: ':'In progress: ')+g.t)});
-  if(c.program&&c.program.items.length)blocks.push({h:'Home exercise program'},{list:c.program.items.map(x=>`${x.name} (${x.dose||'3 × 12'})`)});
+  if(!past&&c.program&&c.program.items.length)blocks.push({h:'Home exercise program'},{list:c.program.items.map(x=>`${x.name} (${x.dose||'3 × 12'})`)});
   const body=String(fd.get('body')||'').trim();if(body)blocks.push({h:kind==='discharge'?'Summary and advice':'Assessment and plan'},{p:body});
   const to=String(fd.get('to')||'').trim();
   const d={title:kind==='discharge'?'DISCHARGE':'PROGRESS',number:kind==='discharge'?'Summary':'Report',left:[['TO',to||'To whom it may concern'],['RE',c.name]],right:[['DATE',fmtD(today(),{day:'numeric',month:'short',year:'numeric'})]],blocks,sign:true};
@@ -2606,7 +2664,7 @@ function keepTimeZone(){try{const z=Intl.DateTimeFormat().resolvedOptions().time
 // scheduled reminders. keepDevice keeps what belongs to the phone itself (PIN lock, theme) for the person who uses it next.
 function wipeLocal(keepDevice){
   const dev={};if(keepDevice)for(const k of['pinHash','autoLock','theme','notifAsked','smsAsked','remindMode','remindBefore'])if(k in S.settings)dev[k]=S.settings[k];
-  try{localStorage.removeItem(KEY);localStorage.removeItem(SYNC_KEY);localStorage.removeItem(KEY+'.broken');localStorage.removeItem(PLAN_KEY)}catch(e){}
+  try{localStorage.removeItem(KEY);localStorage.removeItem(SYNC_KEY);localStorage.removeItem(KEY+'.broken');localStorage.removeItem(PLAN_KEY);if(!keepDevice)localStorage.removeItem(LOCK_KEY)}catch(e){}
   mirrorDelete();
   SYNC={uid:'',lastPull:'',hashes:{}};S=defaults();Object.assign(S.settings,dev);
   LOAD_BROKEN=false;BROKEN_COPY=false;HELD=null;MASS_OK=false;MERGE_ASKED=false;PROFILE=null;REMLOG=new Map();
@@ -2787,6 +2845,7 @@ async function handleAuthUrl(url){
   // nobody is signed in, this phone asked for the email less than an hour ago, and the link is for that same email.
   if(!url||!/^junctura:\/\/auth/i.test(url))return false;
   if(SESSION||SIGNIN_UID)return true;
+  if(LOCKED&&$('#auth-root').hidden)return true;                 // nothing happens behind the lock screen
   try{const{data:cur}=await sb().auth.getSession();if(cur&&cur.session)return true}catch(e){}
   const frag=new URLSearchParams((url.split('#')[1]||url.split('?')[1]||''));
   if(frag.get('error')||frag.get('error_description')){
@@ -2925,7 +2984,7 @@ async function syncReminders(){
     const items=S.appts.filter(a=>a.status==='scheduled'&&!a.demo).map(a=>({a,c:getClient(a.clientId),t:remindAt(a)}))
       .filter(x=>x.c&&x.c.phone&&x.t>now+20000&&x.t<now+30*864e5&&!(x.a.sms&&x.a.sms.ok&&x.a.sms.key===smsKey(x.a)))
       .sort((x,y)=>x.t-y.t).slice(0,200)
-      .map(({a,c,t})=>({id:notifId(a.id),at:t,phone:smsNumber(c.phone),text:reminderText(a),apptId:a.id,key:smsKey(a),name:c.name}));
+      .map(({a,c,t})=>({id:notifId(a.id),at:t,phone:smsNumber(c.phone),text:reminderText(a,t),apptId:a.id,key:smsKey(a),name:c.name}));
     await SP.schedule({items});
     return;
   }
@@ -2936,7 +2995,7 @@ async function syncReminders(){
     .filter(x=>x.t>now+20000&&x.t<now+30*864e5).sort((x,y)=>x.t-y.t).slice(0,60);
   if(!list.length)return;
   await L.schedule({notifications:list.map(({a,t})=>{const c=getClient(a.clientId);return{id:notifId(a.id),
-    title:`Remind ${c?.name||'your client'} · ${relDay(a.date)==='Today'?'':relDay(a.date)+' '}${fmtT(a.time)}`.replace('·  ','· '),
+    title:`Remind ${c?.name||'your client'} · ${relDay(a.date,t)==='Today'?'':relDay(a.date,t)+' '}${fmtT(a.time)}`.replace('·  ','· '),
     body:c?.phone?'Tap to open WhatsApp with the reminder ready to send.':'This client has no phone number saved.',
     schedule:{at:new Date(t),allowWhileIdle:true},extra:{apptId:a.id}}})});
 }
@@ -3057,8 +3116,9 @@ else if(!cloudMode&&!S.settings.onboarded&&!S.appts.length)welcome();
 if(LNP()){
   LNP().addListener('localNotificationActionPerformed',ev=>{
     const a=S.appts.find(x=>x.id===(ev&&ev.notification&&ev.notification.extra&&ev.notification.extra.apptId));if(!a)return;
-    const c=getClient(a.clientId);
-    if(c&&c.phone)setTimeout(()=>{location.href=waHref(c.phone,reminderText(a))},400);else{go('today');openModal(apptDetail(a))}
+    // behind the lock screen a tap opens nothing: it waits until the PIN is in
+    whenUnlocked(()=>{const c=getClient(a.clientId);
+      if(c&&c.phone)setTimeout(()=>{location.href=waHref(c.phone,reminderText(a))},400);else{go('today');openModal(apptDetail(a))}});
   });
   if(!S.settings.notifAsked&&String(S.settings.remindBefore)!=='0'){S.settings.notifAsked=true;saveQuiet();setTimeout(askNotifPermission,1500)}
 }
