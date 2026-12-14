@@ -451,7 +451,7 @@ test('messages to clients are written in the chosen language, with the day and t
   await page.click('[data-act=onbStart]:not([data-demo])');
   await page.waitForTimeout(400);
   const all = await page.evaluate(() => {
-    const c = { id: 'c1', name: 'Maya Khoury', phone: '71 230 914', program: { items: [{ n: 47, name: 'Cat and camel', dose: '3 × 12' }, { name: 'Foam roller', dose: '2 min', rx: { sets: 2, secs: 60, side: 'both', junk: 'x', reps: -3 } }], freq: 'Twice a day', note: '' } };
+    const c = { id: 'c1', name: 'Maya Khoury', phone: '71 230 914', program: { items: [{ n: 47, name: 'Cat and camel', dose: '3 × 12' }, { name: 'Foam roller', dose: '2 × 1 min, each side', rx: { sets: 2, secs: 60, side: 'both', junk: 'x', reps: -3 } }], freq: 'Twice a day', note: '' } };
     S.clients.push(c);
     const a = { clientId: 'c1', serviceId: 's1', placeId: 'own', date: '2026-12-17', time: '14:30', price: 30, method: 'Card' }, tom = { ...a, date: addDays(today(), 1) }, out = {};
     for (const l of MSG_LANGS) { S.settings.msgLang = l; out[l] = { far: reminderText(a), tom: reminderText(tom), today: reminderText({ ...a, date: today() }), receipt: receiptText(a), bday: followText(c, 'bday'), check: followText(c), prog: progMessage(c, 'https://site.example/p/#t=abc'), text: progText(c), wait: waitText({ name: 'Omar Saab' }, a), lang: progPayload(c).lang }; }
@@ -490,7 +490,7 @@ test('messages to clients are written in the chosen language, with the day and t
     if (l !== 'en') for (const k of ['far', 'bday', 'check', 'wait']) assert.notEqual(all[l][k], all.en[k], l + ' ' + k + ' is translated');
   }
   // the exercise page gets the language, the dose text as before and, where an item has one, the dose in numbers
-  assert.deepEqual(all.payload.items, [{ n: 47, d: '3 × 12' }, { name: 'Foam roller', d: '2 min', rx: { sets: 2, secs: 60, side: 'both' } }]);
+  assert.deepEqual(all.payload.items, [{ n: 47, d: '3 × 12' }, { name: 'Foam roller', d: '2 × 1 min, each side', rx: { sets: 2, secs: 60, side: 'both' } }]);   // the numbers go only with the text that was written from them
   assert.equal(all.payload.v + all.payload.lang + all.payload.who + all.payload.freq, '1enMayaTwice a day');
 
   // Settings: choose the language; the reminder field shows the standard wording of that language

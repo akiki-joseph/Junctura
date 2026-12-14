@@ -313,6 +313,19 @@ small.hint{display:block}.phprev.warn{color:var(--warn);font-weight:600}
 .ex .info b{display:block;font-size:14px}
 .ex .info span{color:var(--muted);font-size:12.5px}
 .ex input{width:96px;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:7px 8px;font-size:14px}
+.pex .info .linkbtn{display:block;border:0;background:none;padding:2px 0;color:var(--primary-2);font-weight:650;font-size:12.5px;text-align:left}
+.pex .info em{font-style:normal;font-weight:650}.pex .info em.tag-S{color:var(--warn)}.pex .info em.tag-A{color:var(--bad)}
+.dosebtn{flex:none;max-width:46%;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:7px 9px;font-size:13.5px;font-weight:650;color:var(--text);text-align:left;font-variant-numeric:tabular-nums}
+.dosebtn.on{border-color:var(--primary);background:var(--primary-soft)}
+.rxed{display:flex;flex-direction:column;gap:10px;padding:10px 12px 12px;margin:0 0 8px;border:1px solid var(--line);border-radius:14px;background:var(--sunk)}
+.rxed .seg{background:var(--surface);align-self:flex-start}.rxed .seg button.on{background:var(--primary-soft);color:var(--primary-2);box-shadow:none}
+.stps{display:flex;flex-wrap:wrap;gap:8px 14px}.stp{display:flex;flex-direction:column;gap:3px}.stp>span{font-size:11.5px;font-weight:700;color:var(--muted)}
+.stp>div{display:flex;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:11px;overflow:hidden}
+.stp button{border:0;background:none;width:34px;height:36px;font-size:19px;font-weight:700;color:var(--primary-2)}
+.stp output{min-width:44px;text-align:center;font-weight:700;font-size:14px;font-variant-numeric:tabular-nums;padding:0 2px;white-space:nowrap}
+.rxed .rxnote{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:8px 10px;font-size:14px;width:100%}
+.rxed>.btn{align-self:flex-start;padding-left:0}
+.banner.taught{margin-top:10px;padding:10px 12px;font-size:13.5px}
 .lib{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:14px;padding:0 10px}
 
 /* ---------- animated exercise figures ---------- */
@@ -713,7 +726,7 @@ function tidy(kind,r){
   if(typeof r.id!=='string'||!SAFE_ID.test(r.id))return null;
   if(kind==='clients'){
     if(typeof r.name!=='string'||!r.name.trim())r.name=(r.name!=null&&typeof r.name!=='object'&&String(r.name).trim())||'No name';
-    tStr(r,'phone','email','gender','condition','referral','address','notes');tDate(r,'dob','createdAt','followSnooze','mapAt');
+    tStr(r,'phone','email','gender','condition','referral','address','notes');tDate(r,'dob','createdAt','followSnooze','mapAt','painSeen');
     if(r.alerts!=null){if(!isObj(r.alerts))delete r.alerts;else tStr(r.alerts,'prec','contra','allergy','pmh')}
     if(r.consent!=null){if(!isObj(r.consent))delete r.consent;else{tStr(r.consent,'text','ts','by','byName','relation');tNum(r.consent,'ver');tNeedDate(r.consent,'at');if(okSig(r.consent.sig)!==r.consent.sig)r.consent.sig=''}}
     tList(r,'consents',x=>{if(!isObj(x))return false;tStr(x,'text','ts','by','byName','relation');tNum(x,'ver');tNeedDate(x,'at');if(okSig(x.sig)!==x.sig)x.sig='';return true});
@@ -722,7 +735,7 @@ function tidy(kind,r){
     if(r.program!=null){const p=r.program;if(!isObj(p))delete r.program;else{
       tStr(p,'freq','note');tDate(p,'at');if(p.token!=null&&!(typeof p.token==='string'&&/^[\w-]{8,80}$/.test(p.token)))delete p.token;
       if(!Array.isArray(p.items))p.items=[];
-      tList(p,'items',x=>{if(!isObj(x))return false;tStr(x,'name','dose');if(x.n!=null&&!(Number.isInteger(x.n)&&x.n>0))delete x.n;if(x.rx!=null&&!isObj(x.rx))delete x.rx;return typeof x.name==='string'&&!!x.name})}}
+      tList(p,'items',x=>{if(!isObj(x))return false;tStr(x,'name','dose');if(x.n!=null&&!(Number.isInteger(x.n)&&x.n>0))delete x.n;if(x.rx!=null){if(!isObj(x.rx))delete x.rx;else{tNum(x.rx,'sets','reps','hold','secs','perDay');tStr(x.rx,'side','note')}}return typeof x.name==='string'&&!!x.name})}}
     if(r.map!=null){if(!isObj(r.map))r.map={};else for(const k in r.map)if(!SAFE_ID.test(k)||![1,2,3].includes(r.map[k]))delete r.map[k]}
     tList(r,'mapLog',x=>{if(!isObj(x)||!isObj(x.map))return false;tNeedDate(x,'at');for(const k in x.map)if(!SAFE_ID.test(k)||![1,2,3].includes(x.map[k]))delete x.map[k];return true});
     tList(r,'packages',p=>{if(!isObj(p))return false;tId(p,'id');tStr(p,'name','method');tNum(p,'sessions','price');tNeedDate(p,'bought');tBool(p,'paid');return!!p.id});
@@ -2245,11 +2258,34 @@ async function importFromPhone(){
 
 
 /* ================= follow-ups: birthdays and clients who stopped coming ================= */
-function followText(c,kind){const l=msgLang(),M=MSG[l],me=S.settings.therapist||'',v={name:firstName(c),me,cond:c.condition?` for your ${c.condition.toLowerCase()}`:''};
+// the condition inside a sentence: an ordinary first word loses its capital, an abbreviation keeps its own (ACL, L4-L5)
+const condWords=t=>{t=String(t).trim();return/^[A-Z][a-z]+(\s|$)/.test(t)?t[0].toLowerCase()+t.slice(1):t};
+function followText(c,kind){const l=msgLang(),M=MSG[l],me=S.settings.therapist||'',v={name:firstName(c),me,cond:c.condition?` for your ${condWords(c.condition)}`:''};
   if(kind==='bday')return msgTidy(fill(M.birthday,v)+(me?' '+me:''));
   return msgTidy(fill(me?M.checkin:M.checkinNoName,v))}
+/* Pain the clients reported on their exercise pages (0 to 10, after exercising). All of the account's pages are read in one
+   request after a sync, at most every 10 minutes. A 7 or more in the last 3 days puts the client first on "Reach out",
+   until the therapist taps Seen (kept on the client as painSeen) or a newer high score arrives. */
+const PAIN_HIGH=7,PAIN_DAYS=3;
+let FEEL={at:0,by:{}};
+const feelSig=()=>JSON.stringify(S.clients.map(c=>{const h=highPain(c);return h?[c.id,h.d,h.v]:0}).filter(Boolean));
+async function loadFeel(force){
+  if(!cloudOn()||!SESSION||(!force&&Date.now()-FEEL.at<600000))return;
+  const was=FEEL.at;FEEL.at=Date.now();
+  try{const{data,error}=await sb().from('shared_programs').select('token,feedback');if(error)throw error;
+    const by={};for(const r of data||[])if(r&&typeof r.token==='string'&&isObj(r.feedback))by[r.token]=r.feedback;FEEL={at:Date.now(),by}}
+  catch(e){FEEL.at=was?Date.now()-540000:0}                       // try again in a minute
+}
+function highPain(c){
+  const f=c.program&&c.program.token&&FEEL.by[c.program.token];if(!f)return null;
+  const t=today(),from=addDays(t,-PAIN_DAYS);let best=null;
+  for(const d of Object.keys(f))if(IS_DATE.test(d)&&d>=from&&d<=t&&Number.isInteger(f[d])&&f[d]>=PAIN_HIGH&&f[d]<=10&&(!best||d>best.d))best={d,v:f[d]};
+  return best&&!(c.painSeen&&c.painSeen>=best.d)?best:null;
+}
+ACT.painSeen=el=>{const c=getClient(el.dataset.id),h=c&&highPain(c);if(!h)return;c.painSeen=h.d;save();render()};
 function followUps(){
   const t=today(),md=t.slice(5),L=[];
+  for(const c of S.clients){const h=highPain(c);if(h)L.push({c,kind:'pain',sub:`Pain ${h.v}/10 after the home exercises · ${h.d===t?'today':h.d===addDays(t,-1)?'yesterday':fmtD(h.d,{weekday:'long'})}`})}
   for(const c of S.clients)if(c.dob&&c.dob.slice(5)===md)L.push({c,kind:'bday',sub:'Birthday today'+(age(c.dob)!==''?` · turns ${age(c.dob)}`:'')});
   for(const c of S.clients)if(reviewDue(c))L.push({c,kind:'review',sub:`Progress review due · ${reviewWhy(c)}`});
   for(const c of S.clients){
@@ -2259,9 +2295,9 @@ function followUps(){
     L.push({c,kind:'lapsed',sub:`Last seen ${d<35?Math.round(d/7)+' weeks':Math.round(d/30)+' month'+(d>=45?'s':'')} ago${c.condition?' · '+c.condition:''}`});
   }
   if(!L.length)return'';
-  return`<section class="card"><div class="card-head"><div><h2 class="h2">Reach out</h2><div class="muted small">Reviews due, birthdays and clients to check on</div></div></div>
-    <div class="list">${L.slice(0,5).map(({c,kind,sub})=>`<div class="row">${avatar(c)}<div class="info"><b>${esc(c.name)}</b><span>${kind==='bday'?ic('gift',13).replace('class="ic"','class="ic" style="display:inline;vertical-align:-2px;color:var(--accent)"')+' ':''}${esc(sub)}</span></div>
-      <div class="btn-row" style="flex-wrap:nowrap;gap:6px">${kind!=='review'&&c.phone?`<a class="btn sm soft" href="${waHref(c.phone,followText(c,kind))}" data-ext target="_blank" rel="noopener">${ic('chat',15)} ${kind==='bday'?'Wish':'Check in'}</a>`:`<a class="btn sm" href="#client-${esc(c.id)}">Open</a>`}
+  return`<section class="card"><div class="card-head"><div><h2 class="h2">Reach out</h2><div class="muted small">${L.some(x=>x.kind==='pain')?'High pain after exercising, reviews':'Reviews'} due, birthdays and clients to check on</div></div></div>
+    <div class="list">${L.slice(0,Math.max(5,L.filter(x=>x.kind==='pain').length)).map(({c,kind,sub})=>`<div class="row${kind==='pain'?' painrow':''}">${avatar(c)}<div class="info"><b>${esc(c.name)}</b><span${kind==='pain'?' style="color:var(--bad);font-weight:700"':''}>${kind==='bday'?ic('gift',13).replace('class="ic"','class="ic" style="display:inline;vertical-align:-2px;color:var(--accent)"')+' ':''}${esc(sub)}</span></div>
+      <div class="btn-row" style="flex-wrap:nowrap;gap:6px">${kind==='pain'?`${c.phone?`<a class="btn sm soft" href="${waHref(c.phone,'')}" data-ext target="_blank" rel="noopener" aria-label="Message ${esc(c.name)}">${ic('chat',15)}</a>`:''}<a class="btn sm" href="#client-${esc(c.id)}">Open</a><button class="btn sm ghost" data-act="painSeen" data-id="${esc(c.id)}">Seen</button>`:kind!=='review'&&c.phone?`<a class="btn sm soft" href="${waHref(c.phone,followText(c,kind))}" data-ext target="_blank" rel="noopener">${ic('chat',15)} ${kind==='bday'?'Wish':'Check in'}</a>`:`<a class="btn sm" href="#client-${esc(c.id)}">Open</a>`}
       ${kind==='lapsed'?`<button class="btn sm ghost icon" data-act="snooze" data-id="${esc(c.id)}" aria-label="Hide for a month">${ic('x',15)}</button>`:''}</div></div>`).join('')}</div></section>`;
 }
 ACT.snooze=el=>{const c=getClient(el.dataset.id);c.followSnooze=addDays(today(),30);save();render();toast(`${c.name} is hidden from Reach out for a month`)};
@@ -2354,39 +2390,110 @@ ACT.mapClear=()=>{const c=mapClient();if(mapPast(c))return;keepMap(c);c.map={};c
 const EXA=window.EX_ALL||[],EXC=window.EX_CATS||[];
 const EXN={};for(const r of EXA)EXN[r[0]]=r;
 const EX_DOSE='3 × 12';
+/* The dose of a program item as numbers (rx): sets, reps, hold (seconds each repetition is held), secs (a timed set),
+   side ('L' | 'R' | 'both'), perDay, note. The text (item.dose) is always written from them by doseText(), so the
+   WhatsApp message, letters, the client page's fallback and older versions of the app keep reading a plain line.
+   An item from before this, or one the therapist chose to write as text, has only `dose`. */
+const RX_DEF={sets:3,reps:12};
+const RX_LIM={sets:[1,20],reps:[1,500],hold:[1,600],secs:[1,7200],perDay:[1,24]};   // what the client page accepts
+function rxClean(r){if(!isObj(r))return null;const o={};
+  for(const k in RX_LIM){const v=Math.round(+r[k]);if(v>=RX_LIM[k][0]&&v<=RX_LIM[k][1])o[k]=v}
+  if(['L','R','both'].includes(r.side))o.side=r.side;
+  if(typeof r.note==='string'&&r.note.trim())o.note=r.note.replace(/\s+/g,' ').trim().slice(0,200);
+  return Object.keys(o).length?o:null}
+// reads the short forms used in the catalogue ("3x30s", "10x5s hold", "5min") and the plain ones a therapist types ("3 × 12", "2 x 30 s", "10 reps")
+function rxParse(text){
+  let x=String(text||'').toLowerCase().replace(/[✕✖*]/g,'×').replace(/(\d)\s*x\s*(?=\d)/g,'$1×').replace(/\s+/g,' ').trim().replace(/[.;]+$/,'');
+  const o={},side=x.match(/,? ?\(?(?:on |for )?(?:each|both|per) (?:side|leg|arm|way)s?\)?$/);if(side){o.side='both';x=x.slice(0,side.index).trim()}
+  const U='(s|secs?|seconds?|mins?|minutes?)',T=(n,u)=>u[0]==='m'?n*60:+n;let m;
+  if(m=x.match(new RegExp(`^(\\d+) ?× ?(\\d+) ?${U} hold$`))){o.reps=+m[1];o.hold=T(+m[2],m[3])}
+  else if(m=x.match(new RegExp(`^(\\d+) ?× ?(\\d+)(?: reps?)?,? (?:with )?(?:a )?(\\d+) ?${U} hold$`))){o.sets=+m[1];o.reps=+m[2];o.hold=T(+m[3],m[4])}
+  else if(m=x.match(new RegExp(`^(\\d+) ?× ?(\\d+) ?${U}$`))){o.sets=+m[1];o.secs=T(+m[2],m[3])}
+  else if(m=x.match(/^(\d+) ?× ?(\d+)(?: reps?)?$/)){o.sets=+m[1];o.reps=+m[2]}
+  else if(m=x.match(new RegExp(`^(\\d+) ?${U}$`))){o.secs=T(+m[1],m[2])}
+  else if(m=x.match(/^(\d+) ?reps?$/)){o.reps=+m[1]}
+  else return null;
+  const r=rxClean(o);return r&&Object.keys(o).every(k=>k in r)&&(r.reps||r.secs)?r:null}
+// what a new item starts with: the catalogue's usual dose for that exercise, else 3 × 12
+function exRx(n){const r=EXN[n];return(r&&r[6]&&rxParse(r[6]))||{...RX_DEF}}
+const DOSE_W={
+  en:{hold:t=>t+' hold',reps:n=>n===1?'1 rep':n+' reps',both:'each side',L:'left side',R:'right side',day:n=>n===1?'once a day':n===2?'twice a day':n+' times a day',s:'s',min:'min'},
+  fr:{hold:t=>'tenir '+t,reps:n=>n===1?'1 répétition':n+' répétitions',both:'de chaque côté',L:'côté gauche',R:'côté droit',day:n=>n===1?'une fois par jour':n+' fois par jour',s:'s',min:'min'},
+  es:{hold:t=>'mantener '+t,reps:n=>n===1?'1 repetición':n+' repeticiones',both:'cada lado',L:'lado izquierdo',R:'lado derecho',day:n=>n===1?'una vez al día':n+' veces al día',s:'s',min:'min'},
+  de:{hold:t=>t+' halten',reps:n=>n===1?'1 Wiederholung':n+' Wiederholungen',both:'jede Seite',L:'linke Seite',R:'rechte Seite',day:n=>n===1?'einmal täglich':n===2?'zweimal täglich':n+'-mal täglich',s:'s',min:'Min.'},
+  pt:{hold:t=>'manter '+t,reps:n=>n===1?'1 repetição':n+' repetições',both:'cada lado',L:'lado esquerdo',R:'lado direito',day:n=>n===1?'uma vez por dia':n+' vezes por dia',s:'s',min:'min'},
+  ar:{hold:t=>'اثبت '+t,reps:n=>n===1?'تكرار واحد':n===2?'تكراران':n%100>=3&&n%100<=10?n+' تكرارات':n%100>=11?n+' تكرارًا':n+' تكرار',both:'لكل جانب',L:'الجانب الأيسر',R:'الجانب الأيمن',day:n=>n===1?'مرة واحدة يوميًا':n===2?'مرتان يوميًا':n<=10?n+' مرات يوميًا':n+' مرة يوميًا',s:'ث',min:'د'}};
+// the dose in words: "3 × 12", "12 reps", "3 × 30 s", "5 min", "10 × 5 s hold", "3 × 10, 5 s hold", then side, times a day and the note
+function doseText(rx,lang){const r=rxClean(rx);if(!r||!(r.reps||r.secs||r.hold))return'';
+  const W=DOSE_W[lang]||DOSE_W.en,T=n=>n>=60&&n%60===0?`${n/60} ${W.min}`:`${n} ${W.s}`,sets=r.sets||1;let t;
+  if(r.reps)t=r.hold?(sets>1?`${sets} × ${r.reps}, ${W.hold(T(r.hold))}`:`${r.reps} × ${W.hold(T(r.hold))}`):sets>1?`${sets} × ${r.reps}`:W.reps(r.reps);
+  else{const n=r.secs||r.hold;t=sets>1?`${sets} × ${T(n)}`:T(n)}
+  if(r.side)t+=', '+W[r.side];if(r.perDay)t+=', '+W.day(r.perDay);if(r.note)t+=` (${r.note})`;
+  return t}
+// The numbers of an item, when they can be trusted. An older version of the app on another phone edits only the text and
+// leaves the numbers behind; when the two no longer say the same, the text is what the therapist last wrote, so it wins
+// and the numbers are ignored (and dropped at the next save). Numbers with nothing to count are not used on their own.
+function rxOf(x){const r=rxClean(x&&x.rx);if(!r)return null;if(!r.reps&&!r.secs){if(!r.hold)return null;r.secs=r.hold;delete r.hold}
+  return!x.dose||x.dose===doseText(r)?r:null}
+// the dose line of an item as it is shown and sent
+const itemDose=(x,lang)=>(lang&&lang!=='en'&&doseText(rxOf(x),lang))||x.dose||doseText(rxOf(x))||EX_DOSE;
+const durShort=n=>n<60?`${n} s`:n%60?`${Math.floor(n/60)} min ${n%60} s`:`${n/60} min`;
+const EX_TAGS={S:'Teach in clinic first',A:'Advanced stage'};
+const exTags=r=>r?['S','A'].filter(k=>r[4].includes(k)):[];
 const exAnim=n=>EXN[n]?EXN[n][5]:'';
 const thumb=(n,cls='exthumb')=>EXN[n]?`<span class="${cls}" data-anim="${EXN[n][5]}" data-off="${(n*397)%3200}"></span>`:`<span class="${cls} exnone">${ic('move',22)}</span>`;
-const exLabels=r=>(r[4].includes('S')?`<span class="badge b-unpaid">Needs supervision</span>`:'')+(r[4].includes('A')?`<span class="badge b-noshow">Advanced stage</span>`:'');
+const exLabels=r=>exTags(r).map(k=>`<span class="badge ${k==='S'?'b-unpaid':'b-noshow'}">${EX_TAGS[k]}</span>`).join('');
 function exFind(name){const k=String(name||'').toLowerCase();return EXA.find(r=>r[2].toLowerCase()===k)}
 function progText(c){const p=c.program||{items:[]},M=MSG[msgLang()];
-  return`${fill(M.progTitle,{name:firstName(c)})}\n${fill(M.often,{freq:msgFreq(p.freq)})}\n\n${p.items.map((x,i)=>{const r=EXN[x.n];return`${i+1}. ${x.name}: ${x.dose||EX_DOSE}${r?`\n   ${r[3]}`:''}`}).join('\n')}${p.note?`\n\n${p.note}`:''}\n\n${M.stop}${S.settings.therapist?`\n${S.settings.therapist}`:''}`}
+  return`${fill(M.progTitle,{name:firstName(c)})}\n${fill(M.often,{freq:msgFreq(p.freq)})}\n\n${p.items.map((x,i)=>{const r=EXN[x.n];return`${i+1}. ${x.name}: ${itemDose(x,msgLang())}${r?`\n   ${r[3]}`:''}`}).join('\n')}${p.note?`\n\n${p.note}`:''}\n\n${M.stop}${S.settings.therapist?`\n${S.settings.therapist}`:''}`}
 function exDetail(n,canAdd){const r=EXN[n];if(!r)return'';
   return`<div class="form"><div class="card-head" style="margin:0"><div><div class="eyebrow">#${r[0]} · ${esc(EXC[r[1]])}</div><h2 class="h2">${esc(r[2])}</h2></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
     <div class="exbig"><div class="exfigwrap" data-anim="${r[5]}" data-guide="1"></div><span class="exstep">${esc(stepWord(r[5],.1))}</span></div>
     <p style="margin:0;font-size:15.5px">${esc(r[3])}</p>
-    <div class="btn-row"><span class="badge b-sched">${EX_DOSE.replace('×','sets ×')} reps</span>${exLabels(r)}</div>
+    <div class="btn-row"><span class="badge b-sched">Usual dose: ${esc(doseText(exRx(r[0])))}</span>${exLabels(r)}</div>
+    ${r[4].includes('S')?`<p class="hint">Teach in clinic first: the client should have done this one safely with you before it becomes homework.</p>`:''}
     ${PhysioAnim.muscles(r[5]).length?`<p class="muted small" style="margin:0">Works: ${esc(PhysioAnim.muscles(r[5]).join(' · '))}</p>`:''}
     <p class="hint">The coral areas are the muscles doing the work; they glow brighter with the effort. The faint figure and the arrow show where the movement goes. Adjust range, support and load to the client.</p>
     ${canAdd?`<div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Back</button><button type="button" class="btn primary" data-act="exAddDetail" data-n="${r[0]}" ${PROG&&PROG.items.some(x=>x.n===r[0])?'disabled':''}>${ic('plus',16)} ${PROG&&PROG.items.some(x=>x.n===r[0])?'In the program':'Add to program'}</button></div>`:''}</div>`}
 ACT.exInfo=el=>openModal(exDetail(+el.dataset.n,!!el.dataset.add),m=>{const f=m.querySelector('.exfigwrap'),cap=m.querySelector('.exstep');if(f&&cap){let last='';f.onphase=p=>{const w=stepWord(f.dataset.anim,p);if(w!==last){last=w;cap.textContent=w;cap.classList.toggle('hold',stepHolds(f.dataset.anim,p))}}}PhysioAnim.watch(m)});
-ACT.exAddDetail=el=>{const r=EXN[+el.dataset.n];PROG.items.push({n:r[0],name:r[2],dose:EX_DOSE});closeModal(()=>{progRefresh();toast(r[2]+' added')})};
+ACT.exAddDetail=el=>progAddAsk(+el.dataset.n);
 function programCard(c){
   const p=c.program;
   if(!p||!p.items.length)return`<section class="card"><div class="card-head"><div><h2 class="h2">Home exercises</h2><div class="muted small">Build a program from ${EXA.length} animated exercises and send it on WhatsApp</div></div><button class="btn sm soft" data-act="editProg" data-id="${esc(c.id)}">${ic('plus',14)} Create</button></div></section>`;
   return`<section class="card"><div class="card-head"><div><h2 class="h2">Home exercises</h2><div class="muted small">${esc(p.freq||'Every day')} · updated ${esc(fmtD(p.at||today(),{day:'numeric',month:'short'}))}</div></div><button class="btn sm" data-act="editProg" data-id="${esc(c.id)}">${ic('edit',14)} Edit</button></div>
-    <div class="prog">${p.items.map((x,i)=>`<div class="ex"><button type="button" class="exthumb-btn" ${x.n?`data-act="exInfo" data-n="${x.n}"`:''} aria-label="Show ${esc(x.name)}">${thumb(x.n)}</button><div class="info"><b>${i+1}. ${esc(x.name)}</b><span>${esc(x.dose||EX_DOSE)}${EXN[x.n]?' · '+esc(EXN[x.n][3]):''}</span></div></div>`).join('')}</div>
+    <div class="prog">${p.items.map((x,i)=>`<div class="ex"><button type="button" class="exthumb-btn" ${x.n?`data-act="exInfo" data-n="${x.n}"`:''} aria-label="Show ${esc(x.name)}">${thumb(x.n)}</button><div class="info"><b>${i+1}. ${esc(x.name)}</b><span>${esc(itemDose(x))}${EXN[x.n]?' · '+esc(EXN[x.n][3]):''}</span></div></div>`).join('')}</div>
+    ${progTaught(c)}
     ${p.note?`<p class="hint" style="margin-top:8px;white-space:pre-wrap">${esc(p.note)}</p>`:''}
     ${p.token?`<div class="adh" id="adh-${esc(p.token)}"><span class="muted">Checking what ${esc(firstName(c))} has done…</span></div>`:''}
     <div class="btn-row" style="margin-top:12px">${c.phone?`<button class="btn primary" style="flex:1" data-act="progSend" data-id="${esc(c.id)}">${ic('chat',16)} Send to ${esc(firstName(c))}</button>`:''}<button class="btn soft" ${c.phone?'':'style="flex:1"'} data-act="progShare" data-id="${esc(c.id)}">${ic('share',16)} ${c.phone?'Link':'Share the link'}</button><button class="btn soft icon" data-act="progPreview" data-id="${esc(c.id)}" aria-label="See what ${esc(firstName(c))} sees">${ic('eye',16)}</button></div>
     <p class="hint" style="margin:8px 0 0">${esc(firstName(c))} gets a page with each exercise animated step by step, a guided session that counts the reps, and a tick for each day it’s done.</p></section>`;
 }
-function progItemsHtml(){return PROG.items.length?PROG.items.map((x,i)=>`<div class="ex">${thumb(x.n)}<div class="info"><b>${esc(x.name)}</b>${x.n?`<span>#${x.n}</span>`:''}</div><input value="${esc(x.dose||EX_DOSE)}" data-input="progDose" data-i="${i}" aria-label="Sets and reps for ${esc(x.name)}"><button type="button" class="btn sm ghost icon" data-act="progDel" data-i="${i}" aria-label="Remove ${esc(x.name)}">${ic('x',15)}</button></div>`).join(''):`<p class="muted small" style="margin:0">No exercises yet. Pick a body area or search below.</p>`}
+// exercises marked "Teach in clinic first" that are in a home program: said on the card for as long as they are there
+function progTaught(c){const L=(c.program&&c.program.items||[]).filter(x=>exTags(EXN[x.n]).includes('S'));if(!L.length)return'';
+  return`<div class="banner taught">${ic('alert',18)}<div><b>Teach in the clinic first</b>${esc(L.map(x=>x.name).join(', '))}. Send the program once ${esc(firstName(c))} has done ${L.length>1?'them':'it'} safely with you.</div></div>`}
+const RX_SEQ={sets:[1,2,3,4,5,6,8,10],reps:[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,25,30,40,50,60,80,100],hold:[0,2,3,5,8,10,15,20,30,45,60,90,120],secs:[5,10,15,20,30,45,60,90,120,180,240,300,420,600,900,1200,1800,2700,3600],perDay:[0,1,2,3,4,5,6,8,10,12]};
+const rxShow={sets:r=>r.sets||1,reps:r=>r.reps||'–',hold:r=>r.hold?r.hold+' s':'–',secs:r=>durShort(r.secs||0),perDay:r=>r.perDay||'–'};
+function rxEditor(x,i){const r=x.rx,timed=!r.reps;
+  const st=(k,l)=>`<div class="stp"><span>${l}</span><div><button type="button" data-act="rxStep" data-i="${i}" data-k="${k}" data-d="-1" aria-label="${l}: less">−</button><output id="rx-${k}-${i}">${rxShow[k](r)}</output><button type="button" data-act="rxStep" data-i="${i}" data-k="${k}" data-d="1" aria-label="${l}: more">+</button></div></div>`;
+  return`<div class="rxed" id="rxed-${i}">
+    ${x.was&&x.was!==doseText(r)?`<p class="hint">It said “${esc(x.was)}”. Check that the numbers say the same.</p>`:''}
+    <div class="seg" role="group" aria-label="How it is counted"><button type="button" data-act="rxKind" data-i="${i}" data-v="reps" class="${timed?'':'on'}">Repetitions</button><button type="button" data-act="rxKind" data-i="${i}" data-v="time" class="${timed?'on':''}">Timed</button></div>
+    <div class="stps">${st('sets','Sets')}${timed?st('secs','Time'):st('reps','Reps')+st('hold','Hold each')}${st('perDay','Times a day')}</div>
+    <div class="seg" role="group" aria-label="Side">${[['','Side not set'],['both','Each side'],['L','Left'],['R','Right']].map(([v,l])=>`<button type="button" data-act="rxSide" data-i="${i}" data-v="${v}" class="${(r.side||'')===v?'on':''}">${l}</button>`).join('')}</div>
+    <input class="rxnote" maxlength="80" value="${esc(r.note||'')}" data-input="rxNote" data-i="${i}" placeholder="Short note, e.g. red band, slow on the way down" aria-label="Note for ${esc(x.name)}">
+    <button type="button" class="btn sm ghost" data-act="rxOff" data-i="${i}">Write the dose as text instead</button></div>`}
+function progItemsHtml(){return PROG.items.length?PROG.items.map((x,i)=>{const tags=exTags(EXN[x.n]),open=PROG.open===i&&x.rx;
+  return`<div class="ex pex">${thumb(x.n)}<div class="info"><b>${esc(x.name)}</b>${x.n||tags.length?`<span>${x.n?'#'+x.n:''}${tags.map(k=>` · <em class="tag-${k}">${EX_TAGS[k]}</em>`).join('')}</span>`:''}${x.rx?'':`<button type="button" class="linkbtn" data-act="rxOn" data-i="${i}">Set with numbers</button>`}</div>
+    ${x.rx?`<button type="button" class="dosebtn${open?' on':''}" data-act="rxOpen" data-i="${i}" aria-expanded="${open?'true':'false'}" aria-label="Dose of ${esc(x.name)}"><span id="rx-dose-${i}">${esc(doseText(x.rx))}</span></button>`
+    :`<input value="${esc(x.dose||EX_DOSE)}" maxlength="120" data-input="progDose" data-i="${i}" aria-label="Dose of ${esc(x.name)}, as text">`}
+    <button type="button" class="btn sm ghost icon" data-act="progDel" data-i="${i}" aria-label="Remove ${esc(x.name)}">${ic('x',15)}</button></div>${open?rxEditor(x,i):''}`}).join(''):`<p class="muted small" style="margin:0">No exercises yet. Pick a body area or search below.</p>`}
 function exMatches(cat,q){q=String(q||'').trim().toLowerCase();return EXA.filter(r=>(q?(r[2].toLowerCase().includes(q)||r[3].toLowerCase().includes(q)||String(r[0])===q):true)&&(q&&cat==='all'?true:cat==='all'?false:r[1]===+cat))}
 function progLibHtml(){const has=new Set(PROG.items.map(x=>x.n));const L=exMatches(PROG.cat,PROG.q);
   if(!L.length)return`<p class="muted small" style="padding:12px 0;margin:0">${PROG.q?'No exercise matches that search.':'Pick a body area or type a name.'}</p>`;
-  return L.slice(0,60).map(r=>`<div class="ex"><button type="button" class="exthumb-btn" data-act="exInfo" data-n="${r[0]}" data-add="1" aria-label="Show ${esc(r[2])}">${thumb(r[0])}</button><div class="info"><b>${esc(r[2])}</b><span>#${r[0]}${r[4]?' · '+(r[4].includes('S')?'needs supervision':'advanced'):''}</span></div>${has.has(r[0])?`<span class="muted small">${ic('check',16)}</span>`:`<button type="button" class="btn sm soft icon" data-act="progAdd" data-n="${r[0]}" aria-label="Add ${esc(r[2])}">${ic('plus',15)}</button>`}</div>`).join('')+(L.length>60?`<p class="hint" style="padding:8px 0">${L.length-60} more. Narrow the search to see them.</p>`:'')}
+  return L.slice(0,60).map(r=>`<div class="ex"><button type="button" class="exthumb-btn" data-act="exInfo" data-n="${r[0]}" data-add="1" aria-label="Show ${esc(r[2])}">${thumb(r[0])}</button><div class="info"><b>${esc(r[2])}</b><span>#${r[0]}${exTags(r).map(k=>' · '+EX_TAGS[k].toLowerCase()).join('')}</span></div>${has.has(r[0])?`<span class="muted small">${ic('check',16)}</span>`:`<button type="button" class="btn sm soft icon" data-act="progAdd" data-n="${r[0]}" aria-label="Add ${esc(r[2])}">${ic('plus',15)}</button>`}</div>`).join('')+(L.length>60?`<p class="hint" style="padding:8px 0">${L.length-60} more. Narrow the search to see them.</p>`:'')}
 function progRefresh(){const m=$('#prog-items');if(!m)return;m.innerHTML=progItemsHtml();$('#prog-lib').innerHTML=progLibHtml();const sh=stack[stack.length-1];PhysioAnim.watch(sh?sh.el:document)}
-ACT.editProg=el=>{const c=getClient(el.dataset.id);const p=c.program||{};PROG={cid:c.id,items:(p.items||[]).map(x=>({...x})),freq:p.freq||'Every day',note:p.note||'',cat:String(UI.exCat??0),q:''};
+function progItemsRefresh(){const m=$('#prog-items');if(!m)return;m.innerHTML=progItemsHtml();PhysioAnim.watch(m)}
+ACT.editProg=el=>{const c=getClient(el.dataset.id);const p=c.program||{};PROG={cid:c.id,items:(p.items||[]).map(x=>{const{rx,...o}=x,r=rxOf(x);return r?{...o,rx:r}:o}),open:-1,taught:(p.items||[]).some(x=>exTags(EXN[x.n]).includes('S')),freq:p.freq||'Every day',note:p.note||'',cat:String(UI.exCat??0),q:''};
   openModal(`<div class="form"><div class="card-head" style="margin:0"><div><h2 class="h2">Home exercises</h2><div class="muted small">${esc(c.name)}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
     <div id="prog-items"></div>
     <div class="r2"><label class="fld"><span>How often</span><select id="prog-freq">${EX_FREQ.map(f=>`<option ${PROG.freq===f?'selected':''}>${f}</option>`).join('')}</select></label>
@@ -2396,16 +2503,44 @@ ACT.editProg=el=>{const c=getClient(el.dataset.id);const p=c.program||{};PROG={c
     <label class="fld"><span>Search</span><input id="prog-q" type="search" placeholder="e.g. bridge, calf" data-input="progQ" autocomplete="off"></label></div>
     <div class="lib" id="prog-lib"></div>
     <div class="r2" style="align-items:end"><label class="fld"><span>Your own exercise</span><input id="prog-custom" placeholder="e.g. Foam roller, IT band"></label><button type="button" class="btn" data-act="progCustom">${ic('plus',15)} Add</button></div>
-    <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button type="button" class="btn primary" data-act="progSave">${ic('check',16)} Save</button></div></div>`,progRefresh)};
+    <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button type="button" class="btn primary" data-act="progSave">${ic('check',16)} Save</button></div></div>`,m=>{PROG.el=m;progRefresh()})};
 CHANGE.progCat=el=>{PROG.cat=el.value;if(el.value!=='all')UI.exCat=+el.value;$('#prog-lib').innerHTML=progLibHtml();PhysioAnim.watch($('#prog-lib'))};
 INPUT.progQ=el=>{PROG.q=el.value;if(el.value.trim()&&PROG.cat!=='all'){PROG.cat='all';$('#prog-cat').value='all'}$('#prog-lib').innerHTML=progLibHtml();PhysioAnim.watch($('#prog-lib'))};
-ACT.progAdd=el=>{const r=EXN[+el.dataset.n];PROG.items.push({n:r[0],name:r[2],dose:EX_DOSE});progRefresh()};
-ACT.progDel=el=>{PROG.items.splice(+el.dataset.i,1);progRefresh()};
-ACT.progCustom=()=>{const v=$('#prog-custom').value.trim();if(!v){toast('Type the exercise name');return}const r=exFind(v);PROG.items.push(r?{n:r[0],name:r[2],dose:EX_DOSE}:{name:v,dose:EX_DOSE});$('#prog-custom').value='';progRefresh()};
-ACT.progSave=()=>{const c=getClient(PROG.cid);const tok=c.program&&c.program.token;c.program={items:PROG.items.filter(x=>x.name),freq:$('#prog-freq').value,note:$('#prog-note').value.trim(),at:today()};
+// adds an exercise with its usual dose. One marked "Teach in clinic first" is a home exercise only after the therapist
+// has seen the client do it: the first such exercise of a program asks, the next ones say so in a short message.
+function progPut(n,name){const r=EXN[n],rx=r?exRx(n):{...RX_DEF};PROG.items.push(r?{n:r[0],name:r[2],rx,dose:doseText(rx)}:{name,rx,dose:doseText(rx)})}
+function progAddAsk(n){const r=EXN[n];if(!r||!PROG)return;const tags=exTags(r),top=stack[stack.length-1],onBuilder=top&&top.el===PROG.el;
+  if(tags.includes('S')&&!PROG.taught){const html=`<div class="form"><h2 class="h2">Teach this one in the clinic first</h2>
+      <p class="muted" style="margin:0"><b>${esc(r[2])}</b> is marked “${EX_TAGS.S}”. Add it to a home program only once the client has done it safely with you.</p>
+      <p class="hint">Asked once for each program. The exercise stays marked in the program.</p>
+      <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Not now</button><button type="button" class="btn primary" data-act="progAddOk" data-n="${r[0]}">${ic('plus',16)} Add to the home program</button></div></div>`;
+    if(onBuilder)openModal(html);else replaceModal(html);return}
+  progPut(n);const say=tags.includes('S')?`${r[2]} added. Teach it in the clinic first.`:tags.includes('A')?`${r[2]} added. Advanced stage: check the client is ready.`:onBuilder?'':r[2]+' added';
+  if(onBuilder)progRefresh();else closeModal(progRefresh);
+  if(say)toast(say)}
+ACT.progAddOk=el=>{PROG.taught=true;progPut(+el.dataset.n);closeModal(progRefresh);toast('Added. It stays marked in the program.')};
+ACT.progAdd=el=>progAddAsk(+el.dataset.n);
+ACT.progDel=el=>{const i=+el.dataset.i;PROG.items.splice(i,1);PROG.open=PROG.open===i?-1:PROG.open>i?PROG.open-1:PROG.open;progRefresh()};
+ACT.progCustom=()=>{const v=$('#prog-custom').value.trim().slice(0,80);if(!v){toast('Type the exercise name');return}$('#prog-custom').value='';const r=exFind(v);if(r)progAddAsk(r[0]);else{progPut(0,v);progRefresh()}};
+ACT.progSave=()=>{const c=getClient(PROG.cid);const tok=c.program&&c.program.token;c.program={items:PROG.items.filter(x=>x.name).map(progItemOut),freq:$('#prog-freq').value,note:$('#prog-note').value.trim(),at:today()};
   if(tok&&c.program.items.length){c.program.token=tok;if(planPro())progPublish(c).then(ok=>ok&&toast(`${firstName(c)}’s exercise page is updated`))}else if(tok)progUnpublish(tok);
   save();closeModal();render();toast(c.program.items.length?'Program saved':'Program cleared')};
 INPUT.progDose=el=>{PROG.items[+el.dataset.i].dose=el.value};
+// what is kept of a builder row: the numbers checked, and the text written from them
+function progItemOut(x){const{was,rx,reps0,secs0,...o}=x,r=rxClean(rx);if(r&&(r.reps||r.secs)){o.rx=r;o.dose=doseText(r)}else o.dose=String(o.dose||'').trim().slice(0,120)||EX_DOSE;return o}
+function rxPaint(i){const x=PROG.items[i],r=x.rx;x.dose=doseText(r);for(const k in rxShow){const o=document.getElementById(`rx-${k}-${i}`);if(o)o.textContent=rxShow[k](r)}const l=document.getElementById('rx-dose-'+i);if(l)l.textContent=x.dose}
+ACT.rxOpen=el=>{const i=+el.dataset.i;PROG.open=PROG.open===i?-1:i;progItemsRefresh();const e=document.getElementById('rxed-'+i);if(e&&e.scrollIntoView)e.scrollIntoView({block:'nearest'})};
+ACT.rxStep=el=>{const i=+el.dataset.i,k=el.dataset.k,up=+el.dataset.d>0,r=PROG.items[i].rx,q=RX_SEQ[k],v=r[k]||(k==='sets'?1:0);
+  const n=up?q.find(a=>a>v)??Math.min(RX_LIM[k][1],v):[...q].reverse().find(a=>a<v)??q[0];if(n)r[k]=n;else delete r[k];rxPaint(i)};
+ACT.rxKind=el=>{const x=PROG.items[+el.dataset.i],r=x.rx;
+  if(el.dataset.v==='time'&&r.reps){x.reps0={reps:r.reps,hold:r.hold};delete r.reps;delete r.hold;r.secs=r.secs||(x.secs0||30)}
+  else if(el.dataset.v==='reps'&&!r.reps){x.secs0=r.secs;delete r.secs;Object.assign(r,x.reps0&&x.reps0.reps?x.reps0:{reps:12});if(!r.hold)delete r.hold}
+  x.dose=doseText(r);progItemsRefresh()};
+ACT.rxSide=el=>{const x=PROG.items[+el.dataset.i];if(el.dataset.v)x.rx.side=el.dataset.v;else delete x.rx.side;x.dose=doseText(x.rx);progItemsRefresh()};
+INPUT.rxNote=el=>{const i=+el.dataset.i,r=PROG.items[i].rx,v=el.value.replace(/\s+/g,' ').trim();if(v)r.note=v;else delete r.note;rxPaint(i)};
+// an item written as text (from an older version, or by choice) gets numbers: read from the text when it is plain, else the usual dose
+ACT.rxOn=el=>{const i=+el.dataset.i,x=PROG.items[i],was=String(x.dose||'').trim();x.rx=rxParse(was)||exRx(x.n);if(was)x.was=was;x.dose=doseText(x.rx);PROG.open=i;progItemsRefresh()};
+ACT.rxOff=el=>{const x=PROG.items[+el.dataset.i];x.dose=doseText(x.rx);delete x.rx;delete x.was;PROG.open=-1;progItemsRefresh()};
 const EX_FREQ=['Every day','Twice a day','3 times a day','Every other day','3 times a week'];
 let PROG=null;
 
@@ -2422,14 +2557,9 @@ function stepHolds(key,p){if(!PhysioAnim.motions[key])return false;const ph=Phys
 function newToken(){const A='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789',b=new Uint8Array(24);crypto.getRandomValues(b);return[...b].map(x=>A[x%A.length]).join('')}
 function progPayload(c){const p=c.program||{items:[]},st=S.settings;
   return{v:1,lang:msgLang(),who:firstName(c),by:st.docName||st.therapist||'',title:st.docTitle||'',tel:st.docPhone?waNum(st.docPhone):'',freq:p.freq||'Every day',note:p.note||'',at:p.at||today(),
-    items:p.items.map(x=>{const o=x.n?{n:x.n,d:x.dose||EX_DOSE}:{name:x.name,d:x.dose||EX_DOSE},rx=rxOf(x);if(rx)o.rx=rx;return o})}}
+    items:p.items.map(x=>{const d=itemDose(x).slice(0,120),o=x.n?{n:x.n,d}:{name:x.name,d},rx=rxOf(x);if(rx)o.rx=rx;return o})}}
 // The dose as numbers, for the client page to count with and to word in the client's language. Sent only for an item that
 // has one (x.rx); the text (d) always goes too, and an older page simply ignores rx.
-function rxOf(x){const r=x&&x.rx;if(!isObj(r))return null;const o={};
-  for(const k of['sets','reps','hold','secs','perDay']){const v=Math.round(+r[k]);if(v>0&&v<1000)o[k]=v}
-  if(['L','R','both'].includes(r.side))o.side=r.side;
-  if(typeof r.note==='string'&&r.note.trim())o.note=r.note.trim().slice(0,200);
-  return Object.keys(o).length?o:null}
 async function progPublish(c){
   if(!cloudOn()||!SESSION||!c.program||!c.program.token)return false;
   try{const{error}=await sb().from('shared_programs').upsert({token:c.program.token,data:progPayload(c),updated_at:new Date().toISOString()});if(error)throw error;return true}
@@ -2472,13 +2602,13 @@ async function progAdherence(token){
 function viewLibrary(){
   const cat=UI.libCat??'0',q=UI.libQ||'';const L=exMatches(cat,q);
   return`<a class="back" href="#clients">${ic('left',16)} Clients</a>
-  <div class="page-head"><div><h1 class="h1">Exercise library</h1><div class="muted">${EXA.length} rehabilitation exercises in ${EXC.length} areas, each with its movement shown. Default dose ${EX_DOSE}.</div></div></div>
+  <div class="page-head"><div><h1 class="h1">Exercise library</h1><div class="muted">${EXA.length} rehabilitation exercises in ${EXC.length} areas, each with its movement shown and a usual starting dose that you set per client.</div></div></div>
   <div class="r2"><label class="fld"><span>Body area</span><select id="lib-cat" data-change="libCat"><option value="all" ${cat==='all'?'selected':''}>All areas (search)</option>${EXC.map((n,i)=>`<option value="${i}" ${String(cat)===String(i)?'selected':''}>${String(i+1).padStart(2,'0')} · ${esc(n)}</option>`).join('')}</select></label>
   <label class="fld search"><span>Search</span><input id="lib-q" type="search" value="${esc(q)}" placeholder="e.g. heel raise" data-input="libQ" autocomplete="off"></label></div>
   <div class="exgrid" id="lib-grid">${libGrid(L)}</div>`;
 }
 function libGrid(L){if(!L.length)return`<p class="muted">No exercise matches that search.</p>`;
-  return L.slice(0,100).map(r=>`<button class="excard" data-act="exInfo" data-n="${r[0]}">${thumb(r[0])}<div><b>${esc(r[2])}</b><span>#${r[0]}${r[4]?` · ${r[4].includes('S')?'supervised':'advanced'}`:''}</span></div></button>`).join('')}
+  return L.slice(0,100).map(r=>`<button class="excard" data-act="exInfo" data-n="${r[0]}">${thumb(r[0])}<div><b>${esc(r[2])}</b><span>#${r[0]}${exTags(r).map(k=>' · '+EX_TAGS[k].toLowerCase()).join('')}</span></div></button>`).join('')}
 CHANGE.libCat=el=>{UI.libCat=el.value;UI.libQ='';render()};
 INPUT.libQ=el=>{UI.libQ=el.value;if(el.value.trim())UI.libCat='all';const g=$('#lib-grid');g.innerHTML=libGrid(exMatches(UI.libCat??'0',UI.libQ));PhysioAnim.watch(g);const s=$('#lib-cat');if(s)s.value=UI.libCat};
 
@@ -3153,7 +3283,7 @@ FORMS.letter=async(f,fd)=>{
   if(!past&&c.map&&Object.keys(c.map).length){const first=(c.mapLog||[]).find(x=>x.at>=(p.start||'')&&Object.keys(x.map).length);
     blocks.push({h:'Body chart'},{chart:[...(first?[{t:'First: '+longD(first.at),map:first.map}]:[]),{t:(first?'Latest: ':'')+longD(c.mapAt||today()),map:c.map}]},{p:mapWords(c.map)})}
   if((p.goals||[]).length)blocks.push({h:'Goals'},{list:p.goals.map(g=>(g.done?'Met: ':'In progress: ')+g.t)});
-  if(!past&&c.program&&c.program.items.length)blocks.push({h:'Home exercise program'},{list:c.program.items.map(x=>`${x.name} (${x.dose||'3 × 12'})`)});
+  if(!past&&c.program&&c.program.items.length)blocks.push({h:'Home exercise program'},{list:c.program.items.map(x=>`${x.name} (${itemDose(x)})`)});
   const body=String(fd.get('body')||'').trim();if(body)blocks.push({h:kind==='discharge'?'Summary and advice':'Assessment and plan'},{p:body});
   const to=String(fd.get('to')||'').trim();
   const d={title:kind==='discharge'?'DISCHARGE':'PROGRESS',number:kind==='discharge'?'Summary':'Report',left:[['TO',to||'To whom it may concern'],['RE',c.name]],right:[['DATE',fmtD(today(),{day:'numeric',month:'short',year:'numeric'})]],blocks,sign:true};
@@ -3394,6 +3524,7 @@ async function cloudSync(){
     if(changed){scheduleSync();const a=document.activeElement;if(!stack.length&&!(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)))render()}
     HELD=null;setCloud('ok');planTick();
     if(S.settings.autoRemind){const n=REMLOG.size;loadRemLog().then(()=>{if(REMLOG.size!==n&&!stack.length&&route().tab==='today')render()})}
+    {const was=feelSig();loadFeel().then(()=>{if(feelSig()!==was&&!stack.length&&route().tab==='today')softRender()})}
   }catch(e){
     if(e&&e.held){HELD={...e.held,asked:HELD&&HELD.asked};setCloud('held',e.message);massAsk(true)}
     else setCloud(navigator.onLine===false?'offline':'error',e&&e.message||String(e))}
@@ -3884,7 +4015,7 @@ function wipeLocal(keepDevice){
   if(!(SESSION&&PLAN.uid===SESSION.user.id))dropPlan();      // the plan read for the account that is signed in right now stays
   mirrorDelete();
   SYNC={uid:'',lastPull:'',hashes:{}};S=freshState();Object.assign(S.settings,dev);
-  LOAD_BROKEN=false;BROKEN_COPY=false;HELD=null;MASS_OK=false;MERGE_ASKED=false;REMLOG=new Map();
+  LOAD_BROKEN=false;BROKEN_COPY=false;HELD=null;MASS_OK=false;MERGE_ASKED=false;REMLOG=new Map();FEEL={at:0,by:{}};
   saveQuiet();scheduleSync();
 }
 
@@ -4307,13 +4438,13 @@ function loadDemo(){
   S.appts=S.appts.filter(a=>!(a.clientId==='demo-c11'&&a.date>addDays(t,-26)));
   const maya=cl.find(c=>c.id==='demo-c1');if(maya)maya.dob='1991-'+t.slice(5);
   const rami=cl.find(c=>c.id==='demo-c0');if(rami){rami.map={'b-abdomen':3,'b-hip-R':2,'b-thigh-R':1};rami.mapAt=addDays(t,-3);
-    rami.program={items:[47,72,224,45].map(n=>({n,name:(window.EX_ALL||[]).find(r=>r[0]===n)?.[2]||'Exercise',dose:'3 × 12'})),freq:'Twice a day',note:'Walk 20 minutes a day. Avoid sitting more than 45 minutes in a row.',at:addDays(t,-3)}}
+    rami.program={items:[47,72,224,45].map(n=>{const rx=exRx(n);return{n,name:EXN[n]?EXN[n][2]:'Exercise',rx,dose:doseText(rx)}}),freq:'Twice a day',note:'Walk 20 minutes a day. Avoid sitting more than 45 minutes in a row.',at:addDays(t,-3)}}
   if(rami){rami.plan={diag:'Mechanical low back pain, L4–L5',start:addDays(t,-60),total:30,every:6,reviewed:24,status:'active',flags:[],goals:[{id:'g1',t:'Sit for 1 hour at work without pain',done:true,doneAt:addDays(t,-12)},{id:'g2',t:'Lift his 3-year-old without back pain',done:false},{id:'g3',t:'Return to football twice a week',done:false}]};
     rami.referral=lb?'Dr. Sami Khoury, orthopaedics':'Dr. Elena Rossi, orthopaedics';
     rami.packages=[{id:'demo-pk1',name:'10 sessions',sessions:10,price:amt(270),paid:true,method:'Bank transfer',bought:addDays(t,-20)}];
     [[-60,7,30,40,4],[-40,6,40,55,4],[-20,4,55,70,5],[-3,3,62,80,5]].forEach(([d,p,f,l,m],i)=>{S.measures.push({id:'demo-m'+i+'a',clientId:'demo-c0',kind:'pain',name:'Pain',value:p,date:addDays(t,d),demo:true},{id:'demo-m'+i+'b',clientId:'demo-c0',kind:'rom',name:'Lumbar flexion',value:f,date:addDays(t,d),demo:true},{id:'demo-m'+i+'c',clientId:'demo-c0',kind:'psfs',name:'Sitting at work',value:l/10,date:addDays(t,d),demo:true},{id:'demo-m'+i+'d',clientId:'demo-c0',kind:'mmt',name:'Gluteus medius',value:m,date:addDays(t,d),demo:true})});}
   S.waitlist.push({id:'demo-w1',name:lb?'Lea Haddad':'Nina Kovac',phone:lb?'03 222 111':demoPhone(20),pref:'Evenings',note:'Ankle sprain, wants a session this week',added:addDays(t,-1),demo:true});
-  const txt=['Reports less stiffness in the morning. Manual therapy and core activation. Home: bird-dog 3×10, cat-camel.','Pain worse after long sitting. Soft tissue release, McKenzie extensions. Advised breaks every 45 min.','Good progress. Walking 30 min without pain. Progressed to bridges with band.','Range improving. Added resisted exercises. Review in 1 week.'];
+  const txt=['Reports less stiffness in the morning. Manual therapy and core activation. Home: bird-dog 3×10, cat-camel.','Pain worse after long sitting. Soft tissue release, repeated extension in lying. Advised breaks every 45 min.','Good progress. Walking 30 min without pain. Progressed to bridges with band.','Range improving. Added resisted exercises. Review in 1 week.'];
   ['demo-c0','demo-c1','demo-c2'].forEach((cid,ci)=>{const A=S.appts.filter(a=>a.clientId===cid&&a.status==='done').sort(byTime);
     A.slice(-5).forEach((a,i)=>S.notes.push({id:'demo-n'+ci+i,clientId:cid,apptId:a.id,date:a.date,pain:Math.max(1,8-i-(ci%2)),text:txt[i%txt.length],demo:true}))});
 }
