@@ -353,6 +353,10 @@ small.hint{display:block}.phprev.warn{color:var(--warn);font-weight:600}
 .goal-row.on span:last-child{text-decoration:line-through;color:var(--muted)}
 .flags{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px 12px}
 .spark{width:110px;height:34px;flex:none}
+.row .info span.verd{font-weight:700;font-size:12.5px;white-space:normal}
+.mser{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.mser .mnow b{display:block;font-size:22px;font-variant-numeric:tabular-nums}.mser .mnow span{color:var(--muted);font-size:13px}
+#ms-own,.mset{display:flex;flex-direction:column;gap:10px;border:1px solid var(--line);border-radius:14px;padding:11px 12px}
 @media (max-width:420px){.spark{width:72px}}
 .pkg{display:flex;flex-direction:column;gap:8px;padding:12px 0;border-top:1px solid var(--line)}
 .pkg:first-of-type{border-top:0;padding-top:0}
@@ -735,7 +739,7 @@ function tidy(kind,r){
     tList(r,'rev',v=>{if(!isObj(v))return false;tStr(v,'at','by','date');if(typeof v.text!=='string')v.text=v.text==null||typeof v.text==='object'?'':String(v.text);if(v.pain!=null&&v.pain!==''&&typeof v.pain!=='number')v.pain='';return true});
     tList(r,'add',v=>{if(!isObj(v))return false;tStr(v,'at','by');if(typeof v.text!=='string')v.text=v.text==null||typeof v.text==='object'?'':String(v.text);return true});
     if(r.void!=null){if(!isObj(r.void))delete r.void;else tStr(r.void,'at','by','reason')}}
-  else if(kind==='measures'){tNeedDate(r,'date');tId(r,'clientId');tStr(r,'kind','name','at');if(typeof r.name!=='string')r.name='';if(typeof r.kind!=='string')r.kind='custom';if(typeof r.value!=='number'||!isFinite(r.value))r.value=+r.value||0}
+  else if(kind==='measures'){tNeedDate(r,'date');tId(r,'clientId');tStr(r,'kind','name','at');if(typeof r.name!=='string')r.name='';if(typeof r.kind!=='string')r.kind='custom';if(typeof r.value!=='number'||!isFinite(r.value))r.value=+r.value||0;tStr(r,'unit','updatedAt');tBool(r,'lower');if(r.mdc!=null&&!(typeof r.mdc==='number'&&r.mdc>0))delete r.mdc;if(typeof r.unit==='string'&&(r.unit.length>12||/[<>&"'`]/.test(r.unit)))r.unit=r.unit.replace(/[<>&"'`]/g,'').slice(0,12)}
   else if(kind==='waitlist'){if(typeof r.name!=='string')r.name=r.name==null||typeof r.name==='object'?'':String(r.name);tStr(r,'phone','pref','note');tId(r,'clientId');tNeedDate(r,'added')}
   else if(kind==='services'){if(typeof r.name!=='string')r.name=r.name==null||typeof r.name==='object'?'Session':String(r.name);tNum(r,'price','duration');if(typeof r.color!=='string'||!IS_COLOR.test(r.color))r.color=SVC_COLORS[0]}
   else if(kind==='places'){if(typeof r.name!=='string')r.name=r.name==null||typeof r.name==='object'?'Clinic':String(r.name);tNum(r,'cut','fee');tBool(r,'own')}
@@ -2689,13 +2693,38 @@ ACT.alertPick=el=>{const b=$('#c-al-'+el.dataset.k),v=el.dataset.v,now=b.value.t
 /* ================= professional clinical tools ================= */
 /* Plan of care, outcome measures, session packages, invoices and letters, consent, waitlist. */
 const RED_FLAGS=['Unexplained weight loss','Night pain not eased by rest','Fever or feeling unwell','New bladder or bowel changes','Numbness in the saddle area','Recent significant trauma','History of cancer','Progressive weakness or numbness','Chest pain or breathlessness','Painful swollen calf'];
+/* Outcome measures. Each kind: k (the stored name), g (group in the list), label, unit, min and max (accepted values),
+   lower (lower is better), dp (decimals shown), fixed (the chart uses the whole scale; otherwise the series' own range),
+   dir (the therapist chooses the direction per series), names (suggestions for "what"), one (the series has one fixed name),
+   mdc (the change usually taken as real or important, in the unit; mdcPct = per cent of the first score; mdcAvg = for the
+   PSFS average), why (where that figure comes from, shown to the therapist), abs (the score is itself a change).
+   Questionnaires are total-score only: the forms are not in the app (most need a licence), the therapist types the total.
+   A kind this version does not know (recorded by a newer one) is read as "Other". The thresholds are the commonly cited
+   ones and are clinical content: the physiotherapist reviews them. */
+const SIDE2=n=>[n+', right',n+', left'];
+const SCORE_ONLY=' Type the total from the form the client filled in; the form itself is licensed and is not in the app.';
 const MEASURES=[
-  {k:'pain',label:'Pain',unit:'/10',max:10,lower:true,hint:'0 = no pain, 10 = worst imaginable'},
-  {k:'rom',label:'Range of motion',unit:'°',max:180,hint:'Goniometer reading in degrees'},
-  {k:'mmt',label:'Strength',unit:'/5',max:5,hint:'Manual muscle test, 0 to 5'},
-  {k:'psfs',label:'Function (PSFS)',unit:'/10',max:10,hint:'How well the client can do this activity: 0 = unable, 10 = as before the problem'},
-  {k:'custom',label:'Other',unit:'',max:100,hint:'Any measure: girth in cm, single-leg stance in seconds, steps…'}];
-const mDef=k=>MEASURES.find(m=>m.k===k)||MEASURES[4];
+  {k:'pain',g:0,label:'Pain',unit:'/10',max:10,lower:true,fixed:1,one:1,mdc:2,why:'2 points on a 0 to 10 scale is the usual threshold for a real change in pain (Farrar 2001, Childs 2005).',hint:'0 = no pain, 10 = worst imaginable'},
+  {k:'rom',g:0,label:'Range of motion',unit:'°',min:-180,max:360,dir:1,mdc:5,why:'Two goniometer readings of the same joint commonly differ by about 5°, so a smaller change may be measurement error.',hint:'Goniometer reading in degrees. A minus sign is allowed, for example an extension deficit of −5°.'},
+  {k:'mmt',g:0,label:'Strength',unit:'/5',max:5,fixed:1,mdc:1,why:'One full grade on the 0 to 5 manual muscle test.',hint:'Manual muscle test, 0 to 5'},
+  {k:'psfs',g:0,label:'Function (PSFS)',unit:'/10',max:10,fixed:1,mdc:3,mdcAvg:2,why:'Patient-Specific Functional Scale: 3 points for one activity, 2 points for the average of the activities (Stratford 1995).',hint:'How well the client can do this activity: 0 = unable, 10 = as before the problem. Score 3 to 5 activities; the average is worked out for you.'},
+  {k:'tug',g:1,label:'Timed Up and Go',unit:' s',max:600,lower:true,one:1,mdc:3,why:'There is no single agreed figure. About 3 s is reported after stroke (2.9 s) and in Parkinson’s disease (3.5 s); about 1 s in hip and knee osteoarthritis.',hint:'Stand up from a chair, walk 3 metres, turn, walk back and sit down. Time in seconds. 12 s or more suggests a risk of falls in older adults.'},
+  {k:'cst30',g:1,label:'30-second chair stand',unit:' stands',max:60,dp:0,one:1,mdc:2,why:'About 2 stands (reported in hip and knee osteoarthritis, Wright 2011).',hint:'Number of full stands from a chair in 30 seconds, arms crossed on the chest.'},
+  {k:'sts5',g:1,label:'Five times sit to stand',unit:' s',max:300,lower:true,one:1,mdc:2.3,why:'About 2.3 s (Meretta 2006, balance and vestibular problems). Figures from 1.7 s (chronic lung disease) to 2.5 s (older women) are also reported.',hint:'Time in seconds to stand up and sit down five times, arms crossed. More than 12 to 15 s suggests a risk of falls in older adults.'},
+  {k:'6mwt',g:1,label:'6-minute walk',unit:' m',max:1500,dp:0,one:1,mdc:30,why:'About 30 m in chronic lung disease (ERS/ATS 2014). In older adults 20 m is a small and 50 m a substantial change (Perera 2006).',hint:'Distance walked in 6 minutes on a flat course, in metres. Rests are allowed and stay inside the 6 minutes.'},
+  {k:'10mwt',g:1,label:'10-metre walk speed',unit:' m/s',max:5,dp:2,one:1,mdc:.1,why:'In older adults 0.05 m/s is a small and 0.10 m/s a substantial change (Perera 2006); 0.16 m/s is reported after stroke (Tilson 2010).',hint:'Comfortable walking speed in metres per second: the timed distance divided by the seconds taken (10 ÷ seconds over 10 metres).'},
+  {k:'sls',g:1,label:'Single-leg stance',unit:' s',max:300,names:SIDE2('Single-leg stance'),mdc:0,why:'There is no agreed threshold for change. Less than 5 s is linked to a higher risk of falls in older adults (Vellas 1997).',hint:'Seconds standing on one leg, eyes open, hands on the hips. Stop when the raised foot touches down or the standing foot moves.'},
+  {k:'grip',g:1,label:'Grip strength',unit:' kg',max:120,names:SIDE2('Grip strength'),mdc:5,why:'A change of 5 to 6.5 kg is a reasonable estimate of a meaningful change (Bohannon 2019).',hint:'Hand dynamometer, in kilograms, elbow bent to 90°. Best or average of three tries; measure the same way each time.'},
+  {k:'rmdq',g:2,label:'Roland-Morris (back)',unit:'/24',max:24,dp:0,lower:true,fixed:1,one:1,mdcPct:30,why:'An improvement of about 30% of the first score (Jordan 2006). Ostelo 2008 gives 5 points.',hint:'Roland-Morris Disability Questionnaire: the number of statements ticked, 0 to 24. Type the total from the form the client filled in. The questionnaire is free to use (rmdq.org).'},
+  {k:'odi',g:2,label:'Oswestry (back)',unit:'/100',max:100,lower:true,fixed:1,one:1,mdc:10,why:'10 points, or 30% of the first score (Ostelo 2008).',hint:'Oswestry Disability Index as a percentage, 0 to 100.'+SCORE_ONLY},
+  {k:'ndi',g:2,label:'Neck Disability Index',unit:'/50',max:50,lower:true,fixed:1,one:1,mdc:5,why:'5 points out of 50 is the usual smallest real change; 7 points or more is often asked for a clearly important one (MacDermid 2009).',hint:'Total of the ten sections, 0 to 50.'+SCORE_ONLY},
+  {k:'qdash',g:2,label:'QuickDASH (arm)',unit:'/100',max:100,lower:true,fixed:1,one:1,mdc:8,why:'Reported figures run from 8 points (Mintken 2009) to 16 points (Franchignoni 2014). The app uses 8.',hint:'QuickDASH score, 0 to 100 (0 = no disability).'+SCORE_ONLY},
+  {k:'koos',g:2,label:'KOOS (knee)',unit:'/100',max:100,fixed:1,names:['KOOS Pain','KOOS Symptoms','KOOS Daily living','KOOS Sport and recreation','KOOS Quality of life'],mdc:8,why:'8 to 10 points on a subscale (Roos 2003). The app uses 8.',hint:'One subscale score, 0 to 100 (100 = no problems).'+SCORE_ONLY},
+  {k:'groc',g:2,label:'Global rating of change',unit:'',min:-5,max:5,dp:0,fixed:1,one:1,abs:1,mdc:2,why:'On the 11-point scale, +2 or more is usually read as an important improvement and −2 or less as an important worsening (Kamper 2009).',hint:'Ask: “Compared with when you started, how is your problem now?” −5 = very much worse, 0 = unchanged, +5 = completely recovered.'},
+  {k:'custom',g:3,label:'Other',unit:'',min:-1e9,max:1e9,dir:1,mdc:0,hint:'Any measure: girth in cm, steps a day, a timed task. Say what the number is counted in and whether lower is better.'}];
+const M_GROUPS=['Basics','Timed and performance tests','Questionnaire scores (total only)',''];
+const M_CUSTOM=MEASURES.find(m=>m.k==='custom');
+const mDef=k=>MEASURES.find(m=>m.k===k)||M_CUSTOM;
 const ROM_NAMES=['Knee flexion','Knee extension','Hip flexion','Hip abduction','Hip internal rotation','Hip external rotation','Ankle dorsiflexion','Ankle plantarflexion','Shoulder flexion','Shoulder abduction','Shoulder external rotation','Shoulder internal rotation','Elbow flexion','Elbow extension','Wrist flexion','Wrist extension','Neck rotation','Neck flexion','Lumbar flexion','Lumbar extension'];
 
 /* ---------- plan of care ---------- */
@@ -2829,46 +2858,152 @@ ACT.discharge=el=>{const c=getClient(el.dataset.id);openModal(`<form class="form
 FORMS.discharge=(f,fd)=>{const c=getClient(f.dataset.id);c.plan.status='discharged';c.plan.dischargedAt=today();c.plan.summary=String(fd.get('summary')||'').trim();save();const mk=fd.get('letter')==='on';closeModal(()=>{if(mk)letterModal(c,'discharge')});render();toast(c.name+' discharged')};
 
 /* ---------- outcome measures ---------- */
+// one series = one kind and one name; "Right knee flexion" and "right knee  flexion" are the same series
+const serKey=(kind,name)=>kind+'|'+String(name||'').trim().replace(/\s+/g,' ').toLowerCase();
 function measureSeries(cid){
   const by={};
-  for(const m of S.measures.filter(m=>m.clientId===cid).sort((a,b)=>(a.date+(a.at||'')).localeCompare(b.date+(b.at||'')))){const k=m.kind+'|'+m.name;(by[k]=by[k]||{kind:m.kind,name:m.name,pts:[]}).pts.push(m)}
+  for(const m of S.measures.filter(m=>m.clientId===cid).sort((a,b)=>(a.date+(a.at||'')).localeCompare(b.date+(b.at||'')))){
+    const k=serKey(m.kind,m.name),s=by[k]=by[k]||{key:k,kind:m.kind,name:String(m.name||'').trim(),pts:[]};s.pts.push(m);
+    // direction, unit and threshold of a series the therapist described herself: the latest reading that says so decides
+    if(typeof m.lower==='boolean')s.lower=m.lower;if(typeof m.unit==='string')s.unit=m.unit;if(typeof m.mdc==='number')s.mdc=m.mdc}
   // pain scores from treatment notes join the pain series
   const notes=S.notes.filter(n=>n.clientId===cid&&n.pain!==''&&n.pain!=null&&!n.void).map(n=>({date:n.date,value:+n.pain,note:1}));
-  if(notes.length){const k='pain|Pain';const s=by[k]=by[k]||{kind:'pain',name:'Pain',pts:[]};s.pts=s.pts.concat(notes).sort((a,b)=>a.date.localeCompare(b.date))}
+  if(notes.length){const k=serKey('pain','Pain');const s=by[k]=by[k]||{key:k,kind:'pain',name:'Pain',pts:[]};s.pts=s.pts.concat(notes).sort((a,b)=>a.date.localeCompare(b.date))}
+  // the PSFS score is the average of the activities: worked out here for each day with two or more, never stored
+  const ps=Object.values(by).filter(s=>s.kind==='psfs');
+  if(ps.length>1){const days={};for(const s of ps)for(const p of s.pts)(days[p.date]=days[p.date]||{})[s.key]=+p.value;
+    const pts=Object.keys(days).sort().filter(d=>Object.keys(days[d]).length>1).map(d=>{const v=Object.values(days[d]);return{date:d,value:Math.round(v.reduce((a,b)=>a+b,0)/v.length*10)/10,n:v.length}});
+    if(pts.length)by['psfs|*']={key:'psfs|*',kind:'psfs',name:'PSFS average',computed:true,pts}}
   return Object.values(by);
 }
-function spark(pts,max,lower){
-  const W=110,H=34,n=pts.length;if(n<2)return'';
-  const x=i=>4+(W-8)*i/(n-1),y=v=>H-4-(H-8)*Math.max(0,Math.min(1,v/max));
-  const better=lower?pts[n-1].value<pts[0].value:pts[n-1].value>pts[0].value,same=pts[n-1].value===pts[0].value;
-  const col=same?'var(--muted)':better?'var(--ok)':'var(--bad)';
-  return`<svg viewBox="0 0 ${W} ${H}" class="spark" aria-hidden="true"><polyline points="${pts.map((p,i)=>fx(x(i))+','+fx(y(+p.value))).join(' ')}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round"/><circle cx="${fx(x(n-1))}" cy="${fx(y(+pts[n-1].value))}" r="3.4" fill="${col}"/></svg>`;
+const r3=n=>Math.round(n*1000)/1000;
+// what a series says: change since the first reading (the baseline) and whether it passes the threshold
+function serInfo(s){
+  const d=mDef(s.kind),own=d.k==='custom',n=s.pts.length,f=s.pts[0],l=s.pts[n-1];
+  const lower=d.dir&&typeof s.lower==='boolean'?s.lower:!!d.lower;
+  const unit=own?(s.unit?' '+s.unit:''):d.unit,dp=d.dp??(own?2:1);
+  const ch=r3(+l.value-+f.value);
+  const thr=r3(own?(s.mdc>0?s.mdc:0):s.computed&&d.mdcAvg?d.mdcAvg:d.mdcPct?Math.abs(+f.value)*d.mdcPct/100:d.mdc||0);
+  let v;
+  if(d.abs)v=+l.value>=thr?'better':+l.value<=-thr?'worse':'within';
+  else if(n<2)v='first';else if(!ch)v='same';else if(thr&&Math.abs(ch)<thr)v='within';else v=(lower?ch<0:ch>0)?'better':'worse';
+  return{d,n,f,l,lower,unit,dp,ch,thr,v,chUnit:/^\/\d+$/.test(unit)?'':unit};
+}
+const fmtNum=(v,dp=1)=>(+v).toLocaleString(numLoc(),{maximumFractionDigits:dp});
+const fx=n=>(+n).toFixed(1);
+const mVal=(v,i)=>(i.d.abs&&+v>0?'+':'')+fmtNum(v,i.dp)+i.unit;
+const mChange=i=>(i.ch>0?'+':'')+fmtNum(i.ch,i.dp)+i.chUnit;
+const mThr=i=>i.thr?fmtNum(i.thr,Math.max(i.dp,1))+(i.chUnit||(i.d.k==='custom'?'':i.thr===1?' point':' points')):'';
+const VERDICT_COL={better:'var(--ok)',worse:'var(--bad)'};
+function verdictText(i){
+  if(i.v==='first')return'Baseline';if(i.v==='same')return'No change since baseline';
+  if(i.d.abs)return i.v==='better'?'Meaningful improvement':i.v==='worse'?'Meaningful worsening':'No meaningful change';
+  if(i.v==='within')return'Smaller than a meaningful change';
+  return i.v==='better'?(i.thr?'Meaningful improvement':'Improved'):(i.thr?'Meaningful worsening':'Worse');
+}
+function spark(s,i){
+  const pts=s.pts,W=110,H=34,n=pts.length;if(n<2)return'';
+  const vals=pts.map(p=>+p.value);let lo=Math.min(...vals),hi=Math.max(...vals);
+  if(i.d.fixed){lo=i.d.min||0;hi=i.d.max}else if(i.d.k==='rom'){lo=Math.min(0,lo);hi=Math.max(180,hi)}else if(hi===lo){lo-=1;hi+=1}
+  const x=k=>4+(W-8)*k/(n-1),y=v=>H-4-(H-8)*Math.max(0,Math.min(1,(v-lo)/(hi-lo)));
+  const col=VERDICT_COL[i.v]||'var(--muted)';
+  return`<svg viewBox="0 0 ${W} ${H}" class="spark" aria-hidden="true"><polyline points="${pts.map((p,k)=>fx(x(k))+','+fx(y(+p.value))).join(' ')}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round"/><circle cx="${fx(x(n-1))}" cy="${fx(y(+pts[n-1].value))}" r="3.4" fill="${col}"/></svg>`;
 }
 function outcomesCard(c){
   const ser=measureSeries(c.id);
-  return`<section class="card"><div class="card-head"><div><h2 class="h2">Outcome measures</h2><div class="muted small">Pain, range of motion, strength and function over time</div></div><button class="btn sm soft" data-act="addMeasure" data-id="${esc(c.id)}">${ic('plus',14)} Measure</button></div>
-  ${ser.length?`<div class="list">${ser.map(s=>{const d=mDef(s.kind),f=s.pts[0],l=s.pts[s.pts.length-1],ch=+l.value-+f.value;const good=d.lower?ch<0:ch>0;
-    return`<div class="row" style="cursor:default"><div class="info"><b>${esc(s.name)}</b><span>${esc(d.label)} · ${s.pts.length} reading${s.pts.length>1?'s':''} · last ${esc(fmtD(l.date,{day:'numeric',month:'short'}))}</span></div>${spark(s.pts,d.max,d.lower)}<div class="end"><span class="amt">${fmtNum(l.value)}${d.unit}</span>${s.pts.length>1&&ch?`<span class="small" style="color:${good?'var(--ok)':'var(--bad)'};font-weight:700">${ch>0?'+':''}${fmtNum(ch)}${d.unit==='/10'||d.unit==='/5'?'':d.unit}</span>`:'<span class="small muted">first</span>'}</div></div>`}).join('')}</div>`
+  return`<section class="card"><div class="card-head"><div><h2 class="h2">Outcome measures</h2><div class="muted small">Pain, movement, strength, function and standard tests over time</div></div><button class="btn sm soft" data-act="addMeasure" data-id="${esc(c.id)}">${ic('plus',14)} Measure</button></div>
+  ${ser.length?`<div class="list">${ser.map(s=>{const i=serInfo(s),col=VERDICT_COL[i.v];
+    return`<button class="row mrow" data-act="measureSeries" data-id="${esc(c.id)}" data-k="${esc(s.key)}" aria-label="${esc(s.name)}: show the readings"><div class="info"><b>${esc(s.name)}</b><span>${s.name===i.d.label?'':esc(i.d.label)+' · '}${i.n} reading${i.n>1?'s':''} · last ${esc(fmtD(i.l.date,{day:'numeric',month:'short'}))}</span>${i.v==='first'?'':`<span class="verd"${col?` style="color:${col}"`:''}>${esc(verdictText(i))}</span>`}</div>${spark(s,i)}<div class="end"><span class="amt">${esc(mVal(i.l.value,i))}</span>${i.d.abs?'':i.n>1&&i.ch?`<span class="small" style="color:${col||'var(--muted)'};font-weight:700">${esc(mChange(i))}</span>`:i.n>1?'':'<span class="small muted">first</span>'}</div></button>`}).join('')}</div>`
   :`<p class="muted" style="margin:0">Record a baseline at the first session, then re-measure at each review to show progress.</p>`}</section>`;
 }
-const fmtNum=v=>(Math.round(+v*10)/10).toLocaleString(numLoc());
-const fx=n=>(+n).toFixed(1);
-ACT.addMeasure=el=>{const c=getClient(el.dataset.id);openModal(`<form class="form" data-form="measure" data-id="${esc(c.id)}"><div class="card-head" style="margin:0"><div><h2 class="h2">New measurement</h2><div class="muted small">${esc(c.name)}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
-  <div class="r2"><label class="fld"><span>Type</span><select id="ms-kind" name="kind" data-change="msKind">${MEASURES.map(m=>`<option value="${m.k}">${m.label}</option>`).join('')}</select></label>
+/* one series: where it started, where it is, whether the change is meaningful, and every reading with edit and delete */
+function seriesHtml(c,s){
+  const i=serInfo(s),col=VERDICT_COL[i.v],own=i.d.k==='custom',day=d=>fmtD(d,{day:'numeric',month:'short',year:'numeric'});
+  const head=i.d.abs?`<b>${esc(mVal(i.l.value,i))}</b><span>${esc(day(i.l.date))}</span>`
+    :i.n>1?`<b>${esc(mVal(i.f.value,i))} → ${esc(mVal(i.l.value,i))}</b><span>${esc(mChange(i))} since the baseline of ${esc(day(i.f.date))}</span>`:`<b>${esc(mVal(i.l.value,i))}</b><span>Baseline, ${esc(day(i.f.date))}. Measure again at the next review.</span>`;
+  const why=own?(i.thr?`Meaningful change: ${esc(mThr(i))} or more (set by you).`:'No threshold is set for this measure, so any change counts.')
+    :i.d.abs?esc(i.d.why):`${i.thr?`Meaningful change: ${esc(mThr(i))} or more${i.d.mdcPct?` (${i.d.mdcPct}% of the first score)`:''}. `:''}${esc(s.computed?'2 points for the average of the activities (Stratford 1995).':i.d.why||'')}`;
+  return`<div class="form"><div class="card-head" style="margin:0"><div><div class="eyebrow">${esc(i.d.label)} · ${esc(c.name)}</div><h2 class="h2">${esc(s.name)}</h2></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
+  <div class="mser"><div class="mnow">${head}</div>${i.v==='first'?'':`<span class="badge ${i.v==='better'?'b-done':i.v==='worse'?'b-noshow':'b-cancel'}" id="ms-verdict">${esc(verdictText(i))}</span>`}</div>
+  <p class="hint" id="ms-why">${why}${i.d.dir||i.d.abs?'':` ${i.lower?'Lower':'Higher'} is better.`}</p>
+  ${s.computed?`<p class="hint">Worked out from the activities scored on the same day. To change it, change the activity’s own reading.</p>`:''}
+  ${i.d.dir?`<form class="mset" data-form="serSet" data-id="${esc(c.id)}" data-k="${esc(s.key)}"><label class="chk"><input type="checkbox" name="lower" data-change="serSet" ${i.lower?'checked':''}> Lower is better</label>
+    ${own?`<div class="r2"><label class="fld"><span>Counted in <i>(optional)</i></span><input name="unit" maxlength="12" value="${esc(s.unit||'')}" placeholder="cm, s, steps" data-change="serSet" autocomplete="off"></label><label class="fld"><span>Meaningful change <i>(optional)</i></span><input name="mdc" type="number" step="any" min="0" inputmode="decimal" value="${s.mdc>0?esc(s.mdc):''}" data-change="serSet"></label></div>`:''}</form>`:''}
+  <div class="list" id="ms-readings">${s.pts.slice().reverse().map(p=>`<div class="row" style="cursor:default"><div class="info"><b>${esc(mVal(p.value,i))}</b><span>${esc(day(p.date))}${p.note?' · from the treatment note':p.n?` · average of ${p.n} activities`:p===i.f&&i.n>1?' · baseline':''}</span></div>${p.id?`<button type="button" class="btn sm ghost icon" data-act="editMeasure" data-mid="${esc(p.id)}" aria-label="Edit the reading of ${esc(day(p.date))}">${ic('edit',15)}</button><button type="button" class="btn sm ghost icon" data-act="delMeasure" data-mid="${esc(p.id)}" aria-label="Delete the reading of ${esc(day(p.date))}">${ic('trash',15)}</button>`:''}</div>`).join('')}</div>
+  ${s.pts.some(p=>p.note)?`<p class="hint">A pain score written in a treatment note is changed in that note.</p>`:''}
+  <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Close</button>${s.computed||mDef(s.kind).k!==s.kind?'':`<button type="button" class="btn primary" data-act="addMeasure" data-id="${esc(c.id)}" data-k="${esc(s.key)}">${ic('plus',16)} Add a reading</button>`}</div></div>`;
+}
+function showSeries(cid,key){const c=getClient(cid),s=c&&measureSeries(cid).find(x=>x.key===key);
+  if(!s){if(stack.length)closeModal();return}
+  if(stack.length)replaceModal(seriesHtml(c,s));else openModal(seriesHtml(c,s))}
+ACT.measureSeries=el=>showSeries(el.dataset.id,el.dataset.k);
+// direction, unit and threshold belong to the whole series, so they are written on each of its readings
+function serApply(cid,key,o){let n=0;for(const m of S.measures)if(m.clientId===cid&&serKey(m.kind,m.name)===key){
+  for(const k of['lower','unit','mdc']){if(!(k in o))continue;if(o[k]==null){if(k in m){delete m[k];n++}}else if(m[k]!==o[k]){m[k]=o[k];n++}}}return n}
+function serFields(fd,d){const o={lower:fd.get('lower')==='on'};
+  if(d.k==='custom'){o.unit=String(fd.get('unit')||'').replace(/[<>&"'`]/g,'').trim().slice(0,12);const t=+String(fd.get('mdc')||'').replace(',','.');o.mdc=isFinite(t)&&t>0?t:null}
+  return o}
+CHANGE.serSet=el=>{const f=el.form,cid=f.dataset.id,key=f.dataset.k,s=measureSeries(cid).find(x=>x.key===key);if(!s)return;
+  if(serApply(cid,key,serFields(new FormData(f),mDef(s.kind)))){save();render()}
+  // only the lines that depend on it are redrawn, so the field being typed in keeps its place
+  const now=measureSeries(cid).find(x=>x.key===key),tmp=document.createElement('div');tmp.innerHTML=seriesHtml(getClient(cid),now);
+  for(const q of['.mser','#ms-why','#ms-readings']){const a=f.closest('.form').querySelector(q),b=tmp.querySelector(q);if(a&&b)a.replaceWith(b)}};
+FORMS.serSet=()=>{};
+function measureForm(c,old,pre){
+  const d=old?mDef(old.kind):null,back=old?serKey(old.kind,old.name):pre?pre.key:'';
+  return`<form class="form" data-form="measure" data-id="${esc(c.id)}" ${old?`data-mid="${esc(old.id)}"`:''} data-back="${esc(back)}"><div class="card-head" style="margin:0"><div><h2 class="h2">${old?'Change a reading':'New measurement'}</h2><div class="muted small">${esc(old?old.name+' · '+c.name:c.name)}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
+  ${old?`<label class="fld"><span>Date</span><input id="ms-date" type="date" name="date" value="${esc(old.date)}"></label>`
+  :`<div class="r2"><label class="fld"><span>Type</span><select id="ms-kind" name="kind" data-change="msKind">${M_GROUPS.map((g,gi)=>{const o=MEASURES.filter(m=>m.g===gi).map(m=>`<option value="${m.k}" ${pre&&pre.kind===m.k?'selected':''}>${m.label}</option>`).join('');return g?`<optgroup label="${g}">${o}</optgroup>`:o}).join('')}</select></label>
   <label class="fld"><span>Date</span><input id="ms-date" type="date" name="date" value="${today()}"></label></div>
-  <label class="fld"><span id="ms-name-lbl">What</span><input id="ms-name" name="name" list="ms-list" value="Pain" placeholder="e.g. Right knee flexion" autocomplete="off"><datalist id="ms-list"></datalist></label>
-  <label class="fld"><span>Value <i id="ms-unit">/10</i></span><input id="ms-val" type="number" step="any" name="value" required inputmode="decimal"></label>
-  <p class="hint" id="ms-hint">${esc(MEASURES[0].hint)}</p>
-  <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('check',16)} Save</button></div></form>`,m=>{msKindUpdate();setTimeout(()=>m.querySelector('#ms-val').focus(),250)})};
-function msKindUpdate(){const k=$('#ms-kind').value,d=mDef(k);$('#ms-unit').textContent=d.unit?`(${d.unit.replace('/','out of ')})`:'';$('#ms-hint').textContent=d.hint;
-  const sug=k==='rom'?ROM_NAMES.flatMap(n=>['Right '+n.toLowerCase(),'Left '+n.toLowerCase()]):k==='mmt'?['Quadriceps','Hamstrings','Gluteus medius','Hip flexors','Rotator cuff','Deltoid','Grip','Calf']:k==='psfs'?['Climbing stairs','Walking 30 minutes','Lifting a child','Running','Sleeping on the side','Getting up from a chair','Reaching overhead']:[];
-  $('#ms-list').innerHTML=sug.map(s=>`<option value="${esc(s)}">`).join('');
-  const nm=$('#ms-name');if(k==='pain'){nm.value='Pain'}else if(nm.value==='Pain')nm.value='';
-  $('#ms-name-lbl').textContent=k==='psfs'?'Activity the client finds hard':k==='rom'?'Joint and movement':k==='mmt'?'Muscle group':'What';}
+  <label class="fld" id="ms-name-fld"><span id="ms-name-lbl">What</span><input id="ms-name" name="name" list="ms-list" maxlength="80" value="${esc(pre?pre.name:'Pain')}" placeholder="e.g. Right knee flexion" autocomplete="off" data-input="msName"><datalist id="ms-list"></datalist></label>`}
+  <label class="fld"><span>Value <i id="ms-unit">${old?esc(unitWords(serInfo({kind:old.kind,pts:[old],unit:old.unit}).unit)):''}</i></span><input id="ms-val" type="number" step="any" name="value" required inputmode="decimal" value="${old?esc(old.value):''}"></label>
+  ${old?'':`<div id="ms-own" hidden><label class="chk"><input type="checkbox" id="ms-lower" name="lower"> Lower is better</label>
+  <div class="r2" id="ms-own2"><label class="fld"><span>Counted in <i>(optional)</i></span><input id="ms-unit-in" name="unit" maxlength="12" placeholder="cm, s, steps" autocomplete="off" data-input="msUnit"></label><label class="fld"><span>Meaningful change <i>(optional)</i></span><input id="ms-mdc" name="mdc" type="number" step="any" min="0" inputmode="decimal"></label></div></div>`}
+  <p class="hint" id="ms-hint">${old?esc(d.hint):''}</p>
+  <div class="sheet-actions"><button type="button" class="btn ghost" ${back?`data-act="measureSeries" data-id="${esc(c.id)}" data-k="${esc(back)}"`:'data-act="close"'}>${back?'Back':'Cancel'}</button><button class="btn primary" type="submit">${ic('check',16)} Save</button></div></form>`;
+}
+const unitWords=u=>u?`(${u.trim().replace(/^\/(\d+)$/,'out of $1')})`:'';
+ACT.addMeasure=el=>{const c=getClient(el.dataset.id),s=el.dataset.k?measureSeries(c.id).find(x=>x.key===el.dataset.k):null,pre=s&&{key:s.key,kind:mDef(s.kind).k,name:s.name};
+  const mount=m=>{msKindUpdate(true);setTimeout(()=>{const v=m.querySelector('#ms-val');v&&v.focus()},250)};
+  if(stack.length)replaceModal(measureForm(c,null,pre),mount);else openModal(measureForm(c,null,pre),mount)};
+ACT.editMeasure=el=>{const m=S.measures.find(x=>x.id===el.dataset.mid),c=m&&getClient(m.clientId);if(!c)return;replaceModal(measureForm(c,m),md=>setTimeout(()=>{const v=md.querySelector('#ms-val');v&&v.select()},250))};
+ACT.delMeasure=el=>{const m=S.measures.find(x=>x.id===el.dataset.mid);if(!m)return;const key=serKey(m.kind,m.name),i=serInfo({kind:m.kind,pts:[m],unit:m.unit});
+  ask('Delete this reading?',`${esc(m.name)}: ${esc(mVal(m.value,i))} on ${esc(fmtD(m.date,{day:'numeric',month:'short',year:'numeric'}))}. It is removed completely${signedIn()?', from your account too':''}.`,
+    [{label:'Delete',cls:'bad',run:()=>{S.measures=S.measures.filter(x=>x.id!==m.id);save();toast('Reading deleted');
+      if(measureSeries(m.clientId).some(x=>x.key===key)){showSeries(m.clientId,key);return'keep'}}}])};
+const M_SUG={rom:()=>ROM_NAMES.flatMap(n=>['Right '+n.toLowerCase(),'Left '+n.toLowerCase()]),mmt:()=>['Quadriceps','Hamstrings','Gluteus medius','Hip flexors','Rotator cuff','Deltoid','Grip','Calf'],psfs:()=>['Climbing stairs','Walking 30 minutes','Lifting a child','Running','Sleeping on the side','Getting up from a chair','Reaching overhead']};
+const M_WHAT={psfs:'Activity the client finds hard',rom:'Joint and movement',mmt:'Muscle group',sls:'Which leg',grip:'Which hand',koos:'Which part of the questionnaire'};
+// the form follows the type: its unit, its hint, its usual names; "Other" and range of motion also ask which way is better
+function msKindUpdate(first){const k=$('#ms-kind');if(!k)return;const d=mDef(k.value),nm=$('#ms-name'),was=nm.dataset.auto||'';
+  $('#ms-hint').textContent=d.hint;
+  $('#ms-list').innerHTML=(d.names||(M_SUG[d.k]?M_SUG[d.k]():[])).map(s=>`<option value="${esc(s)}">`).join('');
+  if(!(first&&nm.value&&nm.value!=='Pain')){if(d.one){nm.value=d.label}else if(nm.value===was||nm.value==='Pain')nm.value=d.names?d.names[0]:''}
+  nm.dataset.auto=d.one?d.label:d.names?d.names[0]:'';
+  $('#ms-name-fld').hidden=!!d.one;
+  $('#ms-name-lbl').textContent=M_WHAT[d.k]||'What';
+  $('#ms-own').hidden=!d.dir;$('#ms-own2').hidden=d.k!=='custom';
+  msSeriesFill()}
+// a name that already has readings brings its direction, unit and threshold with it
+function msSeriesFill(){const k=$('#ms-kind');if(!k)return;const d=mDef(k.value),f=k.form,s=measureSeries(f.dataset.id).find(x=>x.key===serKey(d.k,$('#ms-name').value));
+  if(d.dir){$('#ms-lower').checked=s?serInfo(s).lower:false;if(d.k==='custom'){$('#ms-unit-in').value=s&&s.unit||'';$('#ms-mdc').value=s&&s.mdc>0?s.mdc:''}}
+  $('#ms-unit').textContent=unitWords(d.k==='custom'?$('#ms-unit-in').value:d.unit)}
 CHANGE.msKind=()=>msKindUpdate();
-FORMS.measure=(f,fd)=>{const name=String(fd.get('name')||'').trim()||mDef(fd.get('kind')).label;const v=+fd.get('value');const d=mDef(fd.get('kind'));
-  if(isNaN(v)||v<0||(d.max&&d.k!=='custom'&&v>d.max)){toast(`Enter a value from 0 to ${d.max}`);return}
-  S.measures.push({id:uid(),clientId:f.dataset.id,kind:fd.get('kind'),name,value:v,date:fd.get('date')||today(),at:new Date().toISOString()});save();closeModal();render();toast('Measurement saved')};
+INPUT.msName=()=>msSeriesFill();
+INPUT.msUnit=el=>{$('#ms-unit').textContent=unitWords(el.value)};
+FORMS.measure=(f,fd)=>{
+  const cid=f.dataset.id,old=f.dataset.mid?S.measures.find(m=>m.id===f.dataset.mid):null,d=mDef(old?old.kind:fd.get('kind'));
+  const raw=String(fd.get('value')??'').trim(),v=+raw,lo=d.min||0,hi=d.max;
+  if(raw===''||!isFinite(v)||v<lo||v>hi){toast(d.k==='custom'?'Enter a number':`Enter a value from ${fmtNum(lo)} to ${fmtNum(hi)}`);return}
+  let date=String(fd.get('date')||'');if(!IS_DATE.test(date))date=today();
+  let key;
+  if(old){old.value=v;old.date=date;old.updatedAt=new Date().toISOString();key=serKey(old.kind,old.name)}
+  else{const name=(d.one?d.label:String(fd.get('name')||'').trim().replace(/\s+/g,' ')||d.label).slice(0,80);key=serKey(d.k,name);
+    const was=measureSeries(cid).find(x=>x.key===key),m={id:uid(),clientId:cid,kind:d.k,name:was?was.name:name,value:v,date,at:new Date().toISOString()};
+    S.measures.push(m);
+    // only a series whose direction, unit or threshold was said (now or before) carries them; a plain reading stays as it always was
+    if(d.dir){const o=serFields(fd,d);if(!o.lower&&!(was&&typeof was.lower==='boolean'))delete o.lower;if(d.k==='custom'){if(!o.unit&&!(was&&typeof was.unit==='string'))delete o.unit;if(o.mdc==null&&!(was&&typeof was.mdc==='number'))delete o.mdc}serApply(cid,key,o)}}
+  save();render();toast(old?'Reading changed':'Measurement saved');
+  if(f.dataset.back)showSeries(cid,key);else closeModal()};
 
 /* ---------- packages ---------- */
 function pkgUsed(pk){return S.appts.filter(a=>a.pkg===pk.id).length}
@@ -3012,7 +3147,8 @@ FORMS.letter=async(f,fd)=>{
   blocks.push({h:'Patient'},{kv:[['Name',c.name],['Date of birth',c.dob?fmtD(c.dob,{day:'numeric',month:'long',year:'numeric'})+(age(c.dob)!==''?` (${age(c.dob)})`:''):'–'],['Diagnosis',p.diag||c.condition||'–'],...(p.icd?[['Diagnosis code',p.icd]]:[]),...(SIDES[p.side]?[['Affected side',SIDES[p.side]]]:[]),...(p.onset?[['Onset',longD(p.onset)]]:[]),...(p.surgeryAt?[['Surgery',longD(p.surgeryAt)]]:[]),...(p.refName||p.refContact?[['Referred by',[p.refName,p.refContact].filter(Boolean).join(', ')]]:[]),['Treatment since',p.start?fmtD(p.start,{day:'numeric',month:'long',year:'numeric'}):'–'],...(p.status==='discharged'&&p.dischargedAt?[['Discharged',fmtD(p.dischargedAt,{day:'numeric',month:'long',year:'numeric'})]]:[]),['Sessions attended',`${done}${p.total?' of '+p.total+' planned':''}${st.noshow?` · ${st.noshow} missed`:''}`]]});
   if((p.flags||[]).length||p.flagsNone)blocks.push({h:'Red-flag screening'},{p:((p.flags||[]).length?'Noted: '+p.flags.join(', ')+'.'+(p.flagAction?' Action taken: '+p.flagAction+'.':''):'Screened: none found.')+(p.flagsAt?' Recorded on '+longD(p.flagsAt)+'.':'')});
   if(fd.get('alerts')==='on'&&alertsOf(c).length)blocks.push({h:'Clinical alerts'},{kv:alertsOf(c)});
-  if(ser.length)blocks.push({h:'Outcome measures'},{table:{cols:['MEASURE','FIRST → LATEST','CHANGE'],rows:ser.map(s=>{const d=mDef(s.kind),a=s.pts[0],b=s.pts[s.pts.length-1],ch=+b.value-+a.value;return[s.name,`${fmtNum(a.value)}${d.unit} (${fmtD(a.date,{day:'numeric',month:'short'})}) → ${fmtNum(b.value)}${d.unit} (${fmtD(b.date,{day:'numeric',month:'short'})})`,(ch>0?'+':'')+fmtNum(ch)]})}});
+  if(ser.length)blocks.push({h:'Outcome measures'},{table:{cols:['MEASURE','FIRST → LATEST','CHANGE'],rows:ser.map(s=>{const i=serInfo(s),when=p=>fmtD(p.date,{day:'numeric',month:'short'}),say=i.thr&&i.v!=='first'&&i.v!=='same'?' '+verdictText(i)+'.':'';
+    return[s.name,i.d.abs?`${mVal(i.l.value,i)} (${when(i.l)}).${say}`:`${mVal(i.f.value,i)} (${when(i.f)}) → ${mVal(i.l.value,i)} (${when(i.l)})${say&&'.'+say}`,i.d.abs||i.n<2?'–':mChange(i)]})}});
   // the body chart as it is now, beside the first one kept during this plan when there is one
   if(!past&&c.map&&Object.keys(c.map).length){const first=(c.mapLog||[]).find(x=>x.at>=(p.start||'')&&Object.keys(x.map).length);
     blocks.push({h:'Body chart'},{chart:[...(first?[{t:'First: '+longD(first.at),map:first.map}]:[]),{t:(first?'Latest: ':'')+longD(c.mapAt||today()),map:c.map}]},{p:mapWords(c.map)})}
