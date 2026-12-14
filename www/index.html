@@ -449,6 +449,15 @@ button.row[disabled]{opacity:.45}
 .note .adden{margin-top:8px;padding:8px 10px;border-left:3px solid var(--accent);background:var(--sunk);border-radius:0 10px 10px 0;font-size:14px}
 .note .adden b{font-size:12px;color:var(--muted)}.note .adden p{margin:2px 0 0}
 .note-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.banner.clin span{display:block;white-space:pre-wrap;overflow-wrap:anywhere}.banner.clin span+span{margin-top:3px}.banner.clin b{display:inline}
+#f-alerts:empty{display:none}
+.chips.mini{gap:5px}.chips.mini button{padding:3px 9px;font-size:12px;font-weight:600;color:var(--muted)}
+details.more{border:1px solid var(--line);border-radius:14px;padding:0 12px}
+details.more>summary{cursor:pointer;padding:11px 0;font-weight:700;font-size:13.5px;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary::after{content:'+';font-weight:700;font-size:17px;color:var(--muted)}details.more[open]>summary::after{content:'–'}
+details.more>summary i{font-style:normal;font-weight:500;color:var(--muted);font-size:12.5px}
+details.more>.in{display:flex;flex-direction:column;gap:12px;padding-bottom:12px}
 .note-bar select{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:6px 8px;font-size:13.5px;font-weight:650;max-width:46%}
 textarea.grow{resize:none;overflow:hidden;min-height:44px}
 .chips.scroll{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}.chips.scroll::-webkit-scrollbar{display:none}
@@ -688,7 +697,7 @@ function tId(o,...ks){for(const k of ks)if(o[k]!=null&&o[k]!==''&&!(typeof o[k]=
 function tList(o,k,f){if(o[k]==null)return;if(!Array.isArray(o[k])){o[k]=[];return}if(!o[k].every(f))o[k]=o[k].filter(f)}
 function tidyPlan(p){
   if(!isObj(p))return false;
-  tStr(p,'diag','summary','status');tDate(p,'start','dischargedAt');tNum(p,'total','every','reviewed');
+  tStr(p,'diag','summary','status','flagAction');tDate(p,'start','dischargedAt','flagsAt');tNum(p,'total','every','reviewed');tBool(p,'flagsNone');
   tList(p,'goals',g=>{if(!isObj(g))return false;tId(g,'id');if(!g.id)g.id=uid();if(typeof g.t!=='string')g.t=g.t==null||typeof g.t==='object'?'':String(g.t);tBool(g,'done');tDate(g,'doneAt');return true});
   tList(p,'flags',x=>typeof x==='string');
   return true;
@@ -700,6 +709,7 @@ function tidy(kind,r){
   if(kind==='clients'){
     if(typeof r.name!=='string'||!r.name.trim())r.name=(r.name!=null&&typeof r.name!=='object'&&String(r.name).trim())||'No name';
     tStr(r,'phone','email','gender','condition','referral','address','notes');tDate(r,'dob','createdAt','followSnooze','mapAt');
+    if(r.alerts!=null){if(!isObj(r.alerts))delete r.alerts;else tStr(r.alerts,'prec','contra','allergy','pmh')}
     if(r.consent!=null){if(!isObj(r.consent))delete r.consent;else{tStr(r.consent,'text');tNeedDate(r.consent,'at');if(okSig(r.consent.sig)!==r.consent.sig)r.consent.sig=''}}
     if(r.plan!=null&&!tidyPlan(r.plan))r.plan=null;
     tList(r,'planHistory',tidyPlan);
@@ -1320,6 +1330,7 @@ function viewClient(id){
   return`<a class="back" href="#clients">${ic('left',16)} Clients</a>
   <section class="card" style="display:flex;flex-direction:column;gap:14px">
     <div class="client-top">${avatar(c,'lg')}<div><h1 class="h1" style="font-size:24px">${esc(c.name)}</h1><div class="muted">${esc(c.condition||'No condition noted')}</div></div></div>
+    ${clinAlerts(c)}
     <div class="btn-row">
       ${c.phone?`<a class="btn soft" href="${telHref(c.phone)}" data-ext>${ic('phone',16)} Call</a><a class="btn soft" href="${waHref(c.phone,'')}" data-ext target="_blank" rel="noopener">${ic('chat',16)} WhatsApp</a>`:''}
       <button class="btn primary" data-act="newAppt" data-client="${esc(c.id)}">${ic('plus',16)} Book</button>
@@ -1521,6 +1532,7 @@ function apptDetail(a){
     <div class="muted">${esc(fmtD(a.date,{weekday:'long',day:'numeric',month:'long'}))} · ${fmtT(a.time)}–${fmtT(end)}</div>
     <div class="btn-row" style="margin-top:8px">${statusBadge(a)}${payBadge(a)}${a.seriesId?`<span class="badge b-cancel">${ic('repeat',12)} ${seriesN.indexOf(a)+1} of ${seriesN.length}</span>`:''}${(()=>{const n=sessionNo(a),c=getClient(a.clientId);return n?`<span class="badge b-sched">Session ${n}${c.plan.total?' of '+c.plan.total:''}</span>`:''})()}${a.pkg?`<span class="badge b-paid">Package</span>`:''}</div></div>
     <button class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
+  ${clinAlerts(c)}
   ${a.status==='scheduled'?`<div class="r2"><button class="btn ok" data-act="apptStatus" data-id="${esc(a.id)}" data-v="done" data-paid="1">${ic('check',16)} Done & paid</button><button class="btn soft" data-act="apptStatus" data-id="${esc(a.id)}" data-v="done">Done, pay later</button></div>
    <div class="r2"><button class="btn bad" data-act="apptStatus" data-id="${esc(a.id)}" data-v="noshow">No-show</button><button class="btn" data-act="apptStatus" data-id="${esc(a.id)}" data-v="cancelled">Cancelled</button></div>`
    :`<div class="btn-row"><button class="btn sm" data-act="apptStatus" data-id="${esc(a.id)}" data-v="scheduled">Back to booked</button>${countsIncome(a)?`<button class="btn sm ${a.paid?'':'ok'}" data-act="apptPaid" data-id="${esc(a.id)}">${a.paid?'Mark as unpaid':ic('check',14)+(a.kind==='clinic'?' Clinic paid me':' Mark as paid')}</button>`:a.status==='noshow'?`<button class="btn sm" data-act="apptPaid" data-id="${esc(a.id)}">Charged a no-show fee</button>`:''}</div>`}
@@ -1679,6 +1691,7 @@ function apptForm(a,isNew){
   <div class="fld"><span>Client</span><div class="ac">
     <input id="f-client" name="clientName" required value="${esc(c?.name||'')}" placeholder="Search or type a new name" data-input="clientAc" class="inp" autocomplete="off">
     <input type="hidden" name="clientId" id="f-clientId" value="${a.clientId||''}"><div class="ac-list" id="ac-list" hidden></div></div></div>
+  <div id="f-alerts">${clinAlerts(c)}</div>
   <label class="fld" id="f-phone-wrap" ${c||!isNew?'hidden':''}><span>Phone <i>(new client)</i></span><input id="f-phone" name="phone" type="tel" inputmode="tel" data-input="phonePrev">${phonePrev('f-phone','')}</label>
   <label class="fld"><span>Service</span><select id="f-service" name="serviceId" data-change="svcPick">${S.services.map(s=>`<option value="${s.id}" ${s.id===a.serviceId?'selected':''}>${esc(s.name)} · ${money(s.price)}</option>`).join('')}</select></label>
   <div class="r2"><label class="fld"><span>Where</span><select id="f-place" name="placeId" data-change="placePick">${S.places.map(p=>`<option value="${p.id}" ${p.id===a.placeId?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
@@ -1751,6 +1764,7 @@ function clientForm(c){
   ${f('condition','Condition / reason for coming','text','placeholder="e.g. Lower back pain, post-op knee"')}
   ${f('referral','Referred by','text','placeholder="Doctor, friend, Instagram…"')}
   ${f('address','Address (home visits)')}
+  ${alertFields(c)}
   <label class="fld"><span>Medical notes</span><textarea id="c-notes" name="notes" rows="3" placeholder="History, medication, red flags, contraindications">${esc(c.notes||'')}</textarea></label>
   <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('check',16)} Save</button></div></form>`;
 }
@@ -1832,7 +1846,7 @@ const ACT={
   deleteClient:el=>{const c=getClient(el.dataset.id);const n=S.appts.filter(a=>a.clientId===c.id).length,sg=S.notes.filter(x=>x.clientId===c.id&&x.signedAt).length;
     ask(`Delete ${c.name}?`,`This also deletes their ${n} session${n===1?'':'s'}, treatment notes${sg?` (${sg} of them signed)`:''}, measurements and waitlist entry, and removes that income from your totals.${signedIn()?' They are removed from your account on all your devices.':''}${sg?' Signed notes are part of the clinical record: check how long you have to keep records, and make a backup first if you may still need them.':''}`,[...(sg?[{label:'Back up first',cls:'soft',run:()=>{exportBackup();return'keep'}}]:[]),{label:'Delete client',cls:'bad',run:()=>{if(c.program&&c.program.token)progUnpublish(c.program.token);S.clients=S.clients.filter(x=>x.id!==c.id);trashCal(S.appts.filter(a=>a.clientId===c.id));S.appts=S.appts.filter(a=>a.clientId!==c.id);S.notes=S.notes.filter(x=>x.clientId!==c.id);
       S.measures=(S.measures||[]).filter(x=>x.clientId!==c.id);S.waitlist=(S.waitlist||[]).filter(x=>x.clientId!==c.id);MASS_OK=true;save();toast('Client deleted');return()=>go('clients')}}])},
-  acPick:el=>{const c=getClient(el.dataset.id);$('#f-client').value=c.name;$('#f-clientId').value=c.id;$('#ac-list').hidden=true;$('#f-phone-wrap').hidden=true;
+  acPick:el=>{const c=getClient(el.dataset.id);$('#f-client').value=c.name;$('#f-clientId').value=c.id;$('#ac-list').hidden=true;$('#f-phone-wrap').hidden=true;$('#f-alerts').innerHTML=clinAlerts(c);
     const last=S.appts.filter(a=>a.clientId===c.id).sort(byTime).pop();
     if(last&&!$('form[data-form=appt]').dataset.id){$('#f-service').value=last.serviceId;$('#f-dur').value=last.duration;$('#f-price').value=last.price;
       if(S.places.some(p=>p.id===last.placeId)){$('#f-place').value=last.placeId;$('#f-kind').value=last.kind||'private'}CHANGE.conflict()}updateSplit()},
@@ -1878,7 +1892,7 @@ const ACT={
 };
 const INPUT={
   clientSearch:el=>{UI.q=el.value;$('#client-list').innerHTML=clientList()},
-  clientAc:el=>{$('#f-clientId').value='';const exact=S.clients.find(c=>c.name.toLowerCase()===el.value.trim().toLowerCase());if(exact)$('#f-clientId').value=exact.id;$('#f-phone-wrap').hidden=!!exact||!el.value.trim()||el.closest('form').dataset.id!=='';acRender(el.value)},
+  clientAc:el=>{$('#f-clientId').value='';const exact=S.clients.find(c=>c.name.toLowerCase()===el.value.trim().toLowerCase());if(exact)$('#f-clientId').value=exact.id;$('#f-alerts').innerHTML=clinAlerts(exact);$('#f-phone-wrap').hidden=!!exact||!el.value.trim()||el.closest('form').dataset.id!=='';acRender(el.value)},
   split:()=>updateSplit(),
   painOut:el=>{$('#n-pain-out').textContent=el.value+'/10';$('#n-nopain').checked=false},
   phonePrev:el=>{const h=document.getElementById(el.id+'-prev');if(!h)return;const t=phoneHint(el.value),i=phoneInfo(el.value);h.textContent=t;h.hidden=!t;h.classList.toggle('warn',!!i&&!i.ok)},
@@ -1950,7 +1964,9 @@ const FORMS={
     if(!o.name){toast('Type the client name');return}
     let id=f.dataset.id;
     if(!id&&!canAddClient())return;
-    if(id)Object.assign(getClient(id),o);else{id=uid();S.clients.push({id,...o,createdAt:today()})}
+    const al={};for(const[k]of ALERT_KINDS){const v=String(fd.get('al-'+k)||'').trim().slice(0,400);if(v)al[k]=v}
+    const has=Object.keys(al).length>0;
+    if(id){const c=getClient(id);Object.assign(c,o);if(has)c.alerts=al;else delete c.alerts}else{id=uid();S.clients.push({id,...o,...(has?{alerts:al}:{}),createdAt:today()})}
     save();closeModal(()=>{if(!f.dataset.id)go('client-'+id)});render();toast('Saved');
   },
   expense:(f,fd)=>{
@@ -2609,6 +2625,29 @@ function notesSettings(){
     <label class="chk"><input type="checkbox" id="set-noteAsk" data-change="noteAsk" ${s.noteAsk===false?'':'checked'}> Show done sessions without a note on Today</label></section>`;
 }
 
+/* ---------- clinical alerts ----------
+   What changes what may safely be done with this client: precautions, contraindications, allergies and the medical history
+   that matters. Each is optional text on the client (c.alerts). Shown in red at the top of the client's file, on the
+   appointment sheet and in the booking form: never in lists, which a client can see over the therapist's shoulder.
+   The older free-text "Medical notes" stay where they were, under Details. */
+const ALERT_KINDS=[
+  ['prec','Precautions','e.g. pacemaker, anticoagulants, pregnancy',['Pacemaker or implant','Anticoagulants','Pregnancy','Osteoporosis','Diabetes','Epilepsy','Heart condition','Recent surgery','Fracture risk']],
+  ['contra','Contraindications','what must not be done',['No electrotherapy','No manipulation','No dry needling','No heat']],
+  ['allergy','Allergies','e.g. latex, tape, a medication',['Latex','Tape adhesive','Massage oil or cream']],
+  ['pmh','Relevant medical history','conditions, operations and medication that matter for treatment',['High blood pressure','History of cancer','Joint replacement','Long-term steroids']]];
+const alertsOf=c=>c&&isObj(c.alerts)?ALERT_KINDS.map(([k,l])=>[l,String(c.alerts[k]||'').trim()]).filter(x=>x[1]):[];
+function clinAlerts(c){
+  const L=alertsOf(c);if(!L.length)return'';
+  return`<div class="banner bad clin" role="note" aria-label="Clinical alerts">${ic('alert')}<div style="flex:1;min-width:0">${L.map(([l,v])=>`<span class="small"><b>${l}:</b> ${esc(v)}</span>`).join('')}</div></div>`;
+}
+function alertFields(c){
+  const al=isObj(c.alerts)?c.alerts:{};
+  return`<details class="more" id="c-alerts" ${alertsOf(c).length?'open':''}><summary><span>Clinical alerts <i>precautions, contraindications, allergies</i></span></summary><div class="in">
+    <p class="hint">What you write here is shown in red at the top of the client's file and on every appointment.</p>
+    ${ALERT_KINDS.map(([k,l,h,picks])=>`<div class="fld"><span>${l} <i>${h}</i></span><textarea id="c-al-${k}" name="al-${k}" rows="2" maxlength="400" aria-label="${l}">${esc(al[k]||'')}</textarea><div class="chips mini">${picks.map(p=>`<button type="button" data-act="alertPick" data-k="${k}" data-v="${esc(p)}">${esc(p)}</button>`).join('')}</div></div>`).join('')}</div></details>`;
+}
+ACT.alertPick=el=>{const b=$('#c-al-'+el.dataset.k),v=el.dataset.v,now=b.value.trim();if(now.toLowerCase().includes(v.toLowerCase()))return;b.value=now?now.replace(/[,;.]$/,'')+', '+v:v};
+
 /* ================= professional clinical tools ================= */
 /* Plan of care, outcome measures, session packages, invoices and letters, consent, waitlist. */
 const RED_FLAGS=['Unexplained weight loss','Night pain not eased by rest','Fever or feeling unwell','New bladder or bowel changes','Numbness in the saddle area','Recent significant trauma','History of cancer','Progressive weakness or numbness','Chest pain or breathlessness','Painful swollen calf'];
@@ -2644,7 +2683,8 @@ function planCard(c){
   const dis=p.status==='discharged';
   return`<section class="card"><div class="card-head"><div><div class="eyebrow">Plan of care${dis?' · discharged '+esc(fmtD(p.dischargedAt||today(),{day:'numeric',month:'short',year:'numeric'})):' · since '+esc(fmtD(p.start||today(),{day:'numeric',month:'short'}))}</div><h2 class="h2">${esc(p.diag||'No diagnosis entered')}</h2></div>
     <button class="btn sm" data-act="${dis?'editDischarge':'editPlan'}" data-id="${esc(c.id)}">${ic('edit',14)} ${dis?'Edit summary':'Edit'}</button></div>
-    ${flags?`<div class="banner" style="background:var(--bad-soft);margin-bottom:12px">${ic('alert')}<div><b>${flags} red flag${flags>1?'s':''} noted</b><span class="small">${esc(p.flags.join(', '))}</span></div></div>`:''}
+    ${flags?`<div class="banner" style="background:var(--bad-soft);margin-bottom:12px">${ic('alert')}<div><b>${flags} red flag${flags>1?'s':''} noted${p.flagsAt?' · '+esc(fmtD(p.flagsAt,{day:'numeric',month:'short',year:'numeric'})):''}</b><span class="small">${esc(p.flags.join(', '))}</span>${p.flagAction?`<span class="small" style="display:block;margin-top:2px">Action taken: ${esc(p.flagAction)}</span>`:dis?'':`<span class="small" style="display:block;margin-top:2px">Consider onward referral before continuing treatment.</span>`}</div></div>`
+      :p.flagsNone?`<p class="hint" id="flags-none" style="margin-bottom:10px">Red flags screened${p.flagsAt?' on '+esc(fmtD(p.flagsAt,{day:'numeric',month:'short',year:'numeric'})):''}: none found</p>`:''}
     <div class="pbar-wrap"><div class="pbar"><i style="width:${pct.toFixed(0)}%"></i></div><span class="small"><b>${done}</b>${total?' of '+total:''} session${(total||done)===1?'':'s'}</span></div>
     ${reviewDue(c)?`<div class="banner" style="margin-top:12px">${ic('clock')}<div style="flex:1"><b>Progress review due</b><span class="small">${done} sessions done. Re-measure, check the goals and update the plan.</span></div><button class="btn sm" data-act="planReviewed" data-id="${esc(c.id)}">Reviewed</button></div>`:''}
     ${goals.length?`<div class="eyebrow" style="margin:14px 0 6px">Goals · ${met} of ${goals.length} met</div><div class="goals">${goals.map(g=>`<button class="goal-row ${g.done?'on':''}" data-act="toggleGoal" data-id="${esc(c.id)}" data-g="${esc(g.id)}"><span class="gchk">${g.done?ic('check',14):''}</span><span>${esc(g.t)}</span></button>`).join('')}</div>`:''}
@@ -2674,7 +2714,10 @@ function planForm(c){
   <label class="fld"><span>Sessions</span><input id="pl-total" type="number" min="1" name="total" value="${+p.total||8}" inputmode="numeric"></label>
   <label class="fld"><span>Review every</span><input id="pl-every" type="number" min="0" name="every" value="${+(p.every??6)||0}" inputmode="numeric"></label></div>
   <label class="fld"><span>Goals <i>(one per line)</i></span><textarea id="pl-goals" name="goals" rows="4" placeholder="Climb stairs without pain in 4 weeks&#10;Return to 5 km running by March">${esc((p.goals||[]).map(g=>g.t).join('\n'))}</textarea></label>
-  <div class="fld"><span>Red-flag screening <i>(tick any that apply)</i></span><div class="flags">${RED_FLAGS.map((f,i)=>`<label class="chk small" style="font-weight:500"><input type="checkbox" name="flag" value="${esc(f)}" ${(p.flags||[]).includes(f)?'checked':''}> ${esc(f)}</label>`).join('')}</div></div>
+  <div class="fld"><span>Red-flag screening <i>(tick any that apply)</i></span><div class="flags">${RED_FLAGS.map((f,i)=>`<label class="chk small" style="font-weight:500"><input type="checkbox" name="flag" value="${esc(f)}" ${(p.flags||[]).includes(f)?'checked':''}> ${esc(f)}</label>`).join('')}</div>
+    <label class="chk small" style="margin-top:6px"><input type="checkbox" id="pl-none" name="flagsNone" ${p.flagsNone&&!(p.flags||[]).length?'checked':''}> None of these: screened, nothing found</label></div>
+  <label class="fld"><span>What you did about a red flag <i>opt.</i></span><input id="pl-action" name="flagAction" maxlength="200" value="${esc(p.flagAction||'')}" placeholder="e.g. referred to the doctor the same day"></label>
+  ${p.flagsAt?`<p class="hint">Screening recorded on ${esc(fmtD(p.flagsAt,{day:'numeric',month:'short',year:'numeric'}))}. Changing the ticks records today's date.</p>`:''}
   <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('check',16)} Save plan</button></div></form>`;
 }
 FORMS.plan=(f,fd)=>{
@@ -2683,7 +2726,14 @@ FORMS.plan=(f,fd)=>{
   if(closed)c.planHistory=(c.planHistory||[]).concat([closed]);
   const lines=String(fd.get('goals')||'').split('\n').map(x=>x.trim()).filter(Boolean);
   const goals=lines.map(t=>{const g=(old.goals||[]).find(x=>x.t===t);return g||{id:uid(),t,done:false}});
-  c.plan={...old,diag:String(fd.get('diag')||'').trim(),start:fd.get('start')||today(),total:Math.max(1,+fd.get('total')||1),every:Math.max(0,+fd.get('every')||0),goals,flags:fd.getAll('flag'),status:'active'};
+  // red-flag screening: "none found" is an answer of its own, and the day it was recorded is kept (a plan screened before
+  // this was recorded keeps no date rather than a made-up one)
+  const flags=fd.getAll('flag'),none=!flags.length&&fd.get('flagsNone')==='on',sameScreen=JSON.stringify(old.flags||[])===JSON.stringify(flags)&&!!old.flagsNone===none;
+  const flagsAt=!(flags.length||none)?'':sameScreen?old.flagsAt||'':today(),action=String(fd.get('flagAction')||'').trim();
+  c.plan={...old,diag:String(fd.get('diag')||'').trim(),start:fd.get('start')||today(),total:Math.max(1,+fd.get('total')||1),every:Math.max(0,+fd.get('every')||0),goals,flags,status:'active'};
+  if(none)c.plan.flagsNone=true;else delete c.plan.flagsNone;
+  if(flagsAt)c.plan.flagsAt=flagsAt;else delete c.plan.flagsAt;
+  if(action&&flags.length)c.plan.flagAction=action;else delete c.plan.flagAction;
   if(!c.condition&&c.plan.diag)c.condition=c.plan.diag;
   save();closeModal();render();toast('Plan saved');
 };

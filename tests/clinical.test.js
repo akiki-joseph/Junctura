@@ -387,3 +387,105 @@ test('note history, addenda and the entered-in-error mark from a backup or the c
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('clinical alerts: written once on the client, shown in red on the file, the appointment and the booking form', async () => {
+  const { page, errors, ctx } = await openApp();
+  await begin(page);
+  await page.evaluate(() => { getClient('c1').notes = 'Old free text: takes ibuprofen.'; S.appts.push({ id: 'up', clientId: 'c1', serviceId: 's1', placeId: 'own', kind: 'private', date: addDays(today(), 1), time: '10:00', duration: 45, price: 30, cut: 0, status: 'scheduled', paid: false }); save(); render(); });
+  assert.equal(await page.$('.banner.clin'), null, 'nothing is shown while nothing is filled');
+  await page.click('[data-act=editClient]');
+  await page.waitForTimeout(400);
+  assert.equal(await page.$eval('#c-alerts', d => d.open), false, 'folded away until used');
+  assert.equal(await page.inputValue('#c-notes'), 'Old free text: takes ibuprofen.', 'the medical notes stay where they were');
+  await page.click('#c-alerts summary');
+  await page.click('[data-act=alertPick][data-v="Pacemaker or implant"]');
+  await page.click('[data-act=alertPick][data-v="Anticoagulants"]');
+  await page.click('[data-act=alertPick][data-v="Anticoagulants"]');
+  assert.equal(await page.inputValue('#c-al-prec'), 'Pacemaker or implant, Anticoagulants');
+  await page.fill('#c-al-contra', 'No electrotherapy');
+  await page.fill('#c-al-allergy', 'Latex <b>gloves</b>');
+  await page.click('form[data-form=client] button[type=submit]');
+  await page.waitForTimeout(500);
+  assert.deepEqual(await page.evaluate(() => getClient('c1').alerts), { prec: 'Pacemaker or implant, Anticoagulants', contra: 'No electrotherapy', allergy: 'Latex <b>gloves</b>' });
+  // at the top of the file, above the buttons; the old notes are still under Details
+  const top = await page.textContent('section.card >> nth=0');
+  assert.match(top, /Precautions: Pacemaker or implant, Anticoagulants[\s\S]*Contraindications: No electrotherapy[\s\S]*Allergies: Latex <b>gloves<\/b>[\s\S]*Book/);
+  assert.doesNotMatch(top, /Relevant medical history/);
+  assert.match(await page.textContent('dl.kv'), /Medical notes\s*Old free text: takes ibuprofen\./);
+  // on the appointment sheet
+  await page.evaluate(() => ACT.openAppt({ dataset: { id: 'up' } }));
+  await page.waitForTimeout(400);
+  assert.match(await page.textContent('.modal .banner.clin'), /Precautions: Pacemaker[\s\S]*Allergies: Latex/);
+  await page.click('.modal .detail-top [data-act=close]');
+  await page.waitForTimeout(400);
+  // in the booking form: at once for a known client, and as soon as the name typed is theirs
+  await page.click('[data-act=newAppt][data-client=c1]');
+  await page.waitForTimeout(400);
+  assert.match(await page.textContent('#f-alerts'), /Contraindications: No electrotherapy/);
+  await page.fill('#f-client', 'Someone New');
+  assert.equal(await page.textContent('#f-alerts'), '');
+  assert.equal(await page.isVisible('#f-alerts'), false);
+  await page.fill('#f-client', 'maya khoury');
+  assert.match(await page.textContent('#f-alerts'), /Precautions: Pacemaker/);
+  await page.click('.modal .card-head [data-act=close]');
+  await page.waitForTimeout(400);
+  // never in lists
+  for (const tab of ['clients', 'today', 'calendar']) { await page.evaluate(t => go(t), tab); await page.waitForTimeout(300); assert.doesNotMatch(await page.textContent('#app'), /Pacemaker|electrotherapy|Latex/, tab); }
+  // emptied again: the alert goes
+  await page.evaluate(() => { go('client-c1'); });
+  await page.waitForTimeout(300);
+  await page.click('[data-act=editClient]');
+  await page.waitForTimeout(400);
+  assert.equal(await page.$eval('#c-alerts', d => d.open), true);
+  for (const k of ['prec', 'contra', 'allergy']) await page.fill('#c-al-' + k, '');
+  await page.click('form[data-form=client] button[type=submit]');
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => 'alerts' in getClient('c1')), false);
+  assert.equal(await page.$('.banner.clin'), null);
+  // alerts of the wrong shape from a file or the cloud are dropped or made text
+  assert.deepEqual(await page.evaluate(() => [tidy('clients', { id: 'x', name: 'A', alerts: 'boom' }).alerts, tidy('clients', { id: 'x', name: 'A', alerts: { prec: 5, pmh: { a: 1 } } }).alerts]), [undefined, { prec: '5', pmh: '' }]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('red-flag screening records "none found" and the day, and what was done about a flag', async () => {
+  const { page, errors, ctx } = await openApp();
+  await begin(page);
+  const before = await page.evaluate(() => JSON.stringify(getClient('c1').plan));
+  // saving an older plan without touching the screening invents no screening
+  await page.click('[data-act=editPlan]');
+  await page.waitForTimeout(400);
+  await page.click('form[data-form=plan] button[type=submit]');
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => JSON.stringify(getClient('c1').plan)), before);
+  assert.equal(await page.$('#flags-none'), null);
+  // screened, nothing found
+  await page.click('[data-act=editPlan]');
+  await page.waitForTimeout(400);
+  await page.check('#pl-none');
+  await page.click('form[data-form=plan] button[type=submit]');
+  await page.waitForTimeout(500);
+  let p = await page.evaluate(() => getClient('c1').plan);
+  assert.deepEqual([p.flags, p.flagsNone, p.flagsAt], [[], true, await page.evaluate(() => today())]);
+  assert.match(await page.textContent('#flags-none'), /Red flags screened on .*: none found/);
+  // the date stays when the plan is saved again for another reason
+  await page.evaluate(() => { getClient('c1').plan.flagsAt = addDays(today(), -5); save(); render(); });
+  await page.click('[data-act=editPlan]');
+  await page.waitForTimeout(400);
+  await page.fill('#pl-diag', 'Left patellofemoral pain');
+  await page.click('form[data-form=plan] button[type=submit]');
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => getClient('c1').plan.flagsAt), await page.evaluate(() => addDays(today(), -5)));
+  // a flag found later: "none" no longer holds, today is recorded, and the action is kept
+  await page.click('[data-act=editPlan]');
+  await page.waitForTimeout(400);
+  await page.check('input[name=flag] >> nth=4');
+  await page.fill('#pl-action', 'Referred to the emergency department the same day');
+  await page.click('form[data-form=plan] button[type=submit]');
+  await page.waitForTimeout(500);
+  p = await page.evaluate(() => getClient('c1').plan);
+  assert.deepEqual([p.flags, p.flagsNone, p.flagsAt, p.flagAction], [['Numbness in the saddle area'], undefined, await page.evaluate(() => today()), 'Referred to the emergency department the same day']);
+  assert.match(await page.textContent('.banner[style*=bad-soft]'), /1 red flag noted · [\s\S]*Numbness in the saddle area[\s\S]*Action taken: Referred to the emergency department/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
