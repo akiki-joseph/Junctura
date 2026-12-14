@@ -1,0 +1,302 @@
+name: Build Junctura for iPhone
+
+# The iPhone app is built on one of GitHub's Macs (nobody needs to own one).
+#  build       always: creates the iOS project, builds it for the simulator and for a real iPhone
+#              without signing, and checks that everything Junctura needs is inside.
+#  testflight  only when the four Apple secrets exist (docs/LAUNCH.md part 5), and only for main or
+#              a run started by hand: signs the app with Apple's cloud signing and sends it to TestFlight.
+on:
+  push:
+    branches: [ main, 'claude/**' ]
+    # Nothing in these folders is inside the iPhone app.
+    paths-ignore:
+      - '**.md'
+      - 'site/**'
+      - 'supabase/**'
+      - 'tests/**'
+      - 'docs/**'
+      - 'native/*.java'
+      - 'native/android-res/**'
+      - 'splash/**'
+      - '.github/workflows/build-apk.yml'
+      - '.github/workflows/site.yml'
+      - '.github/workflows/supabase-functions.yml'
+      - '.github/workflows/tests.yml'
+  workflow_dispatch:
+    inputs:
+      without_subscriptions:
+        description: "Send to TestFlight even though the iPhone subscription key (revenuecatKeyIos) is not in the app yet. For a first look on your own iPhone only, never for App Store review."
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces the build still running (Mac time is slow); main always finishes.
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  BUILD: ${{ github.run_number }}
+
+jobs:
+  build:
+    name: build (simulator and iPhone, unsigned)
+    runs-on: macos-26
+    timeout-minutes: 60
+    outputs:
+      upload: ${{ steps.apple.outputs.upload }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Xcode 26
+        run: bash .github/scripts/select-xcode.sh
+
+      # Decides whether the second job runs. The secrets' values are never printed.
+      - name: Are the Apple secrets there?
+        id: apple
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          missing=""
+          for v in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          upload=no
+          if [ -z "$missing" ]; then
+            if [ "${{ github.ref }}" = "refs/heads/main" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+              upload=yes
+              echo "The Apple secrets are set: this build goes to TestFlight." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "The Apple secrets are set. Builds of this branch are only checked; main, or a run started by hand, goes to TestFlight." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          elif [ "$(echo $missing | wc -w)" -eq 4 ]; then
+            echo "::notice::No Apple secrets yet, so the app is built and checked but not sent to TestFlight (docs/LAUNCH.md part 5)."
+          else
+            echo "::warning::Some Apple secrets are missing:$missing. Nothing is sent to TestFlight until all four are there (GitHub → Settings → Secrets and variables → Actions)."
+          fi
+          echo "upload=$upload" >> "$GITHUB_OUTPUT"
+
+      # A build for the App Store must be able to sell Pro: Apple rejects an app whose paywall cannot buy.
+      - name: The iPhone subscription key is in the app (TestFlight builds only)
+        if: steps.apple.outputs.upload == 'yes'
+        run: |
+          KEY=$(node -e "global.window={};require('./www/config.js');process.stdout.write(String((window.PD_CONFIG||{}).revenuecatKeyIos||''))")
+          if [[ "$KEY" == appl_* ]]; then
+            echo "The RevenueCat key for the App Store is in www/config.js."
+          elif [ "${{ inputs.without_subscriptions }}" = "true" ]; then
+            echo "::warning::This TestFlight build cannot sell Pro (no revenuecatKeyIos in www/config.js). Fine for a first look on your own iPhone; do not send it to App Store review."
+          else
+            echo "::error::www/config.js has no App Store subscription key (revenuecatKeyIos, starts with appl_), so this build could not sell Pro and Apple would reject it. Do docs/LAUNCH.md part 5 step 6 first. To see the app on your own iPhone before that: Actions → Build Junctura for iPhone → Run workflow → tick the box."
+            exit 1
+          fi
+
+      - name: Install
+        run: npm install
+
+      # The version people see comes from package.json ("version"); the build number is this run's number.
+      # build.js lets the app show both in Settings. It must exist before the iOS project copies www.
+      - name: Version and build number
+        id: version
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
+            || { echo "::error::The version in package.json must be three numbers such as 1.0.0, not '$V'. Apple refuses anything else."; exit 1; }
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          printf 'window.PD_BUILD={version:"%s",build:%s};\n' "$V" "$BUILD" > www/build.js
+          cat www/build.js
+
+      - name: Create the iOS project
+        run: |
+          npx cap add ios
+          npx cap sync ios
+          # Capacitor 8 uses Swift Package Manager: every plugin, RevenueCat included, must be listed here
+          cat ios/App/CapApp-SPM/Package.swift
+          for p in CapacitorApp CapacitorFilesystem CapacitorShare CapacitorLocalNotifications RevenuecatPurchasesCapacitor; do
+            grep -q "name: \"$p\"" ios/App/CapApp-SPM/Package.swift || { echo "::error::The plugin $p is not in the iOS project."; exit 1; }
+          done
+
+      - name: Make it Junctura (name, sign-in links, version, icon, privacy manifest, iPhone only)
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          ruby -rxcodeproj -e 1 2>/dev/null || gem install xcodeproj --user-install --no-document
+          ruby native/ios/prepare.rb
+          APP=ios/App/App
+          plutil -lint $APP/Info.plist $APP/PrivacyInfo.xcprivacy
+          plutil -p $APP/Info.plist
+          # the icon Apple accepts: 1024x1024, no transparency, and ours rather than Capacitor's
+          ICON=$APP/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png
+          cmp -s "$ICON" icons/app-store-1024.png || { echo "::error::The app icon is not icons/app-store-1024.png."; exit 1; }
+          sips -g pixelWidth -g pixelHeight -g hasAlpha "$ICON" | tee icon.txt
+          grep -q 'pixelWidth: 1024' icon.txt && grep -q 'pixelHeight: 1024' icon.txt && grep -q 'hasAlpha: no' icon.txt \
+            || { echo "::error::The iPhone icon must be 1024x1024 with no transparency (icons/make-icons.py makes it)."; exit 1; }
+          # A file picker that also accepts photos offers "Take Photo", which closes an app that has no camera text
+          if grep -Eo '<input[^>]*type="?file"?[^>]*>' www/index.html | grep -v 'accept=' ; then
+            echo "::warning::www/index.html has a file picker without accept=…: on iPhone it offers the camera, and the app has no camera permission text. Give the picker an accept list of file types (for example .json,.csv)."
+          fi
+
+      - name: Build for the simulator (no signing)
+        run: |
+          set -o pipefail
+          xcodebuild build -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd" -skipPackagePluginValidation -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/simulator.log" 2>&1 \
+            || { grep -E "error:|\*\* BUILD FAILED" -B2 -A12 "$RUNNER_TEMP/simulator.log" | tail -n 150; tail -n 60 "$RUNNER_TEMP/simulator.log"; echo "::error::The simulator build failed."; exit 1; }
+          tail -n 5 "$RUNNER_TEMP/simulator.log"
+          grep -E "Resolved source packages|^[A-Za-z].*: (https|/).* @ " -A12 "$RUNNER_TEMP/simulator.log" | head -n 30 || true
+
+      - name: Check the simulator app
+        run: bash .github/scripts/check-ios-app.sh "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app" "$VERSION" "$BUILD"
+
+      # The same app as it will go to Apple, for a real iPhone, still unsigned. The second job signs this
+      # very archive, so what was checked here is what is uploaded.
+      - name: Build for the iPhone (release archive, no signing)
+        run: |
+          set -o pipefail
+          xcodebuild archive -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Junctura.xcarchive" \
+            -derivedDataPath "$RUNNER_TEMP/dd" -skipPackagePluginValidation -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > "$RUNNER_TEMP/archive.log" 2>&1 \
+            || { grep -E "error:|\*\* ARCHIVE FAILED" -B2 -A12 "$RUNNER_TEMP/archive.log" | tail -n 150; tail -n 60 "$RUNNER_TEMP/archive.log"; echo "::error::The iPhone build failed."; exit 1; }
+          tail -n 5 "$RUNNER_TEMP/archive.log"
+
+      - name: Check the iPhone app
+        run: |
+          A="$RUNNER_TEMP/Junctura.xcarchive/Products/Applications/App.app"
+          bash .github/scripts/check-ios-app.sh "$A" "$VERSION" "$BUILD"
+          lipo -archs "$A/App" | tee archs.txt
+          grep -qx 'arm64' archs.txt || { echo "::error::The iPhone app is not a plain arm64 app."; exit 1; }
+          [ "$(plutil -extract MinimumOSVersion raw -o - "$A/Info.plist")" = "15.0" ] || echo "::notice::The oldest iOS the app runs on is now $(plutil -extract MinimumOSVersion raw -o - "$A/Info.plist")."
+          echo "Built with: Xcode $(plutil -extract DTXcode raw -o - "$A/Info.plist"), SDK $(plutil -extract DTSDKName raw -o - "$A/Info.plist")"
+          ls "$A" "$A/Frameworks" 2>/dev/null || true
+          du -sh "$RUNNER_TEMP/Junctura.xcarchive"
+
+      - name: Keep the logs when a build fails
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ios-build-logs
+          path: |
+            ${{ runner.temp }}/simulator.log
+            ${{ runner.temp }}/archive.log
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Pack the archive for the TestFlight job
+        if: steps.apple.outputs.upload == 'yes'
+        run: tar -czf "$RUNNER_TEMP/Junctura.xcarchive.tgz" -C "$RUNNER_TEMP" Junctura.xcarchive
+
+      - uses: actions/upload-artifact@v6
+        if: steps.apple.outputs.upload == 'yes'
+        with:
+          name: Junctura-ios-archive-unsigned
+          path: ${{ runner.temp }}/Junctura.xcarchive.tgz
+          retention-days: 7
+
+  # ---------- TestFlight: sign with Apple's cloud signing and upload ----------
+  # Needs no certificate and no provisioning profile in this repository: Xcode asks Apple for both with the
+  # App Store Connect API key (it must have the Admin role). The archive was built unsigned above; signing
+  # happens only here, at export, so no "development" certificates pile up on the Apple account.
+  testflight:
+    name: sign and send to TestFlight
+    needs: build
+    if: needs.build.outputs.upload == 'yes'
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Xcode 26
+        run: bash .github/scripts/select-xcode.sh
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: Junctura-ios-archive-unsigned
+          path: ${{ runner.temp }}
+
+      - name: Unpack the archive
+        run: |
+          tar -xzf "$RUNNER_TEMP/Junctura.xcarchive.tgz" -C "$RUNNER_TEMP"
+          bash .github/scripts/check-ios-app.sh "$RUNNER_TEMP/Junctura.xcarchive/Products/Applications/App.app" "$VERSION" "$BUILD"
+
+      - name: App Store Connect key
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/private_keys"
+          python3 .github/scripts/write-asc-key.py "$RUNNER_TEMP/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+
+      - name: Sign for the App Store
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -o pipefail
+          O="$RUNNER_TEMP/ExportOptions.plist"
+          plutil -create xml1 "$O"
+          plutil -insert method -string app-store-connect "$O"
+          plutil -insert destination -string export "$O"
+          plutil -insert teamID -string "$APPLE_TEAM_ID" "$O"
+          plutil -insert signingStyle -string automatic "$O"
+          plutil -insert manageAppVersionAndBuildNumber -bool NO "$O"
+          plutil -insert uploadSymbols -bool YES "$O"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Junctura.xcarchive" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -exportOptionsPlist "$O" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/export.log" \
+            || {
+              echo "::error::Apple did not sign the app. The usual causes: the API key does not have the Admin role; APPLE_TEAM_ID is not your 10-character Team ID; the identifier com.junctura.app is not registered at developer.apple.com (docs/LAUNCH.md part 5 step 2); or a new Apple agreement is waiting to be accepted at developer.apple.com/account. The exact reason is in the lines above."
+              exit 1
+            }
+          ls -la "$RUNNER_TEMP/export"
+
+      - name: Check the signed app
+        run: |
+          IPA=$(ls "$RUNNER_TEMP"/export/*.ipa | head -n 1)
+          [ -f "$IPA" ] || { echo "::error::No signed app (.ipa) came out of the export."; exit 1; }
+          echo "IPA=$IPA" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/ipa" && unzip -q "$IPA" -d "$RUNNER_TEMP/ipa"
+          A="$RUNNER_TEMP/ipa/Payload/App.app"
+          bash .github/scripts/check-ios-app.sh "$A" "$VERSION" "$BUILD"
+          codesign --verify --deep --strict "$A" || { echo "::error::The app's signature is not valid."; exit 1; }
+          codesign -dvv "$A" 2>&1 | grep -E 'Authority|TeamIdentifier|Identifier' || true
+          codesign -dvv "$A" 2>&1 | grep -q 'Authority=Apple Distribution\|Authority=iPhone Distribution' \
+            || { echo "::error::The app is not signed with an App Store distribution certificate."; exit 1; }
+          [ -f "$A/embedded.mobileprovision" ] || { echo "::error::The signed app has no provisioning profile."; exit 1; }
+
+      - name: Send to TestFlight
+        run: |
+          set -o pipefail
+          API_PRIVATE_KEYS_DIR="$RUNNER_TEMP/private_keys" xcrun altool --upload-app --type ios \
+            --file "$IPA" --api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/upload.log" \
+            || {
+              echo "::error::Apple did not accept the upload. The usual causes: the app does not exist yet in App Store Connect with the bundle ID com.junctura.app (docs/LAUNCH.md part 5 step 3), or this version and build number were already uploaded. The exact reason is in the lines above."
+              exit 1
+            }
+          if grep -qiE 'ERROR ITMS|Failed to upload|UPLOAD FAILED' "$RUNNER_TEMP/upload.log"; then
+            echo "::error::Apple reported a problem with the upload (see the lines above)."; exit 1
+          fi
+          echo "Junctura $VERSION (build $BUILD) was sent to TestFlight. Apple needs 5 to 30 minutes to process it; then it appears in App Store Connect → TestFlight and in the TestFlight app on your iPhone." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove the key from the runner
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/private_keys"

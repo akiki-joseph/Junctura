@@ -4,5 +4,8 @@
   "webDir": "www",
   "android": {
     "allowMixedContent": false
+  },
+  "ios": {
+    "allowsLinkPreview": false
   }
 }
