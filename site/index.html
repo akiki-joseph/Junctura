@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Junctura · The practice app for physiotherapists</title>
-<meta name="description" content="Junctura: appointments, clients, treatment notes, home exercises, WhatsApp reminders and income for physiotherapists, in one app.">
+<title>Junctura · The practice app for physiotherapists and rehab professionals</title>
+<meta name="description" content="Junctura: appointments, clients, treatment notes, home exercises, WhatsApp reminders and income for physiotherapists and rehabilitation professionals, in one app, in any country.">
 <meta name="theme-color" content="#14151b">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
@@ -30,6 +30,9 @@ h1 em{font-style:normal;color:var(--mint)}
 .btn{display:inline-flex;align-items:center;gap:8px;min-height:50px;padding:0 22px;border-radius:15px;font-weight:700;text-decoration:none}
 .btn.primary{background:#5b4bff;color:#fff;box-shadow:0 10px 28px rgb(91 75 255/.45)}
 .btn.ghost{background:rgb(255 255 255/.08);color:#fff}
+.stores{display:flex;gap:10px;flex-wrap:wrap;margin:-22px 0 40px}
+.store{display:inline-flex;flex-direction:column;justify-content:center;min-height:50px;padding:6px 18px;border-radius:13px;border:1px solid rgb(255 255 255/.22);color:#fff;font:600 15px/1.2 Unbounded,sans-serif}
+.store small{font:600 11px/1.3 Manrope,sans-serif;color:#c9cbe0;letter-spacing:.04em;text-transform:uppercase}
 .phones{display:flex;justify-content:center;gap:16px;align-self:end}
 .phone{width:min(240px,42vw);border-radius:30px 30px 0 0;border:7px solid #2a2c3a;border-bottom:0;overflow:hidden;box-shadow:0 30px 60px rgb(0 0 0/.45);background:#2a2c3a}
 .phone img{display:block;width:100%;aspect-ratio:585/1000;object-fit:cover;object-position:top}
@@ -69,10 +72,10 @@ footer a{color:var(--muted)}
     <nav><a class="brand" href="./"><img src="icon.svg" alt="">Junctura</a><a class="link" href="mailto:junctura.app@gmail.com">Contact</a></nav>
     <div class="hero-grid">
       <div>
-        <h1>Your physio practice, <em>in one app.</em></h1>
-        <p class="lead">Appointments, clients, treatment notes, home exercises and income, for the clinics you work at and your own clients. Reminders go out on WhatsApp by themselves.</p>
+        <h1>Your practice, <em>in one app.</em></h1>
+        <p class="lead">For physiotherapists, physical therapists and rehabilitation professionals, wherever you practise. Appointments, clients, treatment notes, home exercises and income, for the clinics you work at and your own clients. Reminders go out on WhatsApp by themselves.</p>
         <div class="cta"><a class="btn primary" href="mailto:junctura.app@gmail.com?subject=Junctura%20early%20access">Get early access</a><a class="btn ghost" href="#features">See what it does</a></div>
-        <p class="lead" style="font-size:14px;margin:-24px 0 40px">Coming soon to Google Play.</p>
+        <div class="stores" aria-label="Where to get Junctura"><span class="store"><small>Coming soon</small>Google Play</span><span class="store"><small>Coming soon</small>App Store</span></div>
       </div>
       <div class="phones">
         <div class="phone back"><img src="img/client.webp" alt="A client's file in Junctura"></div>
@@ -84,10 +87,10 @@ footer a{color:var(--muted)}
 
 <main>
 <section id="features"><div class="wrap">
-  <h2>Everything a physiotherapist runs on</h2>
-  <p class="sub">Built with a working physiotherapist, for sessions at clinics and at home.</p>
+  <h2>Everything a practice runs on</h2>
+  <p class="sub">Built with a working physiotherapist, for sessions at clinics and at home. Made to be used in any country.</p>
   <div class="grid">
-    <div class="f"><div class="ic"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></div><h3>Your day at a glance</h3><p>Sessions on a dial, a calendar that syncs with your phone's, repeats, waitlist and no-shows.</p></div>
+    <div class="f"><div class="ic"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></div><h3>Your day at a glance</h3><p>Sessions on a dial, a calendar that can sync with your Android phone's, repeats, waitlist and no-shows.</p></div>
     <div class="f"><div class="ic"><svg viewBox="0 0 24 24"><path d="M20 11.5a8 8 0 01-11.8 7L4 19.6l1.2-4A8 8 0 1120 11.5z"/></svg></div><h3>WhatsApp reminders</h3><p>Sent for you the evening before, or one tap each. Fewer no-shows, no typing.</p></div>
     <div class="f"><div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><path d="M12 7v6l-3 7M12 13l3 7M7 10h10"/></svg></div><h3>800 animated exercises</h3><p>Build a home program in a minute. Clients get a page that shows every exercise and counts the reps.</p></div>
     <div class="f"><div class="ic"><svg viewBox="0 0 24 24"><path d="M6 3.5h9l3 3V20.5H6z"/><path d="M9 11h6M9 15h6"/></svg></div><h3>Notes and outcomes</h3><p>Plan of care, treatment notes, pain and range-of-motion charts, consent with signature.</p></div>
@@ -100,9 +103,10 @@ footer a{color:var(--muted)}
   <div class="phone"><img src="img/page.webp" alt="A client's home exercise page with an animated exercise" loading="lazy"></div>
   <div>
     <h2>Home exercises they actually do</h2>
-    <p class="sub">Send the program on WhatsApp. Your client opens a page made for them, with nothing to install.</p>
+    <p class="sub">Send the program on WhatsApp. Your client opens a page made for them, in their language, with nothing to install.</p>
     <ul class="ticks">
       <li>Each exercise animated step by step, with the dose and the muscles it works</li>
+      <li>The page speaks their language: English, Arabic, French, Spanish, German or Portuguese</li>
       <li>A guided session that counts the reps, times the holds and rests between sets</li>
       <li>They tick what they did and rate their pain; you see both in the app</li>
       <li>Change the program and the same link updates</li>
@@ -112,11 +116,11 @@ footer a{color:var(--muted)}
 
 <section><div class="wrap">
   <h2>Simple pricing</h2>
-  <p class="sub">Try everything free for 30 days. No card needed.</p>
+  <p class="sub">Try everything free for 30 days. No card needed. Subscriptions are sold in the app through Google Play and the App Store, in your own currency.</p>
   <div class="plans">
     <div class="plan"><h3>Free</h3><div class="price">$0</div><p class="note">For getting started</p>
       <ul class="ticks"><li>Calendar, sessions and payments</li><li>Notes, measures and charts</li><li>One-tap WhatsApp reminders</li><li>Up to 20 clients</li></ul></div>
-    <div class="plan pro"><h3>Junctura Pro</h3><div class="price">$14.99 <small>/ month</small></div><p class="note">or $119.99 a year · lower prices in Lebanon</p>
+    <div class="plan pro"><h3>Junctura Pro</h3><div class="price"><small>from</small> $14.99 <small>/ month</small></div><p class="note">or from $119.99 a year · local pricing in some countries</p>
       <ul class="ticks"><li>Unlimited clients</li><li>Automatic WhatsApp reminders</li><li>Client exercise pages</li><li>Invoices, receipts and letters</li></ul></div>
   </div>
 </div></section>

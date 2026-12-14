@@ -63,6 +63,10 @@ jobs:
           J=$SRC/java/com/junctura/app
           M=$SRC/AndroidManifest.xml
           cp native/MainActivity.java native/PhysioCalendarPlugin.java $J/
+          # Patient records stay out of Android's cloud backup (Google Drive): the account's own sync is the backup,
+          # and the privacy policy says the app's data is not copied there (site/privacy.html).
+          sed -i 's/android:allowBackup="true"/android:allowBackup="false"/' $M
+          grep -q 'android:allowBackup="false"' $M || echo "::warning::android:allowBackup could not be set to false; the privacy policy says the app's data is left out of the phone's cloud backup."
           # calendar access (both versions)
           sed -i 's#</manifest>#    <uses-permission android:name="android.permission.READ_CALENDAR" />\n    <uses-permission android:name="android.permission.WRITE_CALENDAR" />\n</manifest>#' $M
           if [ "$FLAVOR" = direct ]; then
@@ -229,6 +233,7 @@ jobs:
             if grep -q "android.permission.$p\"" manifest.xml; then echo "::error::The Play version asks for $p, which Google Play would refuse."; exit 1; fi
           done
           if grep -q 'android:debuggable="true"' manifest.xml; then echo "::error::This is a debug build."; exit 1; fi
+          grep -q 'android:allowBackup="false"' manifest.xml || { echo "::error::The app's data would be copied to the phone's cloud backup; the privacy policy says it is not (android:allowBackup must be false)."; exit 1; }
           # the two-layer icon for Android 8+
           java -jar "$RUNNER_TEMP/bundletool.jar" dump resources --bundle=Junctura.aab --resource=mipmap/ic_launcher | tee icon.txt
           # 65534 is how the bundle names "any screen density"; with Android 8 (sdk 26) it is the adaptive icon
