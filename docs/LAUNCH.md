@@ -19,10 +19,9 @@ A new build appears in Releases about 5 minutes later.
 **c. Give your friend Pro for free** (so the trial ending never locks him out).
 In the same SQL Editor, run this with his account's email:
 ```sql
-update public.profiles set plan = 'pro', pro_until = null
-where id = (select id from auth.users where email = 'HIS-EMAIL@example.com');
+select public.give_pro('HIS-EMAIL@example.com');
 ```
-It should say "Success. 1 row" (if it says 0 rows, the email is not the one he signed up with).
+It answers "Pro given to …, with no end date." (if it answers "No account uses the email …", the email is not the one he signed up with). Pro given this way is marked as a gift: nothing the stores send can ever change or end it. To give Pro until a date instead, add the date: `select public.give_pro('SOMEONE@example.com', '2027-12-31');`
 
 ---
 
@@ -48,7 +47,7 @@ It should say "Success. 1 row" (if it says 0 rows, the email is not the one he s
 
 | Plan | What it includes | Price |
 |---|---|---|
-| Free trial | Everything, 30 days | free |
+| Free trial | Everything, 30 days (once per email address; up to 20 automatic WhatsApp reminders) | free |
 | Free | Calendar, sessions, payments, notes, one-tap WhatsApp reminders, up to 20 clients | free |
 | **Junctura Pro** | Unlimited clients, automatic WhatsApp reminders (300/month), client exercise pages, invoices, receipts and letters | **$14.99/month** or **$119.99/year** |
 
@@ -59,6 +58,9 @@ It should say "Success. 1 row" (if it says 0 rows, the email is not the one he s
 3. In RevenueCat: **Entitlements → New** → identifier `pro`. **Products** → add the two Play base plans and attach them to `pro`. **Offerings** → the `default` offering → add packages **Monthly** and **Annual** with those products.
 4. **API keys** → copy the **Google Play public key** (starts with `goog_`) and send it to me. It is public, safe to send. I put it in the app and the paywall starts selling.
 5. **Webhook** (so the server knows who paid): RevenueCat → Integrations → **Webhooks** → URL `https://rgodkxfkucymoqqatldc.supabase.co/functions/v1/revenuecat-webhook`, **Authorization header**: make up a long password (for example from a password manager). Put the same password in Supabase → Edge Functions → **Secrets** → name `REVENUECAT_WEBHOOK_AUTH`.
+6. **Secret key** (so the server can ask RevenueCat directly whether an account has paid; this is what makes a purchase show up in the app within seconds, and what keeps the plan right if a message from the store arrives late or twice): RevenueCat → **API keys** → **Secret API keys** → New → copy it (starts with `sk_`). Supabase → Edge Functions → **Secrets** → name `REVENUECAT_API_KEY`. This one is secret: paste it only there, do not send it to anyone.
+7. **While testing only:** purchases made by your testers are "test purchases", and the server ignores those unless you allow them. Supabase → Edge Functions → **Secrets** → name `REVENUECAT_SANDBOX`, value `allow`. **Delete this secret before you open the app to the public**, otherwise anyone with a test account could get Pro without paying.
+8. **Put the functions on Supabase** (once; later changes go up by themselves when you merge): Supabase → your avatar → **Account → Access Tokens → Generate new token**, copy it. GitHub → Settings → Secrets and variables → Actions → New repository secret `SUPABASE_ACCESS_TOKEN`. Then GitHub → Actions → **Deploy the server functions** → **Run workflow**. Always do step 1b (update the database) before this.
 
 ---
 
@@ -71,16 +73,39 @@ These come from **Junctura's own WhatsApp number**, with the therapist's name an
 3. WhatsApp → **API Setup**: add the number, verify it by SMS. Note the **Phone number ID**.
 4. **WhatsApp Manager → Message templates → Create template:** category **Utility**, name `session_reminder`, language **English**, body exactly:
    ```
-   Hello {{1}}, this is a reminder of your physiotherapy session {{2}} at {{3}} with {{4}}. To change it, please contact {{5}}. Thank you.
+   Hello {{1}}, this is a reminder of your appointment {{2}} at {{3}} with {{4}}. To change it, please contact {{5}}. Thank you.
    ```
-   Sample values: `Maya`, `tomorrow, Thursday 10 December`, `10:00 AM at Hamra Physio Center`, `Karim Haddad`, `Karim Haddad on 70 123 456`. Submit; approval usually takes minutes to a day.
+   Sample values: `Maya`, `tomorrow, Thursday 10 December`, `10:00 AM, Hamra Physio Center`, `Karim Haddad`, `Karim Haddad (70 123 456)`. Submit; approval usually takes minutes to a day.
+
+   **Other languages (optional, any time later).** Each therapist chooses the language of messages to clients. Until a language is approved here, their clients get the English message. To add one: open the `session_reminder` template → **Add language** → paste the body below → submit. When Meta approves it, add its code to the `WHATSAPP_LANGS` secret (step 7). Ask a native speaker to read each one first.
+
+   | Language | Code | Body |
+   |---|---|---|
+   | French | `fr` | `Bonjour {{1}}, nous vous rappelons votre rendez-vous {{2}} à {{3}} avec {{4}}. Pour le modifier, merci de contacter {{5}}. Merci.` |
+   | Arabic | `ar` | `مرحبًا {{1}}، نذكّرك بموعدك {{2}} الساعة {{3}} مع {{4}}. لتغيير الموعد، يُرجى التواصل مع {{5}}. شكرًا لك.` |
+   | Spanish | `es` | `Hola {{1}}, le recordamos su cita {{2}} a las {{3}} con {{4}}. Para cambiarla, contacte con {{5}}. Gracias.` |
+   | German | `de` | `Hallo {{1}}, wir erinnern Sie an Ihren Termin {{2}} um {{3}} bei {{4}}. Zum Ändern melden Sie sich bitte bei {{5}}. Vielen Dank.` |
+   | Portuguese | `pt` | `Olá {{1}}, lembramos a sua consulta {{2}} às {{3}} com {{4}}. Para alterar, contacte {{5}}. Obrigado.` |
+
+   Sample values for the reviewers, in French: `Maya`, `demain, jeudi 10 décembre`, `10:00, Centre Hamra`, `Karim Haddad`, `Karim Haddad (70 123 456)`. In WhatsApp Manager choose "Portuguese (BR)" for Portuguese; if you choose "Portuguese (POR)" instead, write `pt:pt_PT` in the secret.
 5. **A permanent token:** Meta Business Settings → **Users → System users → Add** (admin) → **Add assets** → your app, full control → **Generate new token** with permissions `whatsapp_business_messaging` and `whatsapp_business_management`. Copy it.
 6. **Add a payment method** in WhatsApp Manager → Settings → Payment.
-7. **Supabase → Edge Functions → Secrets:** add `WHATSAPP_TOKEN` (the token) and `WHATSAPP_PHONE_NUMBER_ID` (the ID from step 3).
-8. **Put the functions on Supabase:** Supabase → your avatar → **Account → Access Tokens → Generate new token**, copy it. GitHub → Settings → Secrets and variables → Actions → New repository secret `SUPABASE_ACCESS_TOKEN`. Then GitHub → Actions → **Deploy the server functions** → **Run workflow**.
-9. **Start the 5-minute timer:** copy all of https://github.com/akiki-joseph/Junctura/blob/main/supabase/reminders-cron.sql → Supabase SQL Editor → Run.
-10. **Tell me it's set up.** Until then the app hides this setting, so nobody turns on reminders that can't be sent yet. I switch it on in the app (one merge).
-11. **Try it:** in the app, Settings → Client reminders → tick **Junctura sends them on WhatsApp** → "The evening before". Book a session tomorrow for yourself (your own number as the client) and wait for 8 pm. The session's details then show "WhatsApp sent by Junctura".
+7. **Supabase → Edge Functions → Secrets:** add
+   - `WHATSAPP_TOKEN` (the token) and `WHATSAPP_PHONE_NUMBER_ID` (the ID from step 3);
+   - `WHATSAPP_LANGS`: the languages Meta has approved, separated by commas, for example `en` at first and `en,fr,ar` later;
+   - `CRON_SECRET`: make up a long password (letters and digits). Only the database's timer knows it, so nobody else can start a sending run. Without it the function refuses every call.
+8. **Put the functions on Supabase** if you have not done it in part 3: GitHub → Actions → **Deploy the server functions** → **Run workflow**.
+9. **Start the 5-minute timer.** In Supabase → SQL Editor:
+   1. Run this once, with the same password as `CRON_SECRET` between the quotes (it is stored encrypted in Supabase Vault):
+      ```sql
+      select vault.create_secret('YOUR-PASSWORD', 'cron_secret');
+      ```
+   2. Then copy all of https://github.com/akiki-joseph/Junctura/blob/main/supabase/reminders-cron.sql → paste → Run.
+10. **Switch sending on, on the server:** Supabase → Edge Functions → **Secrets** → name `AUTO_REMIND_LIVE`, value `on`. This is the server's master switch: to stop every automatic reminder at once, delete it or set it to `off`.
+11. **Tell me it's set up.** Until then the app hides this setting, so nobody turns on reminders that can't be sent yet. I switch it on in the app (one merge).
+12. **Try it:** in the app, Settings → Client reminders → tick **Junctura sends them on WhatsApp** → "The evening before". Book a session tomorrow for yourself (your own number as the client) and wait for 8 pm. The session's details then show "WhatsApp sent by Junctura".
+
+**Limits that protect Junctura's WhatsApp number** (built in, nothing to set): an account can send 300 reminders in 30 days and 60 in a day (20 and 10 during the free trial), and one phone number receives at most 3 reminders a day, whoever sends them. Names and places are cut to 40 characters and links are removed.
 
 ---
 
