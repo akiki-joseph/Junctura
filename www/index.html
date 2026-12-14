@@ -841,14 +841,15 @@ function numLoc(){const c=S.settings.country||'';if(c in NUM_LOC)return NUM_LOC[
   if(c)try{const L=new Intl.Locale('und-'+c).maximize();out=['Latn','Cyrl','Grek'].includes(L.script)?L.language+'-'+c:'en-'+c;new Intl.NumberFormat(out)}catch(e){out='en-US'}
   return NUM_LOC[c]=out}
 function curFmt(short){const code=S.settings.currencyCode;if(typeof code!=='string'||!/^[A-Z]{3}$/.test(code))return null;
-  const k=code+'|'+numLoc()+(short?'|s':'');if(k in CUR_FMT)return CUR_FMT[k];let f=null;
-  for(const disp of['narrowSymbol','symbol']){try{f=new Intl.NumberFormat(numLoc(),{style:'currency',currency:code,currencyDisplay:disp,...(short?{minimumFractionDigits:0,maximumFractionDigits:1}:{trailingZeroDisplay:'stripIfInteger'})});break}catch(e){}}
+  const k=code+'|'+numLoc()+'|'+(short||'');if(k in CUR_FMT)return CUR_FMT[k];let f=null;
+  // short: 'k' = at most one decimal ("$12.5k"), 'whole' = none ("$30", not "$30.00"); otherwise what the currency has
+  for(const disp of['narrowSymbol','symbol']){try{f=new Intl.NumberFormat(numLoc(),{style:'currency',currency:code,currencyDisplay:disp,...(short?{minimumFractionDigits:0,maximumFractionDigits:short==='k'?1:0}:{})});break}catch(e){}}
   return CUR_FMT[k]=f}
 const curDec=()=>{const f=curFmt();if(!f)return 2;const d=f.resolvedOptions().maximumFractionDigits;return d>=0&&d<=4?d:2};
 // a newly entered or newly worked-out amount, rounded to what the currency has (stored amounts are left alone)
 const rMoney=n=>{const p=Math.pow(10,curDec());return Math.round((+n||0)*p)/p};
-function money(n){n=+n||0;const f=curFmt();if(f)return(n<0?'−':'')+f.format(Math.abs(n));const c=esc(S.settings.currency||'$');const v=Math.abs(n).toLocaleString('en-US',Math.round(n*100)%100?{minimumFractionDigits:2,maximumFractionDigits:2}:{maximumFractionDigits:0});const neg=n<0?'−':'';return /^[A-Za-z.]{2,}$/.test(c)?neg+v+' '+c:neg+c+v}
-function moneyShort(n){n=+n||0;const f=curFmt(true);
+function money(n){n=+n||0;const f=curFmt();if(f){const v=Math.abs(n);return(n<0?'−':'')+(Number.isInteger(rMoney(v))?curFmt('whole'):f).format(v)}const c=esc(S.settings.currency||'$');const v=Math.abs(n).toLocaleString('en-US',Math.round(n*100)%100?{minimumFractionDigits:2,maximumFractionDigits:2}:{maximumFractionDigits:0});const neg=n<0?'−':'';return /^[A-Za-z.]{2,}$/.test(c)?neg+v+' '+c:neg+c+v}
+function moneyShort(n){n=+n||0;const f=curFmt('k');
   if(f){if(Math.abs(n)<10000)return money(Math.round(n));const parts=f.formatToParts(Math.round(Math.abs(n)/100)/10);let last=-1;parts.forEach((p,i)=>{if(p.type==='integer'||p.type==='fraction')last=i});
     return(n<0?'−':'')+parts.map((p,i)=>p.value+(i===last?'k':'')).join('')}
   if(Math.abs(n)>=10000)return money(Math.round(n/100)/10).replace(/(\d)(\s|$)/,'$1k$2');return money(Math.round(n))}
@@ -1415,7 +1416,7 @@ function viewSettings(){
       ${isNative()&&!smsGranted?`<div class="banner">${ic('alert')}<div style="flex:1;min-width:0"><b>Junctura isn't allowed to send SMS yet</b><span class="small">Until you allow it, you get the WhatsApp notification instead.</span></div><button class="btn sm" data-act="smsAllow">Allow</button></div>`:''}
       <div class="r2" style="align-items:end"><label class="fld"><span>Test it on your own number</span><input id="sms-test" type="tel" inputmode="tel"></label><button class="btn" data-act="smsTest">Send test SMS</button></div>`
     :`<p class="hint">At that time the phone shows a notification. Tap it and WhatsApp opens with the message ready; tap send. WhatsApp doesn't let apps send messages on their own.${isNative()?'':' (Notifications work in the installed app.)'}</p>`}
-    <label class="fld"><span>Reminder message</span><textarea id="set-reminder" rows="3" data-change="setting" data-k="reminder">${esc(reminderTpl())}</textarea></label>
+    <label class="fld"><span>Reminder message</span><textarea id="set-reminder" rows="3" dir="auto" data-change="setting" data-k="reminder">${esc(reminderTpl())}</textarea></label>
     <p class="hint">{name}, {day}, {time} and {place} are filled in for each client.${reminderOwn()?' This is your own wording: it stays as you wrote it, whatever the language above.':''}</p>
     ${reminderOwn()||(String(s.reminder||'').trim()===OLD_REMINDER&&reminderTpl()!==MSG[msgLang()].reminder)?`<div><button type="button" class="btn sm ghost" data-act="remStd" style="padding-left:0">Use the standard wording in ${esc(MSG[msgLang()].label)}</button></div>`:''}`}</section>
   <section class="card set-list"><div><h2 class="h2">Invoices, letters and consent</h2><div class="muted small">Printed at the top of receipts, invoices and letters to doctors</div></div>
@@ -3323,9 +3324,10 @@ ACT.openPaywall=()=>paywall('');
 // The practice's time zone is set once, from the phone, and afterwards changed only by the user (Settings, or the notice
 // on Today when the phone is in another zone): the server times automatic reminders by it.
 function keepTimeZone(){const z=deviceTz();if(z&&!S.settings.tz){S.settings.tz=z;saveQuiet()}}
-const tzCity=z=>String(z||'').split('/').pop().replace(/_/g,' ');
+const TZ_NOW={};for(const k in TZ_SAME)TZ_NOW[TZ_SAME[k]]=k;
+const tzName=z=>String(TZ_NOW[z]||z||'').replace(/_/g,' '),tzCity=z=>tzName(z).split('/').pop();
 function tzOptions(sel){let L=[];try{L=Intl.supportedValuesOf('timeZone')}catch(e){}if(!L.length)return'';if(sel&&!L.includes(sel))L=[sel,...L];
-  return L.map(z=>`<option value="${esc(z)}" ${z===sel?'selected':''}>${esc(z.replace(/_/g,' '))}</option>`).join('')}
+  return L.map(z=>`<option value="${esc(z)}" ${z===sel?'selected':''}>${esc(tzName(z))}</option>`).join('')}
 function tzBanner(){
   const dz=deviceTz(),s=S.settings;if(!cloudOn()||!dz||!s.tz||dz===s.tz||(TZ_SAME[dz]||dz)===(TZ_SAME[s.tz]||s.tz)||s.tzSeen===dz)return'';
   return`<div class="banner" id="tz-banner">${ic('info')}<div style="flex:1;min-width:0"><b>Your phone is on ${esc(tzCity(dz))} time</b><span class="small">Your sessions and automatic reminders stay on ${esc(tzCity(s.tz))} time, the time zone of your practice. Reminders this phone shows or sends itself follow the phone’s clock.</span>

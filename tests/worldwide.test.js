@@ -194,6 +194,45 @@ test('an existing practice: nothing changes until the country is confirmed, and 
   await b.ctx.close();
 });
 
+test('a phone that gives no hint of the country: nothing is assumed, and the app asks', async () => {
+  const { page, errors, ctx } = await openApp({ tz: 'Etc/UTC', locale: 'en' });
+  assert.equal(await page.$eval('#o-country', e => e.value), '', 'no country is picked for the user');
+  assert.equal(await page.evaluate(() => [S.settings.country || '', S.settings.cc, S.settings.currencyCode].join('|')), '||');
+  await page.click('[data-act=onbStart]:not([data-demo])');
+  await page.waitForTimeout(400);
+  // no code is put in front of a local number, and the phone field says why
+  assert.equal(await page.evaluate(() => waNum('612 345 678') + '|' + waNum('+34 612 345 678')), '612345678|34612345678');
+  assert.match(await page.evaluate(() => phoneHint('612 345 678')), /^No country code is added yet\. Choose your country in Settings/);
+  assert.equal(await page.evaluate(() => phoneHint('+34 612 345 678')), 'WhatsApp: +34 612 345 678');
+  assert.match(await page.textContent('#country-banner'), /Where is your practice\?/);
+  await page.click('[data-act=countryPick]');
+  await page.waitForTimeout(300);
+  await page.selectOption('#pick-country', 'FR');
+  await page.click('[data-act=countrySave]');
+  await page.waitForTimeout(400);
+  assert.equal(await page.evaluate(() => [S.settings.country, S.settings.cc, S.settings.nsn, S.settings.trunk, S.settings.currencyCode, waNum('06 12 34 56 78'), money(1234.5)].join('|')), 'FR|33|9|0|EUR|33612345678|1\u202f234,50\u00a0€');
+  assert.equal(await page.$('#country-banner'), null);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('the welcome sheet for an account from before: its clinic, sign and prices are shown as they are and stay', async () => {
+  const { page, errors, ctx } = await openApp({ init: [seed({ ...OLD_DATA, clients: [], appts: [], expenses: [], settings: { ...OLD_DATA.settings, onboarded: false } })] });
+  assert.equal(await page.$eval('#o-country', e => e.value), 'LB', 'offered from the saved calling code');
+  assert.match(await page.$eval('#o-cur', e => e.selectedOptions[0].textContent), /My own sign: \$/);
+  assert.equal(await page.isChecked('#o-clinic'), true);
+  assert.equal(await page.$eval('#o-place', e => e.value) + '|' + await page.$eval('#o-cut', e => e.value) + '|' + await page.$eval('#o-fee', e => e.value) + '|' + await page.$eval('#o-price', e => e.value), 'Hamra Physio Center|30|15|30');
+  await page.click('[data-act=onbStart]:not([data-demo])');
+  await page.waitForTimeout(400);
+  const s = await page.evaluate(() => ({ set: [S.settings.country, S.settings.cc, S.settings.currency, S.settings.currencyCode || '', S.settings.clock, S.settings.weekStart, S.settings.dateFmt || '', S.settings.ww || ''].join('|'), p: JSON.stringify(S.places[1]), svc: JSON.stringify(S.services), m: money(30) }));
+  assert.equal(s.set, 'LB|961|$||12|1||');
+  assert.equal(s.p, JSON.stringify(OLD_DATA.places[1]));
+  assert.equal(s.svc, JSON.stringify(OLD_DATA.services));
+  assert.equal(s.m, '$30');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 // ---------------------------------------------------------------- time zone
 
 test('the practice time zone is set once and stays when the phone travels; a notice offers to switch', async () => {
@@ -203,6 +242,7 @@ test('the practice time zone is set once and stays when the phone travels; a not
   await page.waitForTimeout(400);
   assert.equal(await page.evaluate(() => S.settings.tz), 'Asia/Beirut', 'taken from the phone when there was none');
   assert.equal(await page.$('#tz-banner'), null);
+  assert.equal(await page.evaluate(() => tzCity('Asia/Calcutta') + '|' + tzCity('America/Argentina/Buenos_Aires') + '|' + tzName('Asia/Saigon')), 'Kolkata|Buenos Aires|Asia/Ho Chi Minh', 'places are called by their name of today');
   // the practice is in Dubai; this phone is (still) on Beirut time
   await page.evaluate(() => go('setup'));
   await page.waitForTimeout(400);
