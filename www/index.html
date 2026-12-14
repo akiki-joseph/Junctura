@@ -439,6 +439,24 @@ button.row[disabled]{opacity:.45}
 .note p{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .note .meta{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:12.5px;color:var(--muted)}
 .painchip{font-weight:700;border-radius:8px;padding:2px 7px;font-size:12px;background:var(--accent-soft);color:var(--accent)}
+.note.void>p,.note.void .tagline,.note.void .painchip{text-decoration:line-through;color:var(--muted)}
+.note .tagline{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+.note .tagline span{font-size:11.5px;font-weight:650;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--muted)}
+.note .audit{display:flex;gap:2px 10px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--muted);margin-top:6px}
+.note .audit .ic,.note .voidline .ic{display:inline;vertical-align:-2px}
+.note .audit button{border:0;background:none;padding:0;font:inherit;font-weight:650;color:var(--accent);text-decoration:underline}
+.note .voidline{margin-top:6px;font-size:12.5px;font-weight:600;color:var(--bad)}
+.note .adden{margin-top:8px;padding:8px 10px;border-left:3px solid var(--accent);background:var(--sunk);border-radius:0 10px 10px 0;font-size:14px}
+.note .adden b{font-size:12px;color:var(--muted)}.note .adden p{margin:2px 0 0}
+.note-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.note-bar select{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:6px 8px;font-size:13.5px;font-weight:650;max-width:46%}
+textarea.grow{resize:none;overflow:hidden;min-height:44px}
+.chips.scroll{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}.chips.scroll::-webkit-scrollbar{display:none}
+.chips.scroll button{white-space:nowrap;flex:none}
+.chips label{cursor:pointer;position:relative}.chips label input{position:absolute;opacity:0;pointer-events:none}
+.chips label span{display:inline-block;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:650}
+.chips label input:checked+span{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
+.chips label input:focus-visible+span{outline:2px solid var(--primary);outline-offset:2px}
 .back{display:inline-flex;align-items:center;gap:4px;color:var(--muted);text-decoration:none;font-weight:600;font-size:14px}
 
 /* ---------- settings ---------- */
@@ -644,6 +662,7 @@ function freshState(){
   localeDefaults(s,c);s.tz=deviceTz();
   let lang='en';try{lang=new Intl.Locale(navigator.language).language}catch(e){}
   s.msgLang=MSG_LANGS.includes(lang)?lang:'en';
+  s.noteMode='soap';                                 // a new install writes notes in four boxes; earlier data keeps the one box it had
   d.places=[d.places[0]];
   if(c!=='LB')for(const v of d.services)v.price=0;
   return d;
@@ -693,11 +712,16 @@ function tidy(kind,r){
   }else if(kind==='appts'){
     tNeedDate(r,'date');if(typeof r.time!=='string'||!IS_TIME.test(r.time))r.time='09:00';
     tId(r,'clientId','serviceId','placeId','seriesId','pkg');tStr(r,'kind','method','notes','calSource','calEventId','calSig','calCal');tDate(r,'createdAt');
-    tNum(r,'duration','price','cut','cutPct','cost');tBool(r,'paid');
+    tNum(r,'duration','price','cut','cutPct','cost');tBool(r,'paid','noNote');
     if(!['scheduled','done','noshow','cancelled'].includes(r.status))r.status='scheduled';
     if(r.sms!=null&&!isObj(r.sms))delete r.sms;
   }else if(kind==='expenses'){tNeedDate(r,'date');tNum(r,'amount');tStr(r,'category','note')}
-  else if(kind==='notes'){tNeedDate(r,'date');tId(r,'clientId','apptId');tStr(r,'text','at');if(r.pain!=null&&r.pain!==''&&!(typeof r.pain==='number'&&r.pain>=0&&r.pain<=10))r.pain=''}
+  else if(kind==='notes'){tNeedDate(r,'date');tId(r,'clientId','apptId');tStr(r,'text','at');if(r.pain!=null&&r.pain!==''&&!(typeof r.pain==='number'&&r.pain>=0&&r.pain<=10))r.pain='';
+    tStr(r,'by','updatedAt','signedAt','signedBy','sh','s','o','a','p','tpl');if(r.sn!=null&&!(Number.isInteger(r.sn)&&r.sn>0))delete r.sn;
+    tList(r,'tx',x=>typeof x==='string');
+    tList(r,'rev',v=>{if(!isObj(v))return false;tStr(v,'at','by','date');if(typeof v.text!=='string')v.text=v.text==null||typeof v.text==='object'?'':String(v.text);if(v.pain!=null&&v.pain!==''&&typeof v.pain!=='number')v.pain='';return true});
+    tList(r,'add',v=>{if(!isObj(v))return false;tStr(v,'at','by');if(typeof v.text!=='string')v.text=v.text==null||typeof v.text==='object'?'':String(v.text);return true});
+    if(r.void!=null){if(!isObj(r.void))delete r.void;else tStr(r.void,'at','by','reason')}}
   else if(kind==='measures'){tNeedDate(r,'date');tId(r,'clientId');tStr(r,'kind','name','at');if(typeof r.name!=='string')r.name='';if(typeof r.kind!=='string')r.kind='custom';if(typeof r.value!=='number'||!isFinite(r.value))r.value=+r.value||0}
   else if(kind==='waitlist'){if(typeof r.name!=='string')r.name=r.name==null||typeof r.name==='object'?'':String(r.name);tStr(r,'phone','pref','note');tId(r,'clientId');tNeedDate(r,'added')}
   else if(kind==='services'){if(typeof r.name!=='string')r.name=r.name==null||typeof r.name==='object'?'Session':String(r.name);tNum(r,'price','duration');if(typeof r.color!=='string'||!IS_COLOR.test(r.color))r.color=SVC_COLORS[0]}
@@ -712,7 +736,9 @@ function tidySettings(s){
     else if(typeof def[k]==='boolean')s[k]=s[k]==null?def[k]:!!s[k];
     else s[k]=s[k]==null?def[k]:String(s[k]);
   }
-  tNum(s,'invNext','nsn','taxRate','ww');tStr(s,'docName','docTitle','docReg','docPhone','docEmail','docAddress','consent','country','trunk','msgLang','currencyCode','dateFmt','docTaxLabel','docTaxId','lang','tzSeen');tBool(s,'curAuto','countryAsked');
+  tNum(s,'invNext','nsn','taxRate','ww');tStr(s,'docName','docTitle','docReg','docPhone','docEmail','docAddress','consent','country','trunk','msgLang','currencyCode','dateFmt','docTaxLabel','docTaxId','lang','tzSeen','noteMode','phrases');tBool(s,'curAuto','countryAsked','noteAsk');
+  if(s.noteMode!=null&&s.noteMode!=='soap'&&s.noteMode!=='free')delete s.noteMode;
+  if(s.phrases!=null&&s.phrases.length>8000)s.phrases=s.phrases.slice(0,8000);
   if(s.country!=null&&s.country!==''&&!REGIONS[s.country])s.country=REGIONS[String(s.country).toUpperCase()]?String(s.country).toUpperCase():'';
   if(s.trunk!=null&&!/^\d{0,3}$/.test(s.trunk))s.trunk=String(s.trunk).replace(/\D/g,'').slice(0,3);
   if(s.nsn!=null&&!(s.nsn>=4&&s.nsn<=15))delete s.nsn;
@@ -1045,6 +1071,7 @@ function viewToday(){
     ${review.length>1?`<button class="btn sm ok" data-act="reviewAllDone">${ic('check',16)} All done & paid</button>`:''}</div>
     <div class="list">${review.slice(0,6).map(a=>apptRow(a,{showDate:a.date!==t,right:`<div class="btn-row"><button class="btn sm ok" data-act="quickDone" data-id="${esc(a.id)}" aria-label="Done">${ic('check',16)}</button><button class="btn sm bad" data-act="quickNoshow" data-id="${esc(a.id)}" aria-label="No-show">${ic('x',16)}</button></div>`})).join('')}</div>
     ${review.length>6?`<p class="hint" style="margin-top:8px">and ${review.length-6} more. Mark these first and the rest show up here.</p>`:''}</section>`;
+  out+=notesDueCard();
   out+=followUps();
   out+=`<section class="card"><div class="card-head"><h2 class="h2">Today's sessions</h2><a class="btn sm ghost" href="#calendar">${ic('cal',16)} Calendar</a></div>
     ${todays.length?`<div class="list">${todays.map(a=>apptRow(a)).join('')}</div>`:
@@ -1287,7 +1314,7 @@ function viewClient(id){
   if(!c)return`<a class="back" href="#clients">${ic('left',16)} Clients</a><div class="empty"><div class="h2">This client was removed</div></div>`;
   const st=clientStats(id);
   const notes=S.notes.filter(n=>n.clientId===id).sort((a,b)=>(b.date+(b.at||'')).localeCompare(a.date+(a.at||'')));
-  const pains=notes.filter(n=>n.pain!==''&&n.pain!=null).slice().reverse();
+  const pains=notes.filter(n=>n.pain!==''&&n.pain!=null&&!n.void).slice().reverse();
   const since=st.A.find(a=>a.status!=='cancelled')?.date||c.createdAt;
   const details=[['Phone',c.phone],['Email',c.email],['Date of birth',c.dob?fmtD(c.dob,{day:'numeric',month:'long',year:'numeric'})+(age(c.dob)!==''?` (${age(c.dob)})`:''):''],['Gender',c.gender],['Address',c.address],['Referred by',c.referral],['Medical notes',c.notes]].filter(x=>x[1]);
   return`<a class="back" href="#clients">${ic('left',16)} Clients</a>
@@ -1313,7 +1340,7 @@ function viewClient(id){
     ${st.upcoming.length?`<div class="list">${st.upcoming.map(a=>apptRow(a,{showDate:true,noName:true})).join('')}</div>`:`<p class="muted" style="margin:0">No sessions booked.</p>`}</section>
   <section class="card"><div class="card-head"><h2 class="h2">Treatment notes</h2><button class="btn sm soft" data-act="newNote" data-client="${esc(c.id)}">${ic('plus',14)} Add note</button></div>
     ${pains.length>=2?painSpark(pains):''}
-    ${notes.length?`<div>${notes.map(n=>`<div class="note"><div class="meta"><span>${esc(fmtD(n.date,{weekday:'short',day:'numeric',month:'short',year:'numeric'}))}</span><span class="btn-row" style="gap:6px">${n.pain!==''&&n.pain!=null?`<span class="painchip">Pain ${+n.pain}/10</span>`:''}<button class="btn sm ghost icon" data-act="editNote" data-id="${esc(n.id)}" aria-label="Edit note">${ic('edit',15)}</button></span></div><p>${esc(n.text)}</p></div>`).join('')}</div>`:`<p class="muted" style="margin:0">Write what you assessed and treated after each session, with the 0–10 pain score, to follow progress.</p>`}</section>
+    ${notes.length?`<div>${notes.map(noteRow).join('')}</div>`:`<p class="muted" style="margin:0">Write what you assessed and treated after each session, with the 0–10 pain score, to follow progress.</p>`}</section>
   </div>
   <section class="card"><div class="card-head"><h2 class="h2">History</h2><span class="muted small">${st.noshow?st.noshow+' no-show'+(st.noshow>1?'s':''):''}</span></div>
     ${st.past.length?`<div class="list">${st.past.slice(0,UI.histAll?1e9:8).map(a=>apptRow(a,{showDate:true,noName:true})).join('')}</div>${st.past.length>8&&!UI.histAll?`<button class="btn sm ghost block" data-act="histAll" style="margin-top:6px">Show all ${st.past.length} sessions</button>`:''}`:`<p class="muted" style="margin:0">No past sessions.</p>`}</section>
@@ -1430,6 +1457,7 @@ function viewSettings(){
     <div class="svc-row" style="border:0;padding:0"><span class="info"><b>Your signature</b><div class="muted small">${s.sig?'Saved. It is added to invoices and letters.':'Not set yet'}</div></span>${s.sig?`<img src="${okSig(s.sig)}" alt="Your signature" style="height:34px;background:#fff;border-radius:6px;padding:2px">`:''}<button class="btn sm" data-act="mySig">${s.sig?'Change':'Sign'}</button></div>
     <label class="fld"><span>Consent text clients sign</span><textarea id="set-consent" rows="4" data-change="setting" data-k="consent">${esc(s.consent||consentDefault())}</textarea></label>
     <label class="fld" style="max-width:220px"><span>Next invoice number</span><input id="set-invNext" type="number" min="1" value="${+s.invNext||1}" data-change="setting" data-k="invNext" data-num></label></section>
+  ${notesSettings()}
   <section class="card set-list"><h2 class="h2">Privacy & look</h2>
     <div class="svc-row" style="border:0;padding:0"><span class="info"><b>PIN lock</b><div class="muted small">${s.pinHash?'On: the app asks for your PIN when opened':'Off: anyone holding the phone can open client files'}</div></span>
       ${s.pinHash?`<button class="btn sm" data-act="removePin">Turn off</button>`:`<button class="btn sm primary" data-act="setPin">${ic('lock',14)} Set PIN</button>`}</div>
@@ -1801,18 +1829,19 @@ const ACT={
   monthStep:el=>{UI.moneyMonth=addMonths(UI.moneyMonth,+el.dataset.v);render()},
   newClient:()=>openModal(clientForm({}),el=>setTimeout(()=>el.querySelector('#c-name').focus(),250)),
   editClient:el=>openModal(clientForm(getClient(el.dataset.id))),
-  deleteClient:el=>{const c=getClient(el.dataset.id);const n=S.appts.filter(a=>a.clientId===c.id).length;
-    ask(`Delete ${c.name}?`,`This also deletes their ${n} session${n===1?'':'s'}, treatment notes, measurements and waitlist entry, and removes that income from your totals.${signedIn()?' They are removed from your account on all your devices.':''}`,[{label:'Delete client',cls:'bad',run:()=>{if(c.program&&c.program.token)progUnpublish(c.program.token);S.clients=S.clients.filter(x=>x.id!==c.id);trashCal(S.appts.filter(a=>a.clientId===c.id));S.appts=S.appts.filter(a=>a.clientId!==c.id);S.notes=S.notes.filter(x=>x.clientId!==c.id);
+  deleteClient:el=>{const c=getClient(el.dataset.id);const n=S.appts.filter(a=>a.clientId===c.id).length,sg=S.notes.filter(x=>x.clientId===c.id&&x.signedAt).length;
+    ask(`Delete ${c.name}?`,`This also deletes their ${n} session${n===1?'':'s'}, treatment notes${sg?` (${sg} of them signed)`:''}, measurements and waitlist entry, and removes that income from your totals.${signedIn()?' They are removed from your account on all your devices.':''}${sg?' Signed notes are part of the clinical record: check how long you have to keep records, and make a backup first if you may still need them.':''}`,[...(sg?[{label:'Back up first',cls:'soft',run:()=>{exportBackup();return'keep'}}]:[]),{label:'Delete client',cls:'bad',run:()=>{if(c.program&&c.program.token)progUnpublish(c.program.token);S.clients=S.clients.filter(x=>x.id!==c.id);trashCal(S.appts.filter(a=>a.clientId===c.id));S.appts=S.appts.filter(a=>a.clientId!==c.id);S.notes=S.notes.filter(x=>x.clientId!==c.id);
       S.measures=(S.measures||[]).filter(x=>x.clientId!==c.id);S.waitlist=(S.waitlist||[]).filter(x=>x.clientId!==c.id);MASS_OK=true;save();toast('Client deleted');return()=>go('clients')}}])},
   acPick:el=>{const c=getClient(el.dataset.id);$('#f-client').value=c.name;$('#f-clientId').value=c.id;$('#ac-list').hidden=true;$('#f-phone-wrap').hidden=true;
     const last=S.appts.filter(a=>a.clientId===c.id).sort(byTime).pop();
     if(last&&!$('form[data-form=appt]').dataset.id){$('#f-service').value=last.serviceId;$('#f-dur').value=last.duration;$('#f-price').value=last.price;
       if(S.places.some(p=>p.id===last.placeId)){$('#f-place').value=last.placeId;$('#f-kind').value=last.kind||'private'}CHANGE.conflict()}updateSplit()},
   acNew:()=>{const v=$('#f-client').value.trim().replace(/\b\w/g,x=>x.toUpperCase());$('#f-client').value=v;$('#f-clientId').value='';$('#ac-list').hidden=true;$('#f-phone-wrap').hidden=false;setTimeout(()=>$('#f-phone').focus(),50)},
-  newNote:el=>{const n={clientId:el.dataset.client,apptId:el.dataset.appt||'',date:el.dataset.appt?S.appts.find(a=>a.id===el.dataset.appt).date:today(),pain:'',text:''};stack.length?replaceModal(noteForm(n)):openModal(noteForm(n))},
-  editNote:el=>openModal(noteForm(S.notes.find(n=>n.id===el.dataset.id))),
-  deleteNote:el=>{ask('Delete this note?','',[{label:'Delete',cls:'bad',run:()=>{S.notes=S.notes.filter(n=>n.id!==el.dataset.id);save();toast('Note deleted')}}])},
-  soap:()=>{const t=$('#n-text');const add='S: \nO: \nA: \nP: ';t.value=t.value?t.value+'\n'+add:add;t.focus();t.setSelectionRange(3,3)},
+  newNote:el=>{const n={clientId:el.dataset.client,apptId:el.dataset.appt||'',date:el.dataset.appt?S.appts.find(a=>a.id===el.dataset.appt).date:today(),pain:'',text:''};stack.length?replaceModal(noteForm(n),noteMount):openModal(noteForm(n),noteMount)},
+  editNote:el=>{const n=S.notes.find(x=>x.id===el.dataset.id);if(n)openModal(noteLocked(n)?noteView(n):noteForm(n),noteMount)},
+  // only a note that was never signed can be erased; a signed one is marked as entered in error and stays (voidNote)
+  deleteNote:el=>{const n=S.notes.find(x=>x.id===el.dataset.id);if(!n)return;if(noteLocked(n)){ACT.voidNote(el);return}
+    ask('Delete this note?','It was never signed, so it is removed completely'+(signedIn()?', from your account too':'')+'. A signed note would be kept and struck through instead.',[{label:'Delete',cls:'bad',run:()=>{S.notes=S.notes.filter(x=>x.id!==n.id);save();toast('Note deleted')}}])},
   newExpense:()=>openModal(expenseForm({date:UI.moneyMonth===today().slice(0,7)?today():UI.moneyMonth+'-01',category:'Rent'})),
   editExpense:el=>openModal(expenseForm(S.expenses.find(e=>e.id===el.dataset.id))),
   deleteExpense:el=>ask('Delete this expense?','',[{label:'Delete',cls:'bad',run:()=>{S.expenses=S.expenses.filter(e=>e.id!==el.dataset.id);save();toast('Expense deleted')}}]),
@@ -1924,12 +1953,6 @@ const FORMS={
     if(id)Object.assign(getClient(id),o);else{id=uid();S.clients.push({id,...o,createdAt:today()})}
     save();closeModal(()=>{if(!f.dataset.id)go('client-'+id)});render();toast('Saved');
   },
-  note:(f,fd)=>{
-    const o={clientId:f.dataset.client,apptId:f.dataset.appt,date:fd.get('date'),pain:fd.get('nopain')==='on'?'':+fd.get('pain'),text:String(fd.get('text')||'').trim()};
-    if(!o.text){toast('Write the note first');return}
-    if(f.dataset.id)Object.assign(S.notes.find(n=>n.id===f.dataset.id),o);else S.notes.push({id:uid(),at:new Date().toISOString(),...o});
-    save();closeModal();render();toast('Note saved');
-  },
   expense:(f,fd)=>{
     const o={date:fd.get('date'),amount:rMoney(fd.get('amount')),category:fd.get('category'),note:String(fd.get('note')||'').trim()};
     if(f.dataset.id)Object.assign(S.expenses.find(e=>e.id===f.dataset.id),o);
@@ -1948,7 +1971,7 @@ const FORMS={
     save();closeModal();render();toast('Saved');
   },
 };
-document.addEventListener('submit',e=>{const f=e.target;if(f.dataset.form&&FORMS[f.dataset.form]){e.preventDefault();FORMS[f.dataset.form](f,new FormData(f))}});
+document.addEventListener('submit',e=>{const f=e.target;if(f.dataset.form&&FORMS[f.dataset.form]){e.preventDefault();FORMS[f.dataset.form](f,new FormData(f),e.submitter)}});
 
 /* ================= PIN lock ================= */
 async function hashPin(p){const salted='physiodesk:'+p;try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(salted));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch(e){let h=5381;for(const c of salted)h=((h*33)^c.charCodeAt(0))>>>0;return'd'+h.toString(16)}}
@@ -2401,6 +2424,191 @@ function libGrid(L){if(!L.length)return`<p class="muted">No exercise matches tha
 CHANGE.libCat=el=>{UI.libCat=el.value;UI.libQ='';render()};
 INPUT.libQ=el=>{UI.libQ=el.value;if(el.value.trim())UI.libCat='all';const g=$('#lib-grid');g.innerHTML=libGrid(exMatches(UI.libCat??'0',UI.libQ));PhysioAnim.watch(g);const s=$('#lib-cat');if(s)s.value=UI.libCat};
 
+/* ================= treatment notes: structure and audit trail =================
+   A note always carries its whole wording in `text`: lists, letters, backups and older versions of the app read only that.
+   Optional beside it: s, o, a, p (the four SOAP boxes), tx (treatment tags), tpl (template used), sn (session number),
+   by (who wrote this version), updatedAt, rev (every earlier version), signedAt / signedBy / sh (signed: locked from
+   then on), add (addenda) and void (entered in error: kept and struck through). A note with none of these shows as it
+   always did. The lock is kept by the app; a note changed elsewhere after signing is marked as such (sh no longer fits). */
+const TX_TAGS=['Manual therapy','Exercise therapy','Education and advice','Soft tissue','Mobilisation','Stretching','Electrotherapy','Heat or cold','Taping','Dry needling','Gait and balance','Home program reviewed'];
+const PHRASES_DEFAULT=['Reports improvement since last session.','No change since last session.','Symptoms worse since last session.','Pain eased after treatment.','Tolerated treatment well.','No adverse reaction.',
+  'Home exercises done as advised.','Home exercises not done regularly.','Home program reviewed and progressed.','Range of motion improved since last session.','Strength improving.','Advice on pacing and posture given.','Continue as per plan of care.','Review at next session.'];
+const SOAP=[['s','Subjective','what the client reports'],['o','Objective','what you found and measured'],['a','Assessment','your clinical reasoning'],['p','Plan','treatment given, home program, next steps']];
+const NOTE_TPL=[
+  {id:'initial',name:'Initial assessment',
+    s:'Main complaint: \nHistory of this problem: \nAggravating factors: \nEasing factors: \n24-hour pattern: \nMedical history and medication: \nWork, sport and goals: ',
+    o:'Observation and posture: \nRange of motion: \nStrength: \nSpecial tests: \nNeurological screen: \nPalpation: \nFunctional tests: ',
+    a:'Working diagnosis: \nMain problems: \nPrognosis: ',
+    p:'Treatment today: \nHome exercises and advice: \nFrequency and number of sessions: \nNext review: '},
+  {id:'followup',name:'Follow-up',
+    s:'Since last session: \nHome exercises: ',o:'Re-test of the main findings: ',a:'Response to treatment: ',p:'Treatment today: \nHome program: \nNext session: '}];
+const meName=()=>String(S.settings.docName||S.settings.therapist||'').trim().slice(0,80);
+// "14 Dec 2026, 4:02 pm" from a stored moment; empty when there is none
+const stamp=iso=>{const d=new Date(iso||NaN);return isNaN(d)?'':fmtD(ymd(d),{day:'numeric',month:'short',year:'numeric'})+', '+fmtT(pad(d.getHours())+':'+pad(d.getMinutes()))};
+const noteModeDef=()=>S.settings.noteMode==='soap'?'soap':'free';
+const phrases=()=>{const L=String(S.settings.phrases||'').split('\n').map(x=>x.trim()).filter(Boolean);return(L.length?L:PHRASES_DEFAULT).slice(0,40)};
+const soapText=n=>SOAP.filter(([k])=>String(n[k]||'').trim()).map(([k])=>k.toUpperCase()+': '+String(n[k]).trim()).join('\n');
+// The four boxes count only while they still say what the text says: an older version of the app on another phone edits
+// the text alone, and then the text is what was written last.
+const noteSoap=n=>!!n&&SOAP.some(([k])=>n[k])&&soapText(n)===String(n.text||'').trim();
+// "S: ...\nO: ..." back into the four boxes; whatever stands before the first heading goes to S
+function soapSplit(t){const o={s:'',o:'',a:'',p:''};let k='s';
+  for(const line of String(t||'').split('\n')){const m=/^\s*([SOAP])\s*:\s?(.*)$/i.exec(line);if(m)k=m[1].toLowerCase();o[k]+=(o[k]?'\n':'')+(m?m[2]:line)}
+  for(const x in o)o[x]=o[x].trim();return o}
+const noteLocked=n=>!!(n.signedAt||n.void);
+const noteHash=n=>hashStr([n.date,n.pain,n.text].join('\u0001'));
+const noteAltered=n=>!!n.signedAt&&typeof n.sh==='string'&&!!n.sh&&n.sh!==noteHash(n);
+const noteOrder=(a,b)=>(b.date+(b.at||'')).localeCompare(a.date+(a.at||''));
+// the session of the plan of care a note belongs to: its appointment, else the session done that day
+function noteSn(n){const a=(n.apptId&&S.appts.find(x=>x.id===n.apptId))||S.appts.filter(x=>x.clientId===n.clientId&&x.date===n.date&&x.status==='done').sort(byTime)[0];return a?sessionNo(a):0}
+function signNote(n){const me=meName();if(!me)return false;n.signedAt=new Date().toISOString();n.signedBy=me;n.sh=noteHash(n);return true}
+const NO_NAME='Not signed: type your name in Settings first, so the signature says who signed';
+
+function noteAudit(n){
+  const P=[];
+  if(n.signedAt)P.push(`${ic('lock',12)} Signed ${esc(stamp(n.signedAt))}${n.signedBy?' · '+esc(n.signedBy):''}`);
+  else if(n.by!=null&&!n.void)P.push(`Not signed${n.by?' · '+esc(n.by):''}`,`<button type="button" data-act="signNote" data-id="${esc(n.id)}">Sign</button>`);
+  if((n.rev||[]).length)P.push(`<button type="button" data-act="noteHistory" data-id="${esc(n.id)}">edited${stamp(n.updatedAt)?' '+esc(stamp(n.updatedAt)):''}</button>`);
+  if(noteAltered(n))P.push('<b>changed after signing</b>');
+  return P.length?`<div class="audit">${P.map(p=>`<span>${p}</span>`).join('')}</div>`:'';
+}
+function noteBody(n){
+  const tags=(n.tx||[]).length?`<div class="tagline">${n.tx.map(x=>`<span>${esc(x)}</span>`).join('')}</div>`:'';
+  const gone=n.void?`<div class="voidline">${ic('alert',13)} Entered in error${stamp(n.void.at)?' · '+esc(stamp(n.void.at)):''}${n.void.by?' · '+esc(n.void.by):''}${n.void.reason?'<br>Reason: '+esc(n.void.reason):''}</div>`:'';
+  const add=(n.add||[]).map(a=>`<div class="adden"><b>Addendum${stamp(a.at)?' · '+esc(stamp(a.at)):''}${a.by?' · '+esc(a.by):''}</b><p>${esc(a.text)}</p></div>`).join('');
+  return`${tags}<p>${esc(n.text)}</p>${gone}${add}${noteAudit(n)}`;
+}
+function noteRow(n){
+  const locked=noteLocked(n);
+  return`<div class="note${n.void?' void':''}" data-note="${esc(n.id)}"><div class="meta"><span>${esc(fmtD(n.date,{weekday:'short',day:'numeric',month:'short',year:'numeric'}))}${n.sn?' · Session '+(+n.sn):''}</span><span class="btn-row" style="gap:6px">${n.pain!==''&&n.pain!=null?`<span class="painchip">Pain ${+n.pain}/10</span>`:''}<button class="btn sm ghost icon" data-act="editNote" data-id="${esc(n.id)}" aria-label="${locked?'Open note':'Edit note'}">${ic(locked?'lock':'edit',15)}</button></span></div>${noteBody(n)}</div>`;
+}
+let NOTE_FOCUS='';
+function noteForm(n){
+  NOTE_FOCUS='';
+  const c=getClient(n.clientId),soap=n.id?noteSoap(n):noteModeDef()==='soap',unset=n.pain===''||n.pain==null,sn=noteSn(n)||n.sn||0;
+  const tags=TX_TAGS.concat((n.tx||[]).filter(x=>!TX_TAGS.includes(x)));
+  return`<form class="form" data-form="note" data-id="${esc(n.id||'')}" data-client="${esc(n.clientId)}" data-appt="${esc(n.apptId||'')}">
+  <div class="card-head" style="margin:0"><div><h2 class="h2">${n.id?'Edit note':'Treatment note'}</h2><div class="muted small">${esc([c?.name,sn?'Session '+sn:''].filter(Boolean).join(' · '))}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
+  <label class="fld"><span>Date</span><input id="n-date" type="date" name="date" value="${esc(n.date)}" required></label>
+  <div class="fld"><span>Pain score (0 = none, 10 = worst)</span><div class="pain"><input id="n-pain" type="range" name="pain" min="0" max="10" step="1" value="${unset?5:+n.pain}" data-input="painOut" ${unset?'data-unset="1"':''}><output id="n-pain-out">${unset?'–':+n.pain+'/10'}</output></div>
+    <label class="chk small" style="font-weight:500"><input type="checkbox" id="n-nopain" name="nopain" ${unset?'checked':''}> Not recorded</label></div>
+  <div class="note-bar"><div class="seg" role="tablist" aria-label="Layout of the note"><button type="button" data-act="noteMode" data-v="soap" class="${soap?'on':''}">SOAP</button><button type="button" data-act="noteMode" data-v="free" class="${soap?'':'on'}">Free text</button></div>
+    <select id="n-tpl" name="tpl" data-change="noteTpl" aria-label="Template"><option value="">Template</option>${NOTE_TPL.map(t=>`<option value="${t.id}" ${n.tpl===t.id?'selected':''}>${esc(t.name)}</option>`).join('')}</select>
+    <button type="button" class="btn sm ghost" data-act="noteCopy">Copy last note</button></div>
+  <input type="hidden" name="mode" id="n-mode" value="${soap?'soap':'free'}">
+  <div id="n-soap" class="form" ${soap?'':'hidden'}>${SOAP.map(([k,l,h])=>`<label class="fld"><span>${l} <i>${h}</i></span><textarea id="n-${k}" name="${k}" rows="2" class="grow" data-input="grow">${esc(soap?n[k]||'':'')}</textarea></label>`).join('')}</div>
+  <label class="fld" id="n-free" ${soap?'hidden':''}><span>Note</span><textarea id="n-text" name="text" rows="6" class="grow" data-input="grow" placeholder="What the client reported, what you found, what you did, the plan and home exercises">${esc(soap?'':n.text||'')}</textarea></label>
+  <div class="fld"><span>Quick phrases <i>tap one to add it where you are writing</i></span><div class="chips scroll" id="n-phr">${phrases().map((p,i)=>`<button type="button" data-act="notePhrase" data-i="${i}">${esc(p)}</button>`).join('')}</div></div>
+  <div class="fld"><span>Treatment given</span><div class="chips">${tags.map(x=>`<label><input type="checkbox" name="tx" value="${esc(x)}" ${(n.tx||[]).includes(x)?'checked':''}><span>${esc(x)}</span></label>`).join('')}</div></div>
+  <p class="hint">Save keeps the note open for changes. A signed note is locked: it can no longer be changed, only added to.</p>
+  <div class="sheet-actions">${n.id?`<button type="button" class="btn bad icon" data-act="deleteNote" data-id="${esc(n.id)}" aria-label="Delete note">${ic('trash',16)}</button><span style="flex:1"></span>`:`<button type="button" class="btn ghost" data-act="close">Cancel</button>`}<button class="btn" type="submit" value="save">Save</button><button class="btn primary" type="submit" value="sign">${ic('lock',16)} Save and sign</button></div></form>`;
+}
+// a signed note, or one marked as entered in error: read only, with room for an addendum
+function noteView(n){
+  const c=getClient(n.clientId);
+  return`<div class="form"><div class="card-head" style="margin:0"><div><h2 class="h2">${n.void?'Note entered in error':'Signed note'}</h2><div class="muted small">${esc([c?.name,fmtD(n.date,{weekday:'short',day:'numeric',month:'short',year:'numeric'}),n.sn?'Session '+(+n.sn):''].filter(Boolean).join(' · '))}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
+  ${noteAltered(n)?`<div class="banner">${ic('alert')}<div><b>This note was changed after it was signed</b><span class="small">Most likely by an older version of the app on another phone. What you see is the text as it is stored now.</span></div></div>`:''}
+  <div class="note${n.void?' void':''}" style="padding:0;border:0">${n.pain!==''&&n.pain!=null?`<span class="painchip">Pain ${+n.pain}/10</span>`:''}${noteBody(n)}</div>
+  ${n.void?`<div class="sheet-actions"><button type="button" class="btn" data-act="close">Close</button></div>`:`<form class="form" data-form="addendum" data-id="${esc(n.id)}">
+    <label class="fld"><span>Addendum</span><textarea id="ad-text" name="text" rows="3" class="grow" data-input="grow" placeholder="A correction or something to add. It is shown under the note with the time and your name."></textarea></label>
+    <div class="sheet-actions"><button type="button" class="btn bad" data-act="voidNote" data-id="${esc(n.id)}">Entered in error</button><span style="flex:1"></span><button type="button" class="btn ghost" data-act="close">Close</button><button class="btn primary" type="submit">Add addendum</button></div></form>`}</div>`;
+}
+const growAll=root=>{if(root)root.querySelectorAll('textarea.grow').forEach(INPUT.grow)};
+const noteMount=m=>{growAll(m);setTimeout(()=>growAll(m),260)};
+INPUT.grow=el=>{if(el.offsetParent===null)return;el.style.height='auto';el.style.height=(el.scrollHeight+2)+'px'};
+function noteSetMode(v){
+  if($('#n-mode').value===v)return;
+  if(v==='free'){const b={};for(const[k]of SOAP)b[k]=$('#n-'+k).value;const t=soapText(b);if(t)$('#n-text').value=t}
+  else{const t=$('#n-text').value.trim();if(t){const b=soapSplit(t);for(const[k]of SOAP)$('#n-'+k).value=b[k]}}
+  $('#n-mode').value=v;$('#n-soap').hidden=v!=='soap';$('#n-free').hidden=v!=='free';
+  document.querySelectorAll('[data-act=noteMode]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  growAll($('form[data-form=note]'));
+}
+ACT.noteMode=el=>noteSetMode(el.dataset.v);
+CHANGE.noteTpl=el=>{const t=NOTE_TPL.find(x=>x.id===el.value);if(!t)return;noteSetMode('soap');for(const[k]of SOAP){const b=$('#n-'+k);if(!b.value.trim())b.value=t[k]}growAll(el.closest('form'))};
+ACT.noteCopy=()=>{
+  const f=$('form[data-form=note]'),last=S.notes.filter(n=>n.clientId===f.dataset.client&&n.id!==f.dataset.id&&!n.void).sort(noteOrder)[0];
+  if(!last){toast('No earlier note for this client');return}
+  let k=0;
+  if(noteSoap(last)){noteSetMode('soap');for(const x of['o','a','p']){const b=$('#n-'+x);if(!b.value.trim()&&last[x]){b.value=last[x];k++}}}
+  else{noteSetMode('free');const b=$('#n-text');if(!b.value.trim()){b.value=last.text||'';k++}}
+  for(const x of last.tx||[]){const b=[...f.querySelectorAll('input[name=tx]')].find(i=>i.value===x);if(b&&!b.checked){b.checked=true;k++}}
+  growAll(f);toast(k?`Copied from ${fmtD(last.date,{day:'numeric',month:'short'})}. Change what is different today.`:'Nothing copied: the note already has text');
+};
+ACT.notePhrase=el=>{
+  const p=phrases()[+el.dataset.i]||'';if(!p)return;
+  let b=NOTE_FOCUS?document.getElementById(NOTE_FOCUS):null;const known=!!b&&b.offsetParent!==null&&!!b.closest('form[data-form=note]');
+  if(!known)b=$('#n-mode').value==='soap'?$('#n-s'):$('#n-text');
+  const at=known?b.selectionStart:b.value.length,end=known?b.selectionEnd:at,before=b.value.slice(0,at),sep=!before||/\s$/.test(before)?'':' ';
+  b.value=before+sep+p+b.value.slice(end);const pos=(before+sep+p).length;
+  try{b.setSelectionRange(pos,pos)}catch(e){}NOTE_FOCUS=b.id;INPUT.grow(b);
+};
+document.addEventListener('focusin',e=>{if(e.target.matches&&e.target.matches('form[data-form=note] textarea'))NOTE_FOCUS=e.target.id});
+FORMS.note=(f,fd,btn)=>{
+  const old=f.dataset.id?S.notes.find(n=>n.id===f.dataset.id):null;
+  if(old&&noteLocked(old)){toast('A signed note cannot be changed. Add an addendum instead.');return}
+  const soap=fd.get('mode')==='soap',str=k=>String(fd.get(k)||'').trim();
+  const box=soap?{s:str('s'),o:str('o'),a:str('a'),p:str('p')}:null;
+  const o={clientId:f.dataset.client,apptId:f.dataset.appt,date:fd.get('date'),pain:fd.get('nopain')==='on'?'':+fd.get('pain'),text:soap?soapText(box):str('text')};
+  if(!o.text){toast('Write the note first');return}
+  const tx=fd.getAll('tx').map(String),now=new Date().toISOString(),me=meName();
+  let n=old;
+  if(n){
+    // every saved change keeps the version before it
+    const words=n.text!==o.text||String(n.pain??'')!==String(o.pain)||n.date!==o.date;
+    if(words){n.rev=(n.rev||[]).concat([{at:n.updatedAt||n.at||'',by:n.by||'',date:n.date,pain:n.pain??'',text:n.text}]);n.updatedAt=now;n.by=me}
+    else if(JSON.stringify(n.tx||[])!==JSON.stringify(tx)||!!box!==noteSoap(n)){n.updatedAt=now;if(n.by==null)n.by=me}
+    Object.assign(n,o);
+  }else{n={id:uid(),at:now,...o,by:me};S.notes.push(n)}
+  if(box)Object.assign(n,box);else for(const[k]of SOAP)delete n[k];
+  if(tx.length)n.tx=tx;else delete n.tx;
+  if(fd.get('tpl'))n.tpl=String(fd.get('tpl'));else delete n.tpl;
+  const sn=noteSn(n);if(sn)n.sn=sn;else delete n.sn;
+  const sign=!!btn&&btn.value==='sign',signed=sign&&signNote(n);
+  save();closeModal();render();toast(signed?'Note signed':sign?NO_NAME:'Note saved');
+};
+ACT.signNote=el=>{const n=S.notes.find(x=>x.id===el.dataset.id);if(!n||noteLocked(n))return;
+  ask('Sign this note?','A signed note is locked: it can no longer be changed or deleted, only added to.',[{label:'Sign',run:()=>{const ok=signNote(n);if(ok)save();toast(ok?'Note signed':NO_NAME)}}])};
+FORMS.addendum=(f,fd)=>{const n=S.notes.find(x=>x.id===f.dataset.id),t=String(fd.get('text')||'').trim();if(!n||n.void)return;if(!t){toast('Write the addendum first');return}
+  n.add=(n.add||[]).concat([{at:new Date().toISOString(),by:meName(),text:t}]);save();closeModal();render();toast('Addendum added')};
+ACT.voidNote=el=>{const n=S.notes.find(x=>x.id===el.dataset.id);if(!n||n.void)return;
+  replaceModal(`<form class="form" data-form="voidNote" data-id="${esc(n.id)}"><h2 class="h2">Mark this note as entered in error?</h2>
+  <p class="muted" style="margin:0">A signed note is never erased. It stays in the file, struck through, with your reason, the time and your name. Its pain score no longer counts in charts and letters. This cannot be undone.</p>
+  <label class="fld"><span>Reason</span><input id="vn-why" name="reason" maxlength="200" required placeholder="e.g. written in the wrong client's file"></label>
+  <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn bad" type="submit">Mark as entered in error</button></div></form>`)};
+FORMS.voidNote=(f,fd)=>{const n=S.notes.find(x=>x.id===f.dataset.id),why=String(fd.get('reason')||'').trim();if(!n||n.void)return;if(!why){toast('Give the reason');return}
+  n.void={at:new Date().toISOString(),by:meName(),reason:why};save();closeModal();render();toast('Marked as entered in error')};
+ACT.noteHistory=el=>{const n=S.notes.find(x=>x.id===el.dataset.id);if(!n)return;const c=getClient(n.clientId);
+  const html=`<div class="form"><div class="card-head" style="margin:0"><div><h2 class="h2">Earlier versions</h2><div class="muted small">${esc([c?.name,'note of '+fmtD(n.date,{day:'numeric',month:'short',year:'numeric'})].filter(Boolean).join(' · '))}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
+  <p class="hint">Every saved change to a note keeps the version before it. The most recent earlier version comes first.</p>
+  <div>${(n.rev||[]).slice().reverse().map(v=>`<div class="note"><div class="meta"><span>${esc(stamp(v.at)?'Written '+stamp(v.at):'First version')}${v.by?' · '+esc(v.by):''}</span>${v.pain!==''&&v.pain!=null?`<span class="painchip">Pain ${+v.pain}/10</span>`:''}</div><p>${esc(v.text)}</p></div>`).join('')}</div>
+  <div class="sheet-actions"><button type="button" class="btn" data-act="close">Close</button></div></div>`;
+  stack.length?replaceModal(html):openModal(html)};
+/* Today: sessions marked done in the last 7 days that have no note. Shown once the practice writes notes at all. */
+function notesDue(){
+  if(S.settings.noteAsk===false||!S.notes.length)return[];
+  const t=today(),from=addDays(t,-7),live=S.notes.filter(n=>!n.void),byAppt=new Set(live.map(n=>n.apptId).filter(Boolean)),byDay=new Set(live.map(n=>n.clientId+'|'+n.date));
+  return S.appts.filter(a=>a.status==='done'&&!a.noNote&&a.date>=from&&a.date<=t&&getClient(a.clientId)&&!byAppt.has(a.id)&&!byDay.has(a.clientId+'|'+a.date)).sort(byTime).reverse();
+}
+function notesDueCard(){
+  const L=notesDue();if(!L.length)return'';
+  return`<section class="card" id="notes-due"><div class="card-head"><div><h2 class="h2">Notes to write</h2><div class="muted small">${L.length} session${L.length>1?'s':''} from the last 7 days ${L.length>1?'have':'has'} no treatment note yet.</div></div><button class="btn sm ghost" data-act="noteAskOff">Hide</button></div>
+    <div class="list">${L.slice(0,5).map(a=>apptRow(a,{showDate:a.date!==today(),right:`<div class="btn-row" style="flex-wrap:nowrap;gap:6px"><button class="btn sm soft" data-act="newNote" data-client="${esc(a.clientId)}" data-appt="${esc(a.id)}">${ic('note',15)} Write</button><button class="btn sm ghost icon" data-act="noNote" data-id="${esc(a.id)}" aria-label="No note needed">${ic('x',15)}</button></div>`})).join('')}</div>
+    ${L.length>5?`<p class="hint" style="margin-top:8px">and ${L.length-5} more. They show up here as you write these.</p>`:''}</section>`;
+}
+ACT.noNote=el=>{const a=S.appts.find(x=>x.id===el.dataset.id);if(!a)return;a.noNote=true;save();render();toast('Left without a note')};
+ACT.noteAskOff=()=>{S.settings.noteAsk=false;save();render();toast('Hidden. Turn it back on in Settings, under Treatment notes')};
+CHANGE.noteAsk=el=>{S.settings.noteAsk=el.checked;save();toast('Saved')};
+CHANGE.phrases=el=>{const L=el.value.split('\n').map(x=>x.trim().slice(0,160)).filter(Boolean).slice(0,40);S.settings.phrases=L.join('\n')===PHRASES_DEFAULT.join('\n')?'':L.join('\n');save();if(!L.length)el.value=PHRASES_DEFAULT.join('\n');toast('Saved')};
+function notesSettings(){
+  const s=S.settings;
+  return`<section class="card set-list"><div><h2 class="h2">Treatment notes</h2><div class="muted small">How a new note starts, and the phrases you use most</div></div>
+    <label class="fld"><span>Layout of a new note</span><select id="set-noteMode" data-change="setting" data-k="noteMode"><option value="soap" ${noteModeDef()==='soap'?'selected':''}>SOAP: four boxes</option><option value="free" ${noteModeDef()==='free'?'selected':''}>Free text: one box</option></select></label>
+    <label class="fld"><span>Quick phrases <i>(one per line)</i></span><textarea id="set-phrases" rows="5" data-change="phrases">${esc(phrases().join('\n'))}</textarea></label>
+    <p class="hint">While writing a note, tap a phrase to add it. Empty the box to get the standard list back.</p>
+    <label class="chk"><input type="checkbox" id="set-noteAsk" data-change="noteAsk" ${s.noteAsk===false?'':'checked'}> Show done sessions without a note on Today</label></section>`;
+}
+
 /* ================= professional clinical tools ================= */
 /* Plan of care, outcome measures, session packages, invoices and letters, consent, waitlist. */
 const RED_FLAGS=['Unexplained weight loss','Night pain not eased by rest','Fever or feeling unwell','New bladder or bowel changes','Numbness in the saddle area','Recent significant trauma','History of cancer','Progressive weakness or numbness','Chest pain or breathlessness','Painful swollen calf'];
@@ -2500,7 +2708,7 @@ function measureSeries(cid){
   const by={};
   for(const m of S.measures.filter(m=>m.clientId===cid).sort((a,b)=>(a.date+(a.at||'')).localeCompare(b.date+(b.at||'')))){const k=m.kind+'|'+m.name;(by[k]=by[k]||{kind:m.kind,name:m.name,pts:[]}).pts.push(m)}
   // pain scores from treatment notes join the pain series
-  const notes=S.notes.filter(n=>n.clientId===cid&&n.pain!==''&&n.pain!=null).map(n=>({date:n.date,value:+n.pain,note:1}));
+  const notes=S.notes.filter(n=>n.clientId===cid&&n.pain!==''&&n.pain!=null&&!n.void).map(n=>({date:n.date,value:+n.pain,note:1}));
   if(notes.length){const k='pain|Pain';const s=by[k]=by[k]||{kind:'pain',name:'Pain',pts:[]};s.pts=s.pts.concat(notes).sort((a,b)=>a.date.localeCompare(b.date))}
   return Object.values(by);
 }
