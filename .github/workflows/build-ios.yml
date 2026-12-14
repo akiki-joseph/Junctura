@@ -3,7 +3,7 @@ name: Build Junctura for iPhone
 # The iPhone app is built on one of GitHub's Macs (nobody needs to own one).
 #  build       always: creates the iOS project, builds it for the simulator and for a real iPhone
 #              without signing, and checks that everything Junctura needs is inside.
-#  testflight  only when the four Apple secrets exist (docs/LAUNCH.md part 5), and only for main or
+#  testflight  only when the four Apple secrets exist (docs/LAUNCH.md part 6), and only for main or
 #              a run started by hand: signs the app with Apple's cloud signing and sends it to TestFlight.
 on:
   push:
@@ -80,7 +80,7 @@ jobs:
               echo "The Apple secrets are set. Builds of this branch are only checked; main, or a run started by hand, goes to TestFlight." >> "$GITHUB_STEP_SUMMARY"
             fi
           elif [ "$(echo $missing | wc -w)" -eq 4 ]; then
-            echo "::notice::No Apple secrets yet, so the app is built and checked but not sent to TestFlight (docs/LAUNCH.md part 5)."
+            echo "::notice::No Apple secrets yet, so the app is built and checked but not sent to TestFlight (docs/LAUNCH.md part 6)."
           else
             echo "::warning::Some Apple secrets are missing:$missing. Nothing is sent to TestFlight until all four are there (GitHub → Settings → Secrets and variables → Actions)."
           fi
@@ -96,7 +96,7 @@ jobs:
           elif [ "${{ inputs.without_subscriptions }}" = "true" ]; then
             echo "::warning::This TestFlight build cannot sell Pro (no revenuecatKeyIos in www/config.js). Fine for a first look on your own iPhone; do not send it to App Store review."
           else
-            echo "::error::www/config.js has no App Store subscription key (revenuecatKeyIos, starts with appl_), so this build could not sell Pro and Apple would reject it. Do docs/LAUNCH.md part 5 step 6 first. To see the app on your own iPhone before that: Actions → Build Junctura for iPhone → Run workflow → tick the box."
+            echo "::error::www/config.js has no App Store subscription key (revenuecatKeyIos, starts with appl_), so this build could not sell Pro and Apple would reject it. Do docs/LAUNCH.md part 4 (the App Store products, RevenueCat and the appl_ key) first. To see the app on your own iPhone before that: Actions → Build Junctura for iPhone → Run workflow → tick the box."
             exit 1
           fi
 
@@ -286,7 +286,7 @@ jobs:
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/export.log" \
             || {
-              echo "::error::Apple did not sign the app. The usual causes: the API key does not have the Admin role; APPLE_TEAM_ID is not your 10-character Team ID; the identifier com.junctura.app is not registered at developer.apple.com (docs/LAUNCH.md part 5 step 2); or a new Apple agreement is waiting to be accepted at developer.apple.com/account. The exact reason is in the lines above."
+              echo "::error::Apple did not sign the app. The usual causes: the API key does not have the Admin role; APPLE_TEAM_ID is not your 10-character Team ID; the identifier com.junctura.app is not registered at developer.apple.com (docs/LAUNCH.md part 6 step 2); or a new Apple agreement is waiting to be accepted at developer.apple.com/account. The exact reason is in the lines above."
               exit 1
             }
           ls -la "$RUNNER_TEMP/export"
@@ -312,7 +312,7 @@ jobs:
           API_PRIVATE_KEYS_DIR="$RUNNER_TEMP/private_keys" xcrun altool --upload-app --type ios \
             --file "$IPA" --api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/upload.log" \
             || {
-              echo "::error::Apple did not accept the upload. The usual causes: the app does not exist yet in App Store Connect with the bundle ID com.junctura.app (docs/LAUNCH.md part 5 step 3), or this version and build number were already uploaded. The exact reason is in the lines above."
+              echo "::error::Apple did not accept the upload. The usual causes: the app does not exist yet in App Store Connect with the bundle ID com.junctura.app (docs/LAUNCH.md part 6 step 3), or this version and build number were already uploaded. The exact reason is in the lines above."
               exit 1
             }
           if grep -qiE 'ERROR ITMS|Failed to upload|UPLOAD FAILED' "$RUNNER_TEMP/upload.log"; then

@@ -212,3 +212,31 @@ z('packed.apk', {'lib/arm64-v8a/liba.so': elf64(16384)})
   assert.equal(run('packed.apk').status, 0);
   fs.rmSync(dir, { recursive: true });
 });
+
+test('launch guide: names every secret the workflows and server functions read, and the pages the stores link to', () => {
+  const guide = fs.readFileSync(path.join(ROOT, 'docs', 'LAUNCH.md'), 'utf8');
+  const all = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? all(path.join(dir, e.name)) : [path.join(dir, e.name)]);
+  const names = new Set();
+  for (const f of all(path.join(ROOT, '.github', 'workflows'))) for (const m of fs.readFileSync(f, 'utf8').matchAll(/secrets\.([A-Z][A-Z0-9_]+)/g)) names.add(m[1]);
+  for (const f of all(path.join(ROOT, 'supabase', 'functions'))) for (const m of fs.readFileSync(f, 'utf8').matchAll(/env\('([A-Z][A-Z0-9_]+)'\)/g)) names.add(m[1]);
+  // Supabase gives these to every function by itself; the last three are optional overrides with working defaults
+  for (const auto of ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_ANON_KEY', 'WHATSAPP_TEMPLATE', 'WHATSAPP_API_VERSION', 'WHATSAPP_LANG', 'GITHUB_TOKEN']) names.delete(auto);
+  assert.ok(names.size >= 14, 'found the secrets');
+  for (const n of names) assert.ok(guide.includes('`' + n + '`'), `docs/LAUNCH.md does not mention the secret ${n}`);
+  // the public switches in the app's settings file
+  const cfg = fs.readFileSync(path.join(ROOT, 'www', 'config.js'), 'utf8');
+  for (const k of ['revenuecatKey', 'revenuecatKeyIos', 'autoRemindLive', 'siteUrl']) { assert.match(cfg, new RegExp('\\b' + k + '\\s*:')); assert.ok(guide.includes('`' + k + '`'), `docs/LAUNCH.md does not mention ${k}`); }
+  // the addresses the owner pastes into the stores exist on the website the app points at
+  const siteUrl = cfg.match(/siteUrl:\s*'([^']+)'/)[1];
+  for (const page of ['privacy.html', 'terms.html', 'delete-account.html']) {
+    assert.ok(guide.includes(siteUrl + page), `the guide gives the address of ${page}`);
+    assert.ok(fs.existsSync(path.join(ROOT, 'site', page)));
+  }
+  // the App Privacy answers in the guide are the kinds of data the iPhone app declares
+  const declared = [...new Set((fs.readFileSync(path.join(ROOT, 'native', 'ios', 'PrivacyInfo.xcprivacy'), 'utf8').match(/NSPrivacyCollectedDataType(?!s<|Linked|Tracking|Purposes)[A-Z]\w+/g) || []).map(d => d.replace('NSPrivacyCollectedDataType', '')))].filter(k => !/^Purpose/.test(k));
+  const label = { Name: 'Name', EmailAddress: 'Email Address', PhoneNumber: 'Phone Number', PhysicalAddress: 'Physical Address', Health: '| Health |', OtherFinancialInfo: 'Other Financial Info', OtherUserContent: 'Other User Content', UserID: 'User ID', PurchaseHistory: 'Purchase History' };
+  assert.equal(declared.length, Object.keys(label).length, 'the guide\'s table and the privacy file list the same kinds: ' + declared.join(', '));
+  for (const k of declared) assert.ok(label[k] && guide.includes(label[k]), `App Privacy answers in the guide cover ${k}`);
+  // no step sends a secret through chat
+  assert.doesNotMatch(guide, /send me[^.\n]*(sk_|\.p8|password|token)/i);
+});

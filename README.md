@@ -1,8 +1,8 @@
-# Junctura: Android app for a physiotherapy practice
+# Junctura: the practice app for physiotherapists and rehabilitation professionals
 
-Junctura replaces the email calendar. It keeps the appointments, the clients' files, the treatment notes and the money in one app, for the clinics you work at and for your own clients. It works offline, and the data stays on the phone.
+Junctura replaces the email calendar. It keeps the appointments, the clients' files, the treatment notes and the money in one app, for the clinics you work at and for your own clients. It works offline, keeps the data on the phone and, with an account, in a private cloud copy. It is made to be used in any country, on Android and on iPhone.
 
-GitHub builds the APK for free in the cloud; nothing needs installing on a computer.
+GitHub builds the Android and iPhone apps for free in the cloud; nothing needs installing on a computer.
 
 ## What it does
 
@@ -32,7 +32,7 @@ GitHub builds the APK for free in the cloud; nothing needs installing on a compu
 * **Today** opens on a dial of the working day, like a goniometer: every session is an arc, a needle shows the time, and the middle counts down to the next client.
 * **Pain map**: tap where it hurts on a front and back body figure in each client's file (mild, moderate, severe).
 * **Exercise library**: 800 exercises in 40 areas. Numbers 1–500 are the clinic's rehabilitation catalogue in 25 areas (neck to hand dexterity, aquatic, return to sport, breathing and pelvic floor). Numbers 501–800 add 15 areas written for Junctura: vestibular and dizziness, knee replacement, ACL, hip replacement and shoulder repair progressions, gym machines and cables, free weights, plyometrics and agility, running drills, McKenzie and spinal stabilisation, nerve mobility, jaw (TMJ), falls prevention, pregnancy and postnatal, and stretching. Each exercise has an animated figure with a real body shape. The working muscles are drawn on the body in coral and glow brighter as the effort builds; a faint target pose and an arrow show where the movement goes; a caption says what to do at each moment (move slowly, hold, return slowly, relax). Each also has its movement cue and its supervision or advanced-stage label. Open it from **Clients → Exercise library**.
-* **Home exercises**: build a client's program from the library (3 sets × 12 reps by default, editable) or add your own. **Send to the client** puts it on a private web page and sends the link on WhatsApp. The client sees each exercise animated with its dose, cue and the muscles it works, can follow a guided session (it counts the reps, times the holds, rests between sets, can count out loud and keeps the screen on) ticks each exercise when done and rates how much pain they felt. The program card in the app shows on which of the last 7 days the client did them, and their latest pain rating. Changing the program updates the same link; deleting the client removes the page.
+* **Home exercises**: build a client's program from the library (3 sets × 12 reps by default, editable) or add your own. **Send to the client** puts it on a private web page and sends the link on WhatsApp. The page is in the client's language (English, Arabic, French, Spanish, German or Portuguese; exercise names and cues are in English for now). The client sees each exercise animated with its dose, cue and the muscles it works, can follow a guided session (it counts the reps, times the holds, counts reps that are each held for some seconds, rests between sets, can count out loud and keeps the screen on), ticks each exercise when done and rates how much pain they felt. The dose is shown exactly as you wrote it unless the page understood every word of it ("3 × 12", "3 sets of 12", "2 x 30 s", "10 reps, 5 second hold"…), and a dose it cannot count never finishes by itself. The program card in the app shows on which of the last 7 days the client did them, and their latest pain rating. Changing the program updates the same link; deleting the client removes the page.
 * **Monthly goal**: set the income you want; a ring shows how far you are and how many more sessions it takes.
 * **Reach out**: birthdays to wish and clients who stopped coming, each with a ready message.
 * **Receipts**: send a receipt on WhatsApp after a paid session.
@@ -68,18 +68,18 @@ GitHub builds the APK for free in the cloud; nothing needs installing on a compu
 * **Export spreadsheet**: a CSV file with every session and expense, which opens in Excel or Google Sheets.
 
 **Settings**
-* Your name, currency, clinics, services and prices, working hours, 12- or 24-hour clock and the reminder message.
+* Your name, country, currency, time zone, clinics, services and prices, working hours, 12- or 24-hour clock, the language of messages to clients and the reminder message.
 * **PIN lock**: the app asks for the PIN when it opens and after 3 minutes in the background.
 * **Backup and restore**: a backup file you can send to Google Drive, email or WhatsApp, and restore on a new phone.
 * Sample data to try the app with, which you can remove in one tap.
 
 ## Launching
 
-[docs/LAUNCH.md](docs/LAUNCH.md) lists, in order, what is left to do in Google Play, RevenueCat, Meta (WhatsApp) and Supabase, with the exact clicks.
+[docs/LAUNCH.md](docs/LAUNCH.md) lists, in the order to do them and with the exact clicks, the steps only the owner can do: what is live today, which kind of store account to open (both stores expect an app with patient records to come from a company), Google Play, subscriptions in both stores through RevenueCat, automatic WhatsApp reminders (Meta), the iPhone app with everything App Review asks for, an own website address for client links, and a table of every secret and where it goes.
 
 ## Plans and reminders
 
-* **Free trial** (30 days, everything) → **Free** (up to 20 clients, one-tap WhatsApp reminders) or **Junctura Pro** (unlimited clients, automatic WhatsApp reminders, client exercise pages, invoices and letters), sold in the app through Google Play and RevenueCat.
+* **Free trial** (30 days, everything) → **Free** (up to 20 clients, one-tap WhatsApp reminders) or **Junctura Pro** (unlimited clients, automatic WhatsApp reminders, client exercise pages, invoices and letters), sold in the app by Google Play or the App Store ($14.99 a month or $119.99 a year, lower in some countries). Until a store key is put in the app, nothing is sold and every feature is open to everyone. A subscription belongs to the account, so Pro works on every phone where the therapist signs in. One trial per email address.
 * **Reminders to send** on the Today screen: tomorrow's sessions, one tap each opens WhatsApp with the message ready. Works on every phone and store.
 * **Automatic WhatsApp reminders** (Pro): Junctura's server sends them from Junctura's WhatsApp Business number at the chosen time, with the therapist's name and number in the message, even when the phone is off. The appointment shows whether each one went out.
 
@@ -88,9 +88,13 @@ GitHub builds the APK for free in the cloud; nothing needs installing on a compu
 * **Junctura.apk** (GitHub Releases, installed by hand): sends reminder SMS by itself.
 * **Junctura.aab** (Google Play): Google only lets the phone's own SMS app send SMS by itself, so this version reminds by notification instead (tap it and WhatsApp opens with the message ready). It is built on every change as the `Junctura-play-aab-…` artifact of the **Build Junctura APK** run, and signed for Play once the upload key is added as the `UPLOAD_KEYSTORE_BASE64` and `UPLOAD_KEYSTORE_PASSWORD` secrets.
 
-* **Junctura for iPhone** (TestFlight, then the App Store): built on one of GitHub's Macs by the **Build Junctura for iPhone** run, so nobody needs to own a Mac. It is the same app without the phone-calendar sync (not built for iPhone yet) and without automatic SMS (an iPhone does not let an app send SMS by itself). Every change is built and checked; it is signed and sent to TestFlight once the Apple secrets are added (`docs/LAUNCH.md` part 5).
+* **Junctura for iPhone** (TestFlight, then the App Store): built on one of GitHub's Macs by the **Build Junctura for iPhone** run, so nobody needs to own a Mac. It is the same app without the phone-calendar sync (not built for iPhone yet) and without automatic SMS (an iPhone does not let an app send SMS by itself). Every change is built and checked; it is signed and sent to TestFlight once the Apple secrets are added (`docs/LAUNCH.md` part 6).
 
-Both Android versions target Android 16, as Google Play requires. The version number both stores show is the `"version"` line in `package.json`; the build number goes up by itself. The privacy policy, terms and account deletion pages are on the website (`site/`).
+Both Android versions target Android 16, as Google Play requires, and neither lets Android copy the app's data to the phone's cloud backup. The version number both stores show is the `"version"` line in `package.json`; the build number goes up by itself.
+
+## The website
+
+`site/` holds the home page, the page clients open from an exercise link (`site/p/`), and the three pages both stores link to: the privacy policy, the terms of use and "Delete your account". The legal pages are written for any country: who is responsible for the data, the companies that receive any of it, sections for the EU, the UK and the United States (no HIPAA Business Associate Agreement is offered yet), and the billing terms of both stores. When the app's data handling changes, these pages change in the same piece of work.
 
 ## Getting the APK
 
@@ -101,13 +105,13 @@ GitHub builds `Junctura.apk` every time something changes on `main` (the **Build
 
 Updates install over the old app and keep all the data, because every build is signed with the same key.
 
-## Keep the repo private
+## The signing key
 
-* The `keystore` folder holds the app's signing key. Anyone who has it can build an "update" the phone would accept.
-* Keep a copy of the `keystore` folder somewhere safe. If the key is lost, the phone has to uninstall the app before it can install a new build, and uninstalling **deletes all the app's data** (back up first).
-* To keep the key out of the repo, add it as a secret instead. Turn it into text (Mac: `base64 -i keystore/debug.keystore | pbcopy`), then go to **Settings → Secrets and variables → Actions → New repository secret**, name it `KEYSTORE_BASE64` and paste. After that you can delete the `keystore` folder from the repo.
+* The key that signs `Junctura.apk` is not in the repository: it lives only in the GitHub secret `KEYSTORE_BASE64` (**Settings → Secrets and variables → Actions**). Anyone who has it could build an "update" the phone would accept, so it never goes into the code, a chat or an email.
+* Keep a copy of it somewhere safe. If the key is lost, the phone has to uninstall the app before it can install a new build, and uninstalling **deletes the app's data on that phone** (an account's data comes back from the cloud at sign-in; without an account, back up first).
+* The Google Play and iPhone versions are signed with their own keys, also kept only as GitHub secrets. `docs/LAUNCH.md` part 8 lists every secret.
 
-e email calendar
+## Importing a calendar file (.ics)
 
 1. On a computer, open **calendar.google.com → ⚙ Settings → Import & export → Export**. This downloads a zip with one `.ics` file per calendar. (In Outlook: **File → Save Calendar**.)
 2. Send the `.ics` file to the phone, for example by email or WhatsApp to yourself.
@@ -150,4 +154,6 @@ The page clients open from their exercise link lives in `site/` and is published
 2. Open **Actions → Publish the Junctura website → Run workflow**. The site appears at `https://akiki-joseph.github.io/Junctura/` (the client page is `…/p/`). After that it republishes by itself when `site/` or the exercises change.
 3. Run `supabase/schema.sql` again in the Supabase SQL Editor. It adds the `shared_programs` table: each program is stored under a long random code that only its link contains, and the page can read that one program and tick its days, nothing else.
 
-If the website address changes (for example a custom domain), change `siteUrl` in `www/config.js`. Without the cloud, or when the phone is offline, the link carries the program itself after the `#`, so it still opens (without the ticks reaching the app).
+If the website address changes (an own domain: `docs/LAUNCH.md` part 7), change `siteUrl` in `www/config.js`; GitHub forwards old links to the new address. Without the cloud, or when the phone is offline, the link carries the program itself after the `#`, so it still opens (without the ticks reaching the app). The page trusts nothing in a link: such a self-carried program is shown with a note that Junctura cannot confirm who sent it, and without the button to message the therapist.
+
+The page's words are in `site/p/index.html`, one dictionary per language. Exercise names and cues come from the English catalogue until a translated one exists: a file `exercises.fr.js` (or `ar`, `es`, `de`, `pt`) with `window.EX_L10N.fr = { 14: ['name', 'cue'], … }`, keyed by exercise number, placed in `site/` or `www/`, is published and used by itself from the next merge. Have a physiotherapist who speaks the language read it first.
