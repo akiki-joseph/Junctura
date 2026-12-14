@@ -87,9 +87,7 @@ create table if not exists public.shared_programs (
   updated_at timestamptz not null default now()
 );
 alter table public.shared_programs enable row level security;
-drop policy if exists "own shared programs" on public.shared_programs;
-create policy "own shared programs" on public.shared_programs for all to authenticated
-  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+-- who may read, remove, publish and update them: see "Client exercise pages are a Pro feature" below
 revoke all on public.shared_programs from anon;
 grant select, insert, update, delete on public.shared_programs to authenticated;
 
@@ -254,6 +252,31 @@ language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.profiles
     where id = p_user and ((plan = 'pro' and (pro_until is null or pro_until > now())) or (plan = 'trial' and trial_ends > now())))
 $$;
+
+-- Client exercise pages are a Pro feature, and the server decides it: publishing or updating a page
+-- needs Pro (or a running trial). When the plan ends the therapist can still see and remove their
+-- pages, and the clients' links keep opening (get_shared_program does not look at the plan).
+create or replace function public.my_plan_is_pro() returns boolean
+language sql stable security definer set search_path = public as $$ select public.has_pro(auth.uid()) $$;
+revoke all on function public.my_plan_is_pro() from public, anon;
+grant execute on function public.my_plan_is_pro() to authenticated;
+drop policy if exists "own shared programs" on public.shared_programs;
+drop policy if exists "read own shared programs" on public.shared_programs;
+drop policy if exists "remove own shared programs" on public.shared_programs;
+drop policy if exists "publish shared programs with Pro" on public.shared_programs;
+drop policy if exists "update shared programs with Pro" on public.shared_programs;
+create policy "read own shared programs" on public.shared_programs for select to authenticated using (auth.uid() = user_id);
+create policy "remove own shared programs" on public.shared_programs for delete to authenticated using (auth.uid() = user_id);
+create policy "publish shared programs with Pro" on public.shared_programs for insert to authenticated
+  with check (auth.uid() = user_id and public.my_plan_is_pro());
+create policy "update shared programs with Pro" on public.shared_programs for update to authenticated
+  using (auth.uid() = user_id) with check (auth.uid() = user_id and public.my_plan_is_pro());
+-- a page is a short list of exercises; nothing larger is accepted (pages saved before this rule are left alone)
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'shared_programs_size') then
+    alter table public.shared_programs add constraint shared_programs_size check (octet_length(data::text) <= 200000) not valid;
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------------------------------------
 -- Automatic WhatsApp reminders (Pro). Every few minutes the send-reminders function asks
