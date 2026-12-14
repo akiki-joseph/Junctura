@@ -917,14 +917,26 @@ const avatar=(c,cls='')=>`<span class="av ${cls}" style="--hue:${hueOf(c?.name||
 const getClient=id=>S.clients.find(c=>c.id===id);
 const getPlace=id=>S.places.find(p=>p.id===id)||S.places.find(p=>p.own)||{id:'own',name:'Private (no clinic)',cut:0,fee:0,own:true};
 const earn=a=>(+a.price||0)-(+a.cut||0);
+// the clinic's percentage a session was booked with; sessions from before it was stored give it back from their amounts
+const keptPct=a=>a.kind==='clinic'?0:a.cutPct!=null?+a.cutPct||0:+a.price?(+a.cut||0)/+a.price*100:+getPlace(a.placeId).cut||0;
 const r2=n=>Math.round((+n||0)*100)/100;
 const whereLabel=a=>{const p=getPlace(a.placeId);return p.own?'':p.name+(a.kind==='clinic'?' · clinic client':'')};
 const getSvc=id=>S.services.find(s=>s.id===id)||{name:'Session',color:SVC_COLORS[6],price:0,duration:45};
 const byTime=(a,b)=>(a.date+a.time).localeCompare(b.date+b.time);
 const countsIncome=a=>a.status==='done'||(a.status==='noshow'&&a.paid);
+// what a client can be invoiced for: not the sessions of a clinic's own client, where the price is the fee the clinic pays you
+const billable=a=>countsIncome(a)&&a.kind!=='clinic';
 const STATUS={scheduled:['Booked','b-sched'],done:['Done','b-done'],noshow:['No-show','b-noshow'],cancelled:['Cancelled','b-cancel']};
 const statusBadge=a=>`<span class="badge ${STATUS[a.status][1]}">${STATUS[a.status][0]}</span>`;
-const payBadge=a=>countsIncome(a)?(a.paid?`<span class="badge b-paid">Paid</span>`:`<span class="badge b-unpaid">Unpaid</span>`):'';
+// A session taken from a package is marked paid the moment it is counted off. The money is only in once the package itself
+// is paid: until then the package is a debt of the client, and its sessions are not "collected".
+const pkgOf=a=>{if(!a.pkg)return null;const c=getClient(a.clientId);return(c&&(c.packages||[]).find(p=>p.id===a.pkg))||null};
+const pkgOwing=a=>{const pk=pkgOf(a);return!!pk&&!pk.paid};
+const isPaid=a=>!!a.paid&&!pkgOwing(a);
+// what a client still owes for a package that is not paid: its price, less what clinics keep of the sessions already taken from it
+const pkgDebt=pk=>Math.max(0,rMoney((+pk.price||0)-sum(S.appts.filter(a=>a.pkg===pk.id),a=>+a.cut||0)));
+const owedPkgs=cid=>{const out=[];for(const c of S.clients)if((!cid||c.id===cid)&&c.packages)for(const pk of c.packages)if(!pk.paid){const owed=pkgDebt(pk);if(owed>0)out.push({c,pk,owed})}return out};
+const payBadge=a=>countsIncome(a)?(isPaid(a)?`<span class="badge b-paid">Paid</span>`:a.paid?`<span class="badge b-unpaid">Package unpaid</span>`:`<span class="badge b-unpaid">Unpaid</span>`):'';
 const isNative=()=>!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
 // The version people see in the stores. Keep it the same as "version" in package.json (tests/local.test.js checks).
 // The build number comes from www/build.js, which the build workflows write; the web copy has none.
@@ -979,7 +991,7 @@ function applyTheme(){const t=S.settings.theme;if(t==='light'||t==='dark')docume
 function stats(from,to){
   const A=S.appts.filter(a=>a.date>=from&&a.date<=to);
   const inc=A.filter(countsIncome);
-  const gross=sum(inc,a=>+a.price),share=sum(inc,a=>+a.cut),income=gross-share,costs=sum(inc,a=>+a.cost),collected=sum(inc.filter(a=>a.paid),earn);
+  const gross=sum(inc,a=>+a.price),share=sum(inc,a=>+a.cut),income=gross-share,costs=sum(inc,a=>+a.cost),collected=sum(inc.filter(isPaid),earn);
   const expenses=sum(S.expenses.filter(e=>e.date>=from&&e.date<=to),e=>+e.amount);
   const cnt=k=>A.filter(a=>a.status===k).length;
   const sched=A.filter(a=>a.status==='scheduled');
@@ -1000,7 +1012,7 @@ function clientStats(id){
   const upcoming=A.filter(a=>a.status==='scheduled'&&(a.date>t||(a.date===t&&toMin(a.time)+(+a.duration)>=n)));
   const past=A.filter(a=>!upcoming.includes(a)).reverse();
   return{A,done:A.filter(a=>a.status==='done').length,noshow:A.filter(a=>a.status==='noshow').length,
-    paid:sum(inc.filter(a=>a.paid),earn),owed:sum(inc.filter(a=>!a.paid),earn),
+    paid:sum(inc.filter(isPaid),earn),owed:sum(inc.filter(a=>!a.paid),earn)+sum(owedPkgs(id),x=>x.owed),
     upcoming,past,next:upcoming[0],last:A.filter(a=>a.status==='done').pop()};
 }
 function needsReview(){const t=today(),n=nowMin();return S.appts.filter(a=>a.status==='scheduled'&&(a.date<t||(a.date===t&&toMin(a.time)+(+a.duration)<=n))).sort(byTime)}
@@ -1079,7 +1091,7 @@ function viewToday(){
   const left=todays.filter(a=>a.status==='scheduled').length;
   const review=needsReview();
   const P=periodRange(UI.period),ps=stats(P.from,P.to);
-  const owedAll=sum(S.appts.filter(a=>countsIncome(a)&&!a.paid),earn);
+  const owedAll=sum(S.appts.filter(a=>countsIncome(a)&&!a.paid),earn)+sum(owedPkgs(),x=>x.owed);
   const tomorrow=S.appts.filter(a=>a.date===addDays(t,1)&&a.status==='scheduled').length;
   const hasData=S.appts.length>0;
   const lastB=st.lastBackup;
@@ -1397,9 +1409,9 @@ function painSpark(p){
 function viewMoney(){
   const m=UI.moneyMonth,from=m+'-01',to=m+'-'+pad(dim(m));
   const st=stats(from,to);
-  const meth={};st.inc.filter(a=>a.paid).forEach(a=>{const k=a.kind==='clinic'?'Clinic pays you':(a.method||'Cash');meth[k]=(meth[k]||0)+earn(a)});
+  const meth={};st.inc.filter(isPaid).forEach(a=>{const k=a.kind==='clinic'?'Clinic pays you':(a.method||'Cash');meth[k]=(meth[k]||0)+earn(a)});
   const mrows=Object.entries(meth).sort((a,b)=>b[1]-a[1]);const mmax=Math.max(1,...mrows.map(r=>r[1]));
-  const unpaid=S.appts.filter(a=>countsIncome(a)&&!a.paid).sort(byTime).reverse();
+  const unpaid=S.appts.filter(a=>countsIncome(a)&&!a.paid).sort(byTime).reverse(),owedP=owedPkgs();
   const exps=S.expenses.filter(e=>e.date>=from&&e.date<=to).sort((a,b)=>b.date.localeCompare(a.date));
   const cats={};exps.forEach(e=>cats[e.category]=(cats[e.category]||0)+(+e.amount));
   const sessions=st.inc.slice().sort(byTime).reverse();
@@ -1426,8 +1438,9 @@ function viewMoney(){
     ${mrows.length?`<div class="bars">${mrows.map(([k,v])=>`<div class="bar-row"><span>${esc(k)}</span><b class="num">${money(v)}</b><div class="track"><i style="width:${(v/mmax*100).toFixed(1)}%"></i></div></div>`).join('')}</div>`:`<p class="muted" style="margin:0">No payments recorded this month.</p>`}
     ${Object.keys(cats).length?`<div class="sep" style="margin:16px 0"></div><div class="eyebrow" style="margin-bottom:8px">Expenses by type</div><div class="bars">${Object.entries(cats).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="bar-row" style="--svc:var(--chart-b)"><span>${esc(k)}</span><b class="num">${money(v)}</b><div class="track"><i style="width:${(v/Math.max(...Object.values(cats))*100).toFixed(1)}%"></i></div></div>`).join('')}</div>`:''}
   </section></div>
-  <section class="card"><div class="card-head"><div><h2 class="h2">Owed to you</h2><div class="muted small">All months · ${money(sum(unpaid,earn))} in total</div></div></div>
-    ${unpaid.length?`<div class="list">${unpaid.slice(0,40).map(a=>apptRow(a,{showDate:true,right:`<button class="btn sm ok" data-act="quickPaid" data-id="${esc(a.id)}">${ic('check',14)} Paid</button>`})).join('')}</div>`:`<p class="muted" style="margin:0">Nobody owes you anything.</p>`}</section>
+  <section class="card"><div class="card-head"><div><h2 class="h2">Owed to you</h2><div class="muted small">All months · ${money(sum(unpaid,earn)+sum(owedP,x=>x.owed))} in total</div></div></div>
+    ${unpaid.length||owedP.length?`<div class="list">${owedP.map(({c,pk,owed})=>`<div class="row" role="button" tabindex="0" data-act="toClient" data-id="${esc(c.id)}"><div class="t">${esc(fmtD(pk.bought,{day:'numeric',month:'short'}))}<small>package</small></div><span class="stripe"></span>
+      <div class="info"><b>${esc(c.name)}</b><span>${esc(pk.name)} · ${money(owed)} · ${pkgUsed(pk)} of ${+pk.sessions} used</span></div><div class="end"><button class="btn sm ok" data-act="pkgPaid" data-id="${esc(c.id)}" data-p="${esc(pk.id)}">${ic('check',14)} Paid</button></div></div>`).join('')}${unpaid.slice(0,40).map(a=>apptRow(a,{showDate:true,right:`<button class="btn sm ok" data-act="quickPaid" data-id="${esc(a.id)}">${ic('check',14)} Paid</button>`})).join('')}</div>`:`<p class="muted" style="margin:0">Nobody owes you anything.</p>`}</section>
   <section class="card"><div class="card-head"><h2 class="h2">Expenses</h2><button class="btn sm soft" data-act="newExpense">${ic('plus',14)} Add expense</button></div>
     ${exps.length?`<div class="list">${exps.map(e=>`<button class="row" data-act="editExpense" data-id="${esc(e.id)}"><div class="t">${esc(fmtD(e.date,{day:'numeric',month:'short'}))}</div><div class="info"><b>${esc(e.category)}</b><span>${esc(e.note||'')}</span></div><div class="end"><span class="amt neg">−${money(e.amount)}</span></div></button>`).join('')}</div>`:`<p class="muted" style="margin:0">Add rent, equipment and supplies so your profit is real.</p>`}</section>
   <section class="card"><div class="card-head"><h2 class="h2">Sessions this month</h2><span class="muted small">profit per session after its own cost</span></div>
@@ -1562,12 +1575,13 @@ function apptDetail(a){
   <dl class="kv"><dt>Where</dt><dd>${esc(pl.name)}${pl.own?'':a.kind==='clinic'?' · clinic’s client':' · your client'}</dd>
     ${a.kind==='clinic'&&!pl.own?`<dt>Clinic pays you</dt><dd>${money(a.price)}</dd>`:`<dt>Client pays</dt><dd>${money(a.price)}</dd>${+a.cut?`<dt>Clinic keeps</dt><dd>−${money(a.cut)}${+a.cutPct?` (${+a.cutPct}%)`:''}</dd><dt>You get</dt><dd>${money(earn(a))}</dd>`:''}`}
     ${+a.cost?`<dt>Session cost</dt><dd>−${money(a.cost)}</dd>`:''}<dt>Your profit</dt><dd>${money(profit)}</dd>
+    ${pkgOf(a)?`<dt>Package</dt><dd${pkgOwing(a)?' style="color:var(--warn)"':''}>${esc(pkgOf(a).name)}${pkgOwing(a)?' · not paid yet':''}</dd>`:''}
     ${a.sms?'':remStatusDt(a)}
     ${a.sms?`<dt>Reminder</dt><dd style="color:${a.sms.ok?'var(--ok)':'var(--bad)'}">${a.sms.ok?'SMS sent':'SMS not sent'} ${esc((d=>(relDay(d)?relLabel(d).toLowerCase():'on '+fmtD(d)))(ymd(new Date(a.sms.at))))} at ${fmtT(pad(new Date(a.sms.at).getHours())+':'+pad(new Date(a.sms.at).getMinutes()))}${a.sms.ok?'':' · '+esc(a.sms.error)}</dd>`:''}<dt>Length</dt><dd>${+a.duration||0} min</dd>${c?.phone?`<dt>Phone</dt><dd>${esc(c.phone)}</dd>`:''}${a.notes?`<dt>Notes</dt><dd style="font-weight:500;white-space:pre-wrap">${esc(a.notes)}</dd>`:''}</dl>
   <div class="btn-row">
     ${c?.phone?`<a class="btn soft" href="${waHref(c.phone,reminderText(a))}" data-ext target="_blank" rel="noopener">${ic('chat',16)} Remind</a><a class="btn soft" href="${telHref(c.phone)}" data-ext>${ic('phone',16)} Call</a>`:''}
-    ${c?.phone&&countsIncome(a)&&a.paid&&a.kind!=='clinic'?`<a class="btn soft" href="${waHref(c.phone,receiptText(a))}" data-ext target="_blank" rel="noopener">${ic('wallet',16)} Receipt</a>`:''}
-    ${countsIncome(a)?`<button class="btn soft" data-act="invoiceAppt" data-id="${esc(a.id)}">${ic('wallet',16)} ${a.paid?'Receipt':'Invoice'}</button>`:''}
+    ${c?.phone&&countsIncome(a)&&isPaid(a)&&a.kind!=='clinic'?`<a class="btn soft" href="${waHref(c.phone,receiptText(a))}" data-ext target="_blank" rel="noopener">${ic('wallet',16)} Receipt</a>`:''}
+    ${billable(a)?`<button class="btn soft" data-act="invoiceAppt" data-id="${esc(a.id)}">${ic('wallet',16)} ${isPaid(a)?'Receipt':'Invoice'}</button>`:''}
     <button class="btn soft" data-act="newNote" data-client="${esc(a.clientId)}" data-appt="${esc(a.id)}">${ic('note',16)} Note</button>
     <button class="btn" data-act="rebook" data-id="${esc(a.id)}">${ic('repeat',16)} Book again</button>
     <button class="btn" data-act="apptEdit" data-id="${esc(a.id)}">${ic('edit',16)} Edit</button>
@@ -1707,7 +1721,7 @@ const telHref=p=>'tel:'+String(p).replace(/[^\d+]/g,'');
 function apptForm(a,isNew){
   const c=a.clientId?getClient(a.clientId):null;
   const conf=conflictsFor(a.date,a.time,a.duration,a.id);
-  return`<form class="form" data-form="appt" data-id="${esc(a.id||'')}" autocomplete="off">
+  return`<form class="form" data-form="appt" data-id="${esc(a.id||'')}" autocomplete="off"${a.id?` data-place="${esc(a.placeId)}" data-kind="${a.kind==='clinic'?'clinic':'private'}" data-pct="${keptPct(a)}"`:''}>
   <div class="card-head" style="margin:0"><h2 class="h2">${isNew?'New appointment':'Edit appointment'}</h2><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   <div class="fld"><span>Client</span><div class="ac">
     <input id="f-client" name="clientName" required value="${esc(c?.name||'')}" placeholder="Search or type a new name" data-input="clientAc" class="inp" autocomplete="off">
@@ -1738,11 +1752,13 @@ function updateSplit(){
   const pl=getPlace($('#f-place')?.value),kind=pl.own?'private':$('#f-kind').value,price=+$('#f-price').value||0,cost=+$('#f-cost').value||0;
   $('#f-kind-wrap').hidden=!!pl.own;
   $('#f-price-lbl').textContent=kind==='clinic'?'You get':'Client pays';
+  // an existing session shows the percentage it was booked with, as long as the place and "whose client" are not changed
+  const fm=$('form[data-form=appt]'),kept=fm&&fm.dataset.id&&fm.dataset.place===pl.id&&fm.dataset.kind===kind,cut=kind==='clinic'?0:kept?+fm.dataset.pct||0:+pl.cut||0;
   let t;
   if(kind==='clinic')t=`${esc(pl.name)} pays you a fixed ${money(price)} for its clients.`;
-  else if(+pl.cut)t=`${esc(pl.name)} keeps ${pl.cut}% (${money(rMoney(price*pl.cut/100))}), you get <b>${money(rMoney(price-price*pl.cut/100))}</b>.`;
-  else t=`You keep the full ${money(price)}.`;
-  $('#f-split').innerHTML=t+(cost?` After the ${money(cost)} cost: <b>${money(rMoney((kind==='clinic'?price:price-price*(+pl.cut||0)/100)-cost))}</b> profit.`:' Cost is anything this session costs you, like transport or tape.');
+  else if(cut)t=`${esc(pl.name)} keeps ${fmtNum(cut,2)}% (${money(rMoney(price*cut/100))}), you get <b>${money(rMoney(price-price*cut/100))}</b>.${kept&&cut!==(+pl.cut||0)?` This session keeps the ${fmtNum(cut,2)}% it was booked with; ${esc(pl.name)} is now set to ${+pl.cut||0}%.`:''}`;
+  else t=`You keep the full ${money(price)}.${kept&&+pl.cut?` This session was booked without a clinic share; ${esc(pl.name)} is now set to ${+pl.cut}%.`:''}`;
+  $('#f-split').innerHTML=t+(cost?` After the ${money(cost)} cost: <b>${money(rMoney((kind==='clinic'?price:price-price*cut/100)-cost))}</b> profit.`:' Cost is anything this session costs you, like transport or tape.');
 }
 function mountApptForm(el){
   updateSplit();
@@ -1856,7 +1872,7 @@ const ACT={
   quickNoshow:el=>{const a=S.appts.find(x=>x.id===el.dataset.id);a.status='noshow';save();render();toast('Marked as no-show')},
   reviewAllDone:()=>{const R=needsReview();ask(`Mark ${R.length} sessions done & paid?`,'Use this when everyone came and paid cash. You can still change single sessions afterwards.',[{label:'Mark all',cls:'ok',run:()=>{R.forEach(a=>{a.status='done';a.paid=true;a.method=a.method||'Cash'});save();toast(R.length+' sessions updated')}}])},
   quickPaid:el=>{const a=S.appts.find(x=>x.id===el.dataset.id);a.paid=true;a.method=a.method||'Cash';save();render();toast(`${getClient(a.clientId)?.name||'Session'} marked as paid`)},
-  payAllClient:el=>{const id=el.dataset.id;const L=S.appts.filter(a=>a.clientId===id&&countsIncome(a)&&!a.paid);ask(`Mark ${money(sum(L,earn))} as paid?`,`${L.length} session${L.length>1?'s':''} for ${esc(getClient(id).name)}.`,[{label:'Mark paid',cls:'ok',run:()=>{L.forEach(a=>{a.paid=true;a.method=a.method||'Cash'});save();toast('Marked as paid')}}])},
+  payAllClient:el=>{const id=el.dataset.id;const L=S.appts.filter(a=>a.clientId===id&&countsIncome(a)&&!a.paid),P=owedPkgs(id);ask(`Mark ${money(sum(L,earn)+sum(P,x=>x.owed))} as paid?`,`${[L.length?`${L.length} session${L.length>1?'s':''}`:'',P.length?`${P.length} package${P.length>1?'s':''}`:''].filter(Boolean).join(' and ')} for ${esc(getClient(id).name)}.`,[{label:'Mark paid',cls:'ok',run:()=>{L.forEach(a=>{a.paid=true;a.method=a.method||'Cash'});P.forEach(x=>{x.pk.paid=true});save();toast('Marked as paid')}}])},
   calStep:el=>calStep(+el.dataset.v),
   calToday:()=>{UI.calDate=today();UI.scrollCal=true;render()},
   calMode:el=>{UI.calMode=el.dataset.v;UI.scrollCal=true;render()},
@@ -1967,9 +1983,13 @@ const FORMS={
       if(!c){if(!canAddClient())return;
         c={id:uid(),name,phone:String(fd.get('phone')||'').trim(),createdAt:today()};S.clients.push(c)}}
     const pl=getPlace(fd.get('placeId')),kind=pl.own?'private':(fd.get('kind')||'private'),price=rMoney(fd.get('price'));
-    const pct=kind==='private'?(+pl.cut||0):0;
+    // A session keeps the split it was booked with: a clinic's new percentage is for new bookings only. Editing an old
+    // session leaves its clinic share alone unless the price, the place or "whose client" was changed in the form.
+    const was=f.dataset.id?S.appts.find(x=>x.id===f.dataset.id):null,same=!!was&&was.placeId===pl.id&&(was.kind||'private')===kind;
+    const pct=same?keptPct(was):kind==='private'?(+pl.cut||0):0;
+    const keep=same&&price===rMoney(was.price);
     const base={clientId:c.id,serviceId:fd.get('serviceId'),placeId:pl.id,kind,date:fd.get('date'),time:fd.get('time'),duration:Math.max(5,+fd.get('duration')||45),
-      price,cut:rMoney(price*pct/100),cutPct:pct,cost:rMoney(fd.get('cost')),paid:fd.get('paid')==='on',method:fd.get('method')||'Cash',notes:String(fd.get('notes')||'').trim()};
+      ...(keep?{price:+was.price||0,cut:+was.cut||0,...(was.cutPct!=null?{cutPct:was.cutPct}:{})}:{price,cut:rMoney(price*pct/100),cutPct:pct}),cost:rMoney(fd.get('cost')),paid:fd.get('paid')==='on',method:was&&was.pkg&&was.method==='Package'?'Package':fd.get('method')||'Cash',notes:String(fd.get('notes')||'').trim()};
     S.settings.lastPlace=pl.id;
     if(!base.date||!base.time){toast('Pick a date and time');return}
     const id=f.dataset.id;
@@ -2095,7 +2115,7 @@ function csvText(comma=csvComma()){
   const rows=[['Type','Date','Time','Client','Phone','Service / category','Place','Client of','Status','Minutes','Price','Clinic share','Your income','Session cost','Profit','Paid','Payment method','Notes']];
   S.appts.slice().sort(byTime).forEach(a=>{const c=getClient(a.clientId)||{};const inc=countsIncome(a);
     const pl=getPlace(a.placeId);
-    rows.push(['Session',a.date,a.time,c.name,c.phone,getSvc(a.serviceId).name,pl.name,pl.own?'':a.kind==='clinic'?'Clinic':'Me',STATUS[a.status][0],a.duration,a.price,+a.cut||0,earn(a),a.cost||0,inc?earn(a)-(+a.cost||0):0,inc?(a.paid?'Yes':'No'):'',a.paid?(a.kind==='clinic'?'Clinic':a.method):'',a.notes])});
+    rows.push(['Session',a.date,a.time,c.name,c.phone,getSvc(a.serviceId).name,pl.name,pl.own?'':a.kind==='clinic'?'Clinic':'Me',STATUS[a.status][0],a.duration,a.price,+a.cut||0,earn(a),a.cost||0,inc?earn(a)-(+a.cost||0):0,inc?(isPaid(a)?'Yes':'No'):'',a.paid?(a.kind==='clinic'?'Clinic':a.method):'',a.notes])});
   S.expenses.slice().sort((a,b)=>a.date.localeCompare(b.date)).forEach(e=>rows.push(['Expense',e.date,'','','',e.category,'','','','',-e.amount,'',-e.amount,'',-e.amount,'','',e.note]));
   return rows.map(r=>r.map(v=>csvCell(v,comma)).join(comma?';':',')).join('\r\n');
 }
@@ -3144,7 +3164,7 @@ function applyPackages(){
     const pk=byC[a.clientId].packages.find(p=>a.date>=(p.bought||'0')&&pkgUsed(p)<+p.sessions);
     if(!pk)continue;
     a.pkg=pk.id;a.paid=true;a.method='Package';
-    if(a.kind!=='clinic'){a.price=rMoney(+pk.price/+pk.sessions);a.cut=rMoney(a.price*(+a.cutPct||0)/100)}
+    if(a.kind!=='clinic'){const pct=keptPct(a);a.price=rMoney(+pk.price/+pk.sessions);a.cut=rMoney(a.price*pct/100)}
   }
 }
 function packagesCard(c){
@@ -3230,9 +3250,9 @@ async function shareImage(name,canvas){
 function nextNumber(){const n=+S.settings.invNext||1;S.settings.invNext=n+1;saveQuiet();return'INV-'+String(n).padStart(4,'0')}
 async function makeInvoice(c,appts,kind){
   if(!appts.length){toast('No sessions to put on it');return}
-  const st=S.settings,paidAll=appts.every(a=>a.paid);
+  const st=S.settings,paidAll=appts.every(isPaid);
   const rows=appts.map(a=>[fmtD(a.date,{day:'numeric',month:'short',year:'numeric'}),getSvc(a.serviceId).name+(a.pkg?' (package)':''),money(a.price)]);
-  const total=sum(appts,a=>+a.price),paid=sum(appts.filter(a=>a.paid),a=>+a.price);
+  const total=sum(appts,a=>+a.price),paid=sum(appts.filter(isPaid),a=>+a.price);
   const isRec=kind==='receipt'||paidAll;
   const num=nextNumber();
   // With a tax rate in Settings the prices are taken as including the tax, and the document shows what is before tax, the
@@ -3250,11 +3270,11 @@ async function makeInvoice(c,appts,kind){
 }
 ACT.invoiceAppt=el=>{if(!needPro('docs'))return;const a=S.appts.find(x=>x.id===el.dataset.id);closeModal(()=>makeInvoice(getClient(a.clientId),[a]))};
 ACT.invoiceClient=el=>{if(!needPro('docs'))return;const c=getClient(el.dataset.id);const st=clientStats(c.id);const m=today().slice(0,7);
-  const unpaid=st.A.filter(a=>countsIncome(a)&&!a.paid),month=st.A.filter(a=>countsIncome(a)&&a.date.startsWith(m)),last=st.A.filter(countsIncome).slice(-1);
+  const unpaid=st.A.filter(a=>billable(a)&&!isPaid(a)),month=st.A.filter(a=>billable(a)&&a.date.startsWith(m)),last=st.A.filter(billable).slice(-1);
   openModal(`<div class="form"><div class="card-head" style="margin:0"><div><h2 class="h2">Invoice or receipt</h2><div class="muted small">${esc(c.name)}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
     <div class="list">${[['unpaid','Unpaid sessions',unpaid],['month','This month’s sessions',month],['last','Last session',last]].map(([k,l,L])=>`<button class="row" data-act="invPick" data-id="${esc(c.id)}" data-k="${k}" ${L.length?'':'disabled'}><div class="info"><b>${l}</b><span>${L.length} session${L.length===1?'':'s'} · ${money(sum(L,a=>+a.price))}</span></div>${ic('right',18)}</button>`).join('')}</div></div>`)};
 ACT.invPick=el=>{const c=getClient(el.dataset.id),st=clientStats(c.id),m=today().slice(0,7),k=el.dataset.k;
-  const L=k==='unpaid'?st.A.filter(a=>countsIncome(a)&&!a.paid):k==='month'?st.A.filter(a=>countsIncome(a)&&a.date.startsWith(m)):st.A.filter(countsIncome).slice(-1);
+  const L=k==='unpaid'?st.A.filter(a=>billable(a)&&!isPaid(a)):k==='month'?st.A.filter(a=>billable(a)&&a.date.startsWith(m)):st.A.filter(billable).slice(-1);
   closeModal(()=>makeInvoice(c,L))};
 // ep: position of a past episode in c.planHistory; without it the letter is about the current plan
 function letterModal(c,kind,ep){
