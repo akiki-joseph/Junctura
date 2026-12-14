@@ -2404,7 +2404,7 @@ function authScreen(msg){
   </div></div>`;
   root.hidden=false;
 }
-ACT.authMode=el=>{UI.authMsg='';UI.authEmail=($('#au-email')||{}).value||UI.authEmail;AUTH_MODE=el.dataset.v;UI.codeSent=false;authScreen()};
+ACT.authMode=el=>{UI.authMsg='';UI.authEmail=($('#au-email')||{}).value||UI.authEmail;AUTH_MODE=el.dataset.v;UI.codeSent=false;const p=getPending();if(p&&p.mode==='code')clearPending();authScreen()};
 const authErr=e=>{const m=String(e&&e.message||e);if(/invalid login/i.test(m))return'That email and password don’t match. Check them, or use “Forgot your password?”.';if(/already registered|already been registered/i.test(m))return'An account with this email already exists. Sign in instead.';if(/password should be at least|weak/i.test(m))return'Choose a password of at least 8 characters.';if(/rate limit|too many/i.test(m))return'Too many tries. Wait a minute and try again.';if(/fetch|network/i.test(m))return'No connection. Check the internet and try again.';if(/token has expired|invalid.*otp|otp.*invalid/i.test(m))return'That code is wrong or has expired. Ask for a new one.';return m};
 FORMS.auth=async(f,fd)=>{
   const email=String(fd.get('email')||'').trim().toLowerCase(),msg=$('#au-msg'),go=$('#au-go');UI.authEmail=email;UI.authMsg='';
@@ -2420,7 +2420,7 @@ FORMS.auth=async(f,fd)=>{
       if(!data.session){PENDING_PASS=pass;setPending({email,name});checkEmailScreen();return}
       if(!S.settings.therapist)S.settings.therapist=name;
     }else if(AUTH_MODE==='code'){
-      if(!UI.codeSent){const{error}=await sb().auth.signInWithOtp({email,options:{shouldCreateUser:false,emailRedirectTo:AUTH_REDIRECT}});if(error)throw error;UI.codeSent=true;authScreen('We emailed '+email+'. Open the email on this phone and tap the link, or type the code if the email shows one.');return}
+      if(!UI.codeSent){const{error}=await sb().auth.signInWithOtp({email,options:{shouldCreateUser:false,emailRedirectTo:AUTH_REDIRECT}});if(error)throw error;setPending({email,mode:'code'});UI.codeSent=true;authScreen(CODE_SENT(email));return}
       const{error}=await sb().auth.verifyOtp({email,token:String(fd.get('code')||'').trim(),type:'email'});if(error)throw error;
       UI.mustSetPassword=true;
     }else{
@@ -2430,11 +2430,16 @@ FORMS.auth=async(f,fd)=>{
     }
   }catch(e){msg.textContent=authErr(e);go.disabled=false}
 };
-let SIGNIN_UID=null;
+let SIGNIN_UID=null,LINK_EMAIL='';
+const CODE_SENT=email=>'We emailed '+email+'. Open the email on this phone and tap the link, or type the code if the email shows one.';
 async function onSignedIn(session){
-  if(SIGNIN_UID===session.user.id)return;SIGNIN_UID=session.user.id;
+  if(SIGNIN_UID===session.user.id)return;
+  const email=String(session.user.email||'').toLowerCase();
+  // a sign-in that came from an emailed link must be for the email that asked for it on this phone
+  if(LINK_EMAIL&&email!==LINK_EMAIL){LINK_EMAIL='';try{await sb().auth.signOut()}catch(e){}return}
+  LINK_EMAIL='';SIGNIN_UID=session.user.id;
   const pend=getPending();
-  if(pend&&pend.email===String(session.user.email||'').toLowerCase()){clearPending();await confirmedScreen(pend.name||(session.user.user_metadata||{}).name)}
+  if(pend){clearPending();if(pend.email===email){if(pend.mode==='code')UI.mustSetPassword=true;else await confirmedScreen(pend.name||(session.user.user_metadata||{}).name)}}
   SESSION=session;AUTH_MODE='in';UI.codeSent=false;$('#auth-root').hidden=true;$('#auth-root').innerHTML='';
   await cloudSync();loadProfile().then(()=>{if(route().tab==='setup')render()});
   if(!S.settings.onboarded&&!S.appts.length&&!S.clients.length)welcome();
@@ -2448,7 +2453,9 @@ function bootCloud(){
     if(data&&data.session)return onSignedIn(data.session);
     const app=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App;
     if(app&&app.getLaunchUrl){try{const r=await app.getLaunchUrl();if(r&&r.url&&await handleAuthUrl(r.url))return}catch(e){}}
-    if(getPending())checkEmailScreen();else authScreen();
+    const pend=getPending();
+    if(pend&&pend.mode==='code'){if(pendFresh(pend)){AUTH_MODE='code';UI.codeSent=true;UI.authEmail=pend.email;authScreen(CODE_SENT(pend.email))}else{clearPending();authScreen()}}
+    else if(pend)checkEmailScreen();else authScreen();
   }).catch(()=>authScreen());
   const app=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App;
   if(app&&app.addListener)app.addListener('appUrlOpen',e=>handleAuthUrl(e&&e.url));
@@ -2470,8 +2477,13 @@ let PENDING_PASS='',pendPoll=null;
 function getPending(){try{return JSON.parse(localStorage.getItem(PENDING_KEY))}catch(e){return null}}
 function setPending(o){try{localStorage.setItem(PENDING_KEY,JSON.stringify({...o,email:o.email.toLowerCase(),at:Date.now()}))}catch(e){}}
 function clearPending(){try{localStorage.removeItem(PENDING_KEY)}catch(e){}PENDING_PASS='';clearInterval(pendPoll)}
+// A sign-in by emailed link counts only when this phone asked for it less than an hour ago.
+const pendFresh=p=>!!(p&&p.email&&Date.now()-(+p.at||0)<3600000);
+// What an access token says about itself (it is a JWT: header.payload.signature). Only used to refuse early;
+// the server is asked as well before the token becomes this phone's session.
+function tokenInfo(t){try{const b=String(t).split('.')[1].replace(/-/g,'+').replace(/_/g,'/');return JSON.parse(decodeURIComponent(escape(atob(b))))}catch(e){return null}}
 function checkEmailScreen(msg){
-  const pend=getPending();if(!pend){authScreen();return}
+  const pend=getPending();if(!pend||pend.mode==='code'){authScreen();return}
   const root=$('#auth-root');root.hidden=false;
   root.innerHTML=`<div class="auth"><div class="auth-card" style="text-align:center;align-items:center">
     <span class="bigicon">${ic('mail',34)}</span>
@@ -2487,18 +2499,22 @@ function checkEmailScreen(msg){
   clearInterval(pendPoll);if(PENDING_PASS)pendPoll=setInterval(()=>{if(!document.hidden)pendTry(true)},15000);
 }
 async function pendTry(silent){
-  const pend=getPending();if(!pend)return;
+  const pend=getPending();if(!pend||pend.mode==='code')return;
   if(!PENDING_PASS){AUTH_MODE='in';UI.authEmail=pend.email;authScreen('Email confirmed? Sign in with your password.');return}
   const{error}=await sb().auth.signInWithPassword({email:pend.email,password:PENDING_PASS});
   if(error&&!silent){const m=$('#au-msg');if(m){m.style.color='var(--bad)';m.textContent=/not confirmed/i.test(error.message)?'Not confirmed yet. Tap the link in the email first.':authErr(error)}}
 }
 ACT.pendCheck=()=>pendTry(false);
-ACT.pendResend=async()=>{const pend=getPending();const{error}=await sb().auth.resend({type:'signup',email:pend.email,options:{emailRedirectTo:AUTH_REDIRECT}});checkEmailScreen(error?authErr(error):'We sent the email again.')};
+ACT.pendResend=async()=>{const pend=getPending();if(!pend)return;const{error}=await sb().auth.resend({type:'signup',email:pend.email,options:{emailRedirectTo:AUTH_REDIRECT}});if(!error)setPending(pend);checkEmailScreen(error?authErr(error):'We sent the email again.')};
 ACT.pendCancel=()=>{clearPending();AUTH_MODE='up';authScreen()};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&getPending()&&PENDING_PASS&&!SESSION)pendTry(true)});
 async function handleAuthUrl(url){
   // junctura://auth/callback#access_token=…&refresh_token=…&type=signup  (or #error=…&error_description=…)
+  // Anyone can make a phone open such a link (from a web page or a chat message), so a link is only obeyed when
+  // nobody is signed in, this phone asked for the email less than an hour ago, and the link is for that same email.
   if(!url||!/^junctura:\/\/auth/i.test(url))return false;
+  if(SESSION||SIGNIN_UID)return true;
+  try{const{data:cur}=await sb().auth.getSession();if(cur&&cur.session)return true}catch(e){}
   const frag=new URLSearchParams((url.split('#')[1]||url.split('?')[1]||''));
   if(frag.get('error')||frag.get('error_description')){
     const d=frag.get('error_description')||'';
@@ -2507,9 +2523,16 @@ async function handleAuthUrl(url){
     return true;
   }
   const at=frag.get('access_token'),rt=frag.get('refresh_token');if(!at||!rt)return false;
+  const pend=getPending();
+  const refuse=()=>{AUTH_MODE='in';UI.codeSent=false;if(pend&&pend.email)UI.authEmail=pend.email;authScreen('Email confirmed? Sign in with your password.');return true};
+  const info=tokenInfo(at);
+  // an expired token is refused too: the sign-in would then come from the link's refresh token, which says nothing about whose it is
+  if(!pendFresh(pend)||!info||String(info.email||'').toLowerCase()!==pend.email||!(+info.exp*1000>Date.now()+5000))return refuse();
+  try{const{data:u,error:ue}=await sb().auth.getUser(at);if(ue||!u||!u.user||String(u.user.email||'').toLowerCase()!==pend.email)return refuse()}catch(e){return refuse()}
+  if(SESSION||SIGNIN_UID)return true;
+  LINK_EMAIL=pend.email;
   const{data,error}=await sb().auth.setSession({access_token:at,refresh_token:rt});
-  if(error){authScreen(authErr(error));return true}
-  if(!getPending()&&frag.get('type')==='signup')setPending({email:data.session.user.email,name:(data.session.user.user_metadata||{}).name});
+  if(error||!data||!data.session){LINK_EMAIL='';authScreen(authErr(error||'That link did not work. Sign in with your password.'));return true}
   await onSignedIn(data.session);
   return true;
 }

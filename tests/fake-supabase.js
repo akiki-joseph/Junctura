@@ -4,6 +4,15 @@
 (function(){
 const LS='fakeServer';const st=()=>JSON.parse(localStorage.getItem(LS)||'{"users":[],"records":[],"profiles":[],"t":0}');const put=s=>localStorage.setItem(LS,JSON.stringify(s));
 let session=JSON.parse(localStorage.getItem('fakeSession')||'null');const subs=[];
+// Access tokens look like the real ones: header.payload.signature, the payload holding the user id (sub), email and expiry.
+// The fake "server" accepts a token only when it is signed ('ok'), not expired, and its email is the one on file for that user.
+const b64u=o=>btoa(JSON.stringify(o)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const readTok=t=>{try{const p=String(t).split('.');return{...JSON.parse(atob(p[1].replace(/-/g,'+').replace(/_/g,'/'))),sig:p[2]}}catch(e){return null}};
+const tokUser=t=>{const p=readTok(t);if(!p||p.sig!=='ok'||!(p.exp*1000>Date.now()))return null;return st().users.find(u=>u.id===p.sub&&u.email===p.email)||null};
+// For the tests: fakeAuth.token('a@b.c') is a good token for that account; opts {email, exp (seconds from now), sig} forge one.
+window.fakeAuth={token(email,o={}){const u=st().users.find(u=>u.email===email)||{id:'nobody'};return'h.'+b64u({sub:u.id,email:o.email||email,exp:Math.floor(Date.now()/1000)+(o.exp==null?3600:o.exp)})+'.'+(o.sig||'ok')},
+  link(email,type,o){const u=st().users.find(u=>u.email===email)||{id:'nobody'};return'junctura://auth/callback#access_token='+window.fakeAuth.token(email,o)+'&refresh_token=r-'+u.id+'&type='+(type||'signup')}};
+const signIn=u=>{session={access_token:window.fakeAuth.token(u.email),refresh_token:'r-'+u.id,user:{id:u.id,email:u.email,user_metadata:{name:u.name}}};localStorage.setItem('fakeSession',JSON.stringify(session));emit('SIGNED_IN',session);return{data:{session},error:null}};
 const emit=(ev,s)=>setTimeout(()=>subs.forEach(f=>f(ev,s)),0);
 const now=s=>{s.t++;return new Date(1700000000000+s.t*1000).toISOString()};
 function shares(){let del=false,filters=[],single=false;const api={
@@ -24,7 +33,11 @@ window.supabase={createClient:()=>({
     signUp:async({email,password,options})=>{const s=st();if(s.users.find(u=>u.email===email))return{error:{message:'User already registered'}};const u={id:'u-'+s.users.length,email,password,confirmed:localStorage.getItem('fakeConfirm')!=='1',name:options.data.name};window.__redirect=options.emailRedirectTo;s.users.push(u);s.profiles.push({id:u.id,name:options.data.name,plan:'trial',trial_ends:new Date(Date.now()+30*864e5).toISOString()});put(s);if(!u.confirmed)return{data:{session:null,user:{id:u.id}},error:null};session={user:{id:u.id,email,user_metadata:{name:u.name}}};localStorage.setItem('fakeSession',JSON.stringify(session));emit('SIGNED_IN',session);return{data:{session},error:null}},
     signInWithPassword:async({email,password})=>{const u=st().users.find(u=>u.email===email&&u.password===password);if(!u)return{error:{message:'Invalid login credentials'}};if(!u.confirmed)return{error:{message:'Email not confirmed'}};const same=session&&session.user.id===u.id;session={user:{id:u.id,email,user_metadata:{name:u.name}}};if(same){localStorage.setItem('fakeSession',JSON.stringify(session));return{data:{session},error:null}}localStorage.setItem('fakeSession',JSON.stringify(session));emit('SIGNED_IN',session);return{data:{session},error:null}},
     signOut:async()=>{session=null;localStorage.removeItem('fakeSession');emit('SIGNED_OUT',null);return{error:null}},
-    updateUser:async({password})=>{const s=st();s.users.find(u=>u.id===session.user.id).password=password;put(s);return{error:null}},resend:async()=>{window.__resent=(window.__resent||0)+1;return{error:null}},setSession:async({access_token})=>{const s=st();const u=s.users.find(u=>u.id===access_token);if(!u)return{error:{message:'Invalid token'}};u.confirmed=true;put(s);session={user:{id:u.id,email:u.email,user_metadata:{name:u.name}}};localStorage.setItem('fakeSession',JSON.stringify(session));emit('SIGNED_IN',session);return{data:{session},error:null}},signInWithOtp:async()=>({error:null}),verifyOtp:async()=>({error:{message:'Token has expired or is invalid'}})},
+    updateUser:async({password})=>{const s=st();s.users.find(u=>u.id===session.user.id).password=password;put(s);return{error:null}},resend:async()=>{window.__resent=(window.__resent||0)+1;return{error:null}},getUser:async t=>{const u=tokUser(t);return u?{data:{user:{id:u.id,email:u.email,user_metadata:{name:u.name}}},error:null}:{data:{user:null},error:{message:'invalid JWT'}}},
+    // like the real client: an expired access token is swapped for a new session with the refresh token; a live one is checked with the server
+    setSession:async({access_token,refresh_token})=>{const p=readTok(access_token);if(!p)return{data:{session:null},error:{message:'Invalid token'}};const s=st();
+      const u=p.exp*1000>Date.now()?tokUser(access_token):s.users.find(u=>'r-'+u.id===refresh_token);if(!u)return{data:{session:null},error:{message:'Invalid token'}};
+      s.users.find(x=>x.id===u.id).confirmed=true;put(s);window.__setSessions=(window.__setSessions||0)+1;return signIn(u)},signInWithOtp:async()=>({error:null}),verifyOtp:async()=>({error:{message:'Token has expired or is invalid'}})},
   from:q,
   rpc:async(n)=>{const s=st();s.records=s.records.filter(x=>x.user_id!==session.user.id);s.users=s.users.filter(u=>u.id!==session.user.id);put(s);return{error:null}}})};
 })();
