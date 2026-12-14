@@ -709,3 +709,58 @@ test('progress letter carries the new fields when they are filled, and nothing n
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('body chart: the chart of an earlier day is kept when it is changed, can be looked at again, and goes into the letter', async () => {
+  const { page, errors, ctx } = await openApp();
+  await begin(page);
+  await page.evaluate(() => { const c = getClient('c1'); c.map = { 'b-abdomen': 3, 'b-hip-R': 2 }; c.mapAt = addDays(today(), -12); save(); render(); });
+  const day1 = await page.evaluate(() => addDays(today(), -12));
+  assert.equal(await page.$('.map-hist'), null, 'nothing extra while there is one chart');
+  // first change today: the chart of day 1 is filed as it was
+  await page.click('#bodymap [data-act=mapView][data-v=b]');
+  await page.click('#bodymap [data-r="b-abdomen"]');           // 3 -> cleared
+  await page.click('#bodymap [data-r="b-hip-R"]');             // 2 -> 3
+  let c = await page.evaluate(() => getClient('c1'));
+  assert.deepEqual(c.mapLog, [{ at: day1, map: { 'b-abdomen': 3, 'b-hip-R': 2 } }], 'filed once, however many taps follow');
+  assert.deepEqual(c.map, { 'b-hip-R': 3 });
+  assert.equal(c.mapAt, await page.evaluate(() => today()));
+  // look at the earlier chart: it is shown, and tapping it changes nothing
+  assert.deepEqual(await page.$$eval('.map-hist button', b => b.map(x => x.className)), ['', 'on']);
+  await page.click('.map-hist button >> nth=0');
+  assert.match(await page.textContent('#map-sub'), /As it was on .*Kept, not changed\./);
+  assert.match(await page.textContent('#bodymap .map-list'), /Lower back · Severe[\s\S]*Right buttock · Moderate/);
+  assert.equal(await page.$('#bodymap [data-act=mapClear]'), null);
+  await page.click('#bodymap [data-r="b-abdomen"]');
+  c = await page.evaluate(() => getClient('c1'));
+  assert.deepEqual([c.mapLog[0].map, c.map], [{ 'b-abdomen': 3, 'b-hip-R': 2 }, { 'b-hip-R': 3 }]);
+  await page.click('.map-hist button:has-text("Now")');
+  assert.match(await page.textContent('#bodymap .map-list'), /Right buttock · Severe/);
+  // clearing a chart made on an earlier day keeps it too
+  await page.evaluate(() => { const c = getClient('c1'); c.mapAt = addDays(today(), -1); save(); render(); });
+  await page.click('#bodymap [data-act=mapClear]');
+  c = await page.evaluate(() => getClient('c1'));
+  assert.deepEqual(c.mapLog.map(x => x.map), [{ 'b-abdomen': 3, 'b-hip-R': 2 }, { 'b-hip-R': 3 }]);
+  assert.deepEqual(c.map, {});
+  // never more than 24 kept, and the first one always stays
+  assert.deepEqual(await page.evaluate(() => { const c = { id: 'z', map: { 'f-head': 1 }, mapLog: [] }; for (let i = 60; i > 0; i--) { c.mapAt = addDays(today(), -i); keepMap(c); } return [c.mapLog.length, c.mapLog[0].at === addDays(today(), -60), c.mapLog[23].at === addDays(today(), -1)]; }), [24, true, true]);
+
+  // the letter draws the first chart of this plan beside the one of today
+  await page.evaluate(() => { const c = getClient('c1'); c.map = { 'b-hip-R': 1 }; c.mapAt = today(); save();
+    const real = renderDoc; window.__docs = []; renderDoc = async d => { window.__docs.push(JSON.parse(JSON.stringify(d))); return (window.__cv = await real(d)); };
+    letterModal(c, 'progress'); });
+  await page.waitForTimeout(400);
+  await page.click('form[data-form=letter] button[type=submit]');
+  await page.waitForTimeout(1200);
+  const d = await page.evaluate(() => window.__docs.pop());
+  const i = d.blocks.findIndex(b => b.h === 'Body chart');
+  assert.ok(i > 0);
+  assert.deepEqual(d.blocks[i + 1].chart.map(e => [e.t.split(':')[0], e.map]), [['First', { 'b-abdomen': 3, 'b-hip-R': 2 }], ['Latest', { 'b-hip-R': 1 }]]);
+  assert.equal(d.blocks[i + 2].p, 'Mild: Right buttock.');
+  // the figures are really on the page: the severe red of the first chart and the mild yellow of the latest
+  const seen = await page.evaluate(() => { const cv = window.__cv, px = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let red = 0, yellow = 0; for (let i = 0; i < px.length; i += 4) { if (px[i] === 224 && px[i + 1] === 56 && px[i + 2] === 62) red++; if (px[i] === 255 && px[i + 1] === 201 && px[i + 2] === 77) yellow++; } return [red > 500, yellow > 300]; });
+  assert.deepEqual(seen, [true, true]);
+  // a chart log of the wrong shape from a file or the cloud
+  assert.deepEqual(await page.evaluate(() => tidy('clients', { id: 'x', name: 'A', mapLog: [{ at: 'x', map: { 'f-head': 9, '<b>': 1, 'f-neck': 2 } }, { at: '2026-01-01' }, 'junk'] }).mapLog), [{ at: '', map: { 'f-neck': 2 } }]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

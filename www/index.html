@@ -301,6 +301,7 @@ small.hint{display:block}.phprev.warn{color:var(--warn);font-weight:600}
 .map-list div{display:flex;align-items:center;gap:8px}
 .map-list i{width:10px;height:10px;border-radius:50%;flex:none}
 .map-legend{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.map-hist{display:flex;flex-direction:column;gap:6px;margin-top:14px}
 .map-legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
 @media (max-width:420px){.bodymap{grid-template-columns:minmax(0,160px) minmax(0,1fr);gap:12px}}
 
@@ -719,6 +720,7 @@ function tidy(kind,r){
       if(!Array.isArray(p.items))p.items=[];
       tList(p,'items',x=>{if(!isObj(x))return false;tStr(x,'name','dose');if(x.n!=null&&!(Number.isInteger(x.n)&&x.n>0))delete x.n;if(x.rx!=null&&!isObj(x.rx))delete x.rx;return typeof x.name==='string'&&!!x.name})}}
     if(r.map!=null){if(!isObj(r.map))r.map={};else for(const k in r.map)if(!SAFE_ID.test(k)||![1,2,3].includes(r.map[k]))delete r.map[k]}
+    tList(r,'mapLog',x=>{if(!isObj(x)||!isObj(x.map))return false;tNeedDate(x,'at');for(const k in x.map)if(!SAFE_ID.test(k)||![1,2,3].includes(x.map[k]))delete x.map[k];return true});
     tList(r,'packages',p=>{if(!isObj(p))return false;tId(p,'id');tStr(p,'name','method');tNum(p,'sessions','price');tNeedDate(p,'bought');tBool(p,'paid');return!!p.id});
   }else if(kind==='appts'){
     tNeedDate(r,'date');if(typeof r.time!=='string'||!IS_TIME.test(r.time))r.time='09:00';
@@ -2296,21 +2298,48 @@ function bodySvg(map,v){
   const[l,r]=v==='f'?['R','L']:['L','R'];
   return`<svg viewBox="0 0 200 420" role="img" aria-label="Body map, ${v==='f'?'front':'back'}"><text class="side" x="14" y="20">${l}</text><text class="side" x="186" y="20" text-anchor="end">${r}</text>${g}</svg>`;
 }
+// The chart of an earlier day is filed in c.mapLog (oldest first) before the first change of a later day, so the chart of
+// each assessment stays and "then" can be put beside "now". At most 24 are kept: the first one always, then the newest.
+const MAP_KEEP=24;
+function keepMap(c){
+  const at=c.mapAt,t=today();
+  if(!c.map||!Object.keys(c.map).length||!at||!IS_DATE.test(at)||at>=t)return;
+  const L=c.mapLog||[];if(L.some(x=>x.at===at))return;
+  c.mapLog=L.concat([{at,map:{...c.map}}]);
+  if(c.mapLog.length>MAP_KEEP)c.mapLog.splice(1,c.mapLog.length-MAP_KEEP);
+}
+const mapPast=c=>UI.mapPast&&UI.mapPast.id===c.id?(c.mapLog||[])[UI.mapPast.i]||null:null;
+// "Severe: Lower back. Moderate: Right buttock." for letters
+function mapWords(map){return[3,2,1].map(l=>{const N=Object.keys(map||{}).filter(k=>map[k]===l).map(k=>MAP_NAMES[k]||k);return N.length?MAP_WORDS[l]+': '+N.join(', ')+'.':''}).filter(Boolean).join(' ')}
+// One figure of the chart on a document. Drawn from the same shapes as the chart on screen, with fixed colours: a picture
+// made from the on-screen drawing would not know the app's colours.
+function drawBody(x,map,v,X,Y,k){
+  const COL=['#dcdee8','#ffc94d','#ff8a3d','#e0383e'];
+  for(const r of mapRegions(v)){const q=r.g,col=COL[(map||{})[r.id]||0];
+    if(r.t==='l'){x.strokeStyle=col;x.lineWidth=q.w*k;x.lineCap='round';x.beginPath();x.moveTo(X+q.x1*k,Y+q.y1*k);x.lineTo(X+q.x2*k,Y+q.y2*k);x.stroke();continue}
+    x.beginPath();
+    if(r.t==='r'){if(x.roundRect)x.roundRect(X+q.x*k,Y+q.y*k,q.w*k,q.h*k,q.rx*k);else x.rect(X+q.x*k,Y+q.y*k,q.w*k,q.h*k)}
+    else if(r.t==='e')x.ellipse(X+q.cx*k,Y+q.cy*k,q.rx*k,q.ry*k,0,0,Math.PI*2);
+    else x.arc(X+q.cx*k,Y+q.cy*k,q.r*k,0,Math.PI*2);
+    x.fillStyle=col;x.fill();x.strokeStyle='#ffffff';x.lineWidth=2*k;x.stroke()}
+}
 function bodyMapInner(c){
-  const map=c.map||{},v=UI.mapView||'f';
+  const log=c.mapLog||[],past=mapPast(c),map=past?past.map:c.map||{},v=UI.mapView||'f';
   const marked=Object.entries(map).filter(([,l])=>l>0).sort((a,b)=>b[1]-a[1]);
-  return`<div class="card-head"><div><h2 class="h2">Pain map</h2><div class="muted small">${marked.length?'Updated '+esc(fmtD(c.mapAt||today(),{day:'numeric',month:'short'})):'Tap where it hurts. Each tap goes up a level; the fourth clears it.'}</div></div>
+  return`<div class="card-head"><div><h2 class="h2">Pain map</h2><div class="muted small" id="map-sub">${past?'As it was on '+esc(longD(past.at))+'. Kept, not changed.':marked.length?'Updated '+esc(fmtD(c.mapAt||today(),{day:'numeric',month:'short'})):'Tap where it hurts. Each tap goes up a level; the fourth clears it.'}</div></div>
     <div class="seg"><button data-act="mapView" data-v="f" class="${v==='f'?'on':''}">Front</button><button data-act="mapView" data-v="b" class="${v==='b'?'on':''}">Back</button></div></div>
   <div class="bodymap">${bodySvg(map,v)}<div style="display:flex;flex-direction:column;gap:12px;min-width:0">
     ${marked.length?`<div class="map-list">${marked.map(([id,l])=>`<div><i style="background:var(--map-${l})"></i><span><b>${esc(MAP_NAMES[id]||id)}</b> <span class="muted">· ${MAP_WORDS[l]}${id[0]!==v?' · '+(id[0]==='f'?'front':'back'):''}</span></span></div>`).join('')}</div>`:`<p class="muted small" style="margin:0">Nothing marked yet.</p>`}
     <div class="map-legend">${[1,2,3].map(l=>`<span><i style="background:var(--map-${l})"></i>${MAP_WORDS[l]}</span>`).join('')}</div>
-    ${marked.length?`<button class="btn sm ghost" data-act="mapClear" style="align-self:flex-start;padding-left:0">Clear the map</button>`:''}</div></div>`;
+    ${marked.length&&!past?`<button class="btn sm ghost" data-act="mapClear" style="align-self:flex-start;padding-left:0">Clear the map</button>`:''}</div></div>
+  ${log.length?`<div class="map-hist"><span class="eyebrow">Earlier charts</span><div class="chips">${log.map((x,i)=>`<button data-act="mapPast" data-i="${i}" class="${past===x?'on':''}">${esc(fmtD(x.at,{day:'numeric',month:'short',year:'2-digit'}))}</button>`).join('')}<button data-act="mapPast" data-i="-1" class="${past?'':'on'}">Now</button></div></div>`:''}`;
 }
 const mapClient=()=>getClient(route().arg);
 const redrawMap=c=>{const el=$('#bodymap');if(el)el.innerHTML=bodyMapInner(c)};
-ACT.mapTap=el=>{const c=mapClient();if(!c)return;c.map=c.map||{};const id=el.dataset.r;const l=((c.map[id]||0)+1)%4;if(l)c.map[id]=l;else delete c.map[id];c.mapAt=today();save();redrawMap(c)};
+ACT.mapPast=el=>{const c=mapClient();if(!c)return;const i=+el.dataset.i;UI.mapPast=i>=0?{id:c.id,i}:null;redrawMap(c)};
+ACT.mapTap=el=>{const c=mapClient();if(!c)return;if(mapPast(c)){toast('This is an earlier chart. Tap Now to mark today’s.');return}keepMap(c);c.map=c.map||{};const id=el.dataset.r;const l=((c.map[id]||0)+1)%4;if(l)c.map[id]=l;else delete c.map[id];c.mapAt=today();save();redrawMap(c)};
 ACT.mapView=el=>{UI.mapView=el.dataset.v;redrawMap(mapClient())};
-ACT.mapClear=()=>{const c=mapClient();c.map={};c.mapAt=today();save();redrawMap(c);toast('Pain map cleared')};
+ACT.mapClear=()=>{const c=mapClient();if(mapPast(c))return;keepMap(c);c.map={};c.mapAt=today();save();redrawMap(c);toast('Pain map cleared')};
 
 /* ================= exercise catalogue + home programs ================= */
 const EXA=window.EX_ALL||[],EXC=window.EX_CATS||[];
@@ -2900,6 +2929,7 @@ async function renderDoc(d){
         for(const r of b.table.rows){x.font=F(24);const lines=wrapText(x,r[1],W-2*M-220-200);T(r[0],M,y,F(24));lines.forEach((l,i)=>T(l,M+220,y+i*32,F(24)));T(r[2],W-M,y,F(24,600),INK,'right');y+=Math.max(1,lines.length)*32+16;if(on){x.fillStyle='#eef1f6';x.fillRect(M,y-30,W-2*M,1)}}
         for(const t of b.table.totals||[]){y+=8;T(t[0],W-M-330,y,F(t[2]?28:22,t[2]?800:600),t[2]?INK:MUT);T(t[1],W-M,y,F(t[2]?32:24,t[2]?800:600),t[2]?INK:MUT,'right');y+=t[2]?48:36}}
       if(b.im&&b.im.width){const w=Math.min(380,b.im.width),h=w*b.im.height/b.im.width;if(on)x.drawImage(b.im,M,y-10,w,h);y+=h+16}
+      if(b.chart){const k=.72,fw=200*k,fh=420*k;b.chart.forEach((e,i)=>{const X0=M+i*(2*fw+90);T(e.t,X0,y,F(22,700));['f','b'].forEach((v,j)=>{const X=X0+j*(fw+16);if(on)drawBody(x,e.map,v,X,y+18,k);T(v==='f'?'Front':'Back',X+fw/2,y+18+fh+26,F(19),MUT,'center')})});y+=18+fh+64}
       if(b.p){x.font=F(25);for(const l of wrapText(x,b.p,W-2*M)){T(l,M,y,F(25));y+=36}y+=8}
       if(b.list){x.font=F(25);for(const it of b.list){const lines=wrapText(x,it,W-2*M-40);T('•',M,y,F(25,700),ACC);lines.forEach((l,i)=>T(l,M+34,y+i*36,F(25)));y+=lines.length*36+6}}
       if(b.kv){for(const r of b.kv){T(r[0],M,y,F(22,600),MUT);x.font=F(24);const lines=wrapText(x,r[1],W-2*M-380);lines.forEach((l,i)=>T(l,M+380,y+i*34,F(24,600)));y+=Math.max(1,lines.length)*34+8}}
@@ -2966,7 +2996,7 @@ function letterModal(c,kind,ep){
     <label class="fld"><span>${kind==='discharge'?'Summary and advice':'Assessment and plan'}</span><textarea id="lt-body" name="body" rows="5">${esc(kind==='discharge'?(pl&&pl.summary)||'':ln?[ln.a,ln.p].filter(Boolean).join('\n'):'')}</textarea></label>
     ${ln?`<p class="hint" id="lt-from">Taken from your note of ${esc(fmtD(ln.date,{day:'numeric',month:'short'}))}. Change it as you like.</p>`:''}
     ${alertsOf(c).length?`<label class="chk"><input type="checkbox" id="lt-alerts" name="alerts" checked> Include the clinical alerts and medical history</label>`:''}
-    <p class="hint">The letter adds the diagnosis and its details, sessions attended, outcome measures, goals and home program by itself.</p>
+    <p class="hint">The letter adds the diagnosis and its details, sessions attended, outcome measures, body chart, goals and home program by itself.</p>
     <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('note',16)} Make letter</button></div></form>`);
 }
 ACT.letter=el=>needPro('docs')&&letterModal(getClient(el.dataset.id),el.dataset.kind,el.dataset.ep);
@@ -2978,6 +3008,9 @@ FORMS.letter=async(f,fd)=>{
   if((p.flags||[]).length||p.flagsNone)blocks.push({h:'Red-flag screening'},{p:((p.flags||[]).length?'Noted: '+p.flags.join(', ')+'.'+(p.flagAction?' Action taken: '+p.flagAction+'.':''):'Screened: none found.')+(p.flagsAt?' Recorded on '+longD(p.flagsAt)+'.':'')});
   if(fd.get('alerts')==='on'&&alertsOf(c).length)blocks.push({h:'Clinical alerts'},{kv:alertsOf(c)});
   if(ser.length)blocks.push({h:'Outcome measures'},{table:{cols:['MEASURE','FIRST → LATEST','CHANGE'],rows:ser.map(s=>{const d=mDef(s.kind),a=s.pts[0],b=s.pts[s.pts.length-1],ch=+b.value-+a.value;return[s.name,`${fmtNum(a.value)}${d.unit} (${fmtD(a.date,{day:'numeric',month:'short'})}) → ${fmtNum(b.value)}${d.unit} (${fmtD(b.date,{day:'numeric',month:'short'})})`,(ch>0?'+':'')+fmtNum(ch)]})}});
+  // the body chart as it is now, beside the first one kept during this plan when there is one
+  if(!past&&c.map&&Object.keys(c.map).length){const first=(c.mapLog||[]).find(x=>x.at>=(p.start||'')&&Object.keys(x.map).length);
+    blocks.push({h:'Body chart'},{chart:[...(first?[{t:'First: '+longD(first.at),map:first.map}]:[]),{t:(first?'Latest: ':'')+longD(c.mapAt||today()),map:c.map}]},{p:mapWords(c.map)})}
   if((p.goals||[]).length)blocks.push({h:'Goals'},{list:p.goals.map(g=>(g.done?'Met: ':'In progress: ')+g.t)});
   if(!past&&c.program&&c.program.items.length)blocks.push({h:'Home exercise program'},{list:c.program.items.map(x=>`${x.name} (${x.dose||'3 × 12'})`)});
   const body=String(fd.get('body')||'').trim();if(body)blocks.push({h:kind==='discharge'?'Summary and advice':'Assessment and plan'},{p:body});
