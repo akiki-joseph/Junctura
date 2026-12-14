@@ -51,12 +51,72 @@ grant update (name) on public.profiles to authenticated;
 revoke all on public.records from anon;
 grant select, insert, update, delete on public.records to authenticated;
 
+-- Server-only values. The app has no access; 'salt' makes the hashes below useless to anyone else.
+create table if not exists public.server_keys (name text primary key, value text not null);
+alter table public.server_keys enable row level security;
+revoke all on public.server_keys from anon, authenticated;
+insert into public.server_keys (name, value)
+  values ('salt', encode(sha256(convert_to(gen_random_uuid()::text || gen_random_uuid()::text || clock_timestamp()::text, 'UTF8')), 'hex'))
+  on conflict (name) do nothing;
+create or replace function public.private_hash(p_text text) returns text
+language sql stable security definer set search_path = public as $$
+  select encode(sha256(convert_to((select value from public.server_keys where name = 'salt') || ':' || coalesce(p_text, ''), 'UTF8')), 'hex')
+$$;
+revoke all on function public.private_hash(text) from public, anon, authenticated;
+
+-- One free trial per email address. When an account is deleted, the only thing kept is a salted
+-- hash of its email (not the email) with the date its trial ends, for 12 months. Signing up again
+-- with the same address carries on with that trial instead of starting a new one.
+create table if not exists public.used_trials (
+  email_hash text primary key,
+  trial_ends timestamptz not null,
+  deleted_at timestamptz not null default now()
+);
+alter table public.used_trials enable row level security;
+revoke all on public.used_trials from anon, authenticated;
+-- the address without capitals or a "+tag" (name+anything@example.com is the same mailbox)
+create or replace function public.plain_email(p_email text) returns text
+language sql immutable as $$ select regexp_replace(lower(trim(coalesce(p_email, ''))), '\+[^@]*@', '@') $$;
+
+create or replace function public.remember_trial() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  begin
+    delete from public.used_trials where deleted_at < now() - interval '12 months';
+    if coalesce(old.email, '') <> '' then
+      insert into public.used_trials (email_hash, trial_ends)
+        select public.private_hash(public.plain_email(old.email)), p.trial_ends from public.profiles p where p.id = old.id
+      on conflict (email_hash) do update set trial_ends = least(public.used_trials.trial_ends, excluded.trial_ends), deleted_at = now();
+    end if;
+  exception when others then null;   -- never stops an account from being deleted
+  end;
+  return old;
+end $$;
+drop trigger if exists on_auth_user_deleted on auth.users;
+create trigger on_auth_user_deleted before delete on auth.users
+  for each row execute function public.remember_trial();
+
 -- A profile is created for every new account.
 create or replace function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
+declare v_ends timestamptz;
 begin
-  insert into public.profiles (id, name) values (new.id, new.raw_user_meta_data ->> 'name')
-  on conflict (id) do nothing;
+  begin
+    if coalesce(new.email, '') <> '' then
+      select t.trial_ends into v_ends from public.used_trials t
+       where t.email_hash = public.private_hash(public.plain_email(new.email)) and t.deleted_at > now() - interval '12 months';
+    end if;
+  exception when others then v_ends := null;   -- never stops a sign-up
+  end;
+  if v_ends is null then
+    insert into public.profiles (id, name) values (new.id, new.raw_user_meta_data ->> 'name')
+    on conflict (id) do nothing;
+  else
+    -- this address had an account before: its trial carries on where it was, or is over
+    insert into public.profiles (id, name, plan, trial_ends)
+    values (new.id, new.raw_user_meta_data ->> 'name', case when v_ends > now() then 'trial' else 'free' end, v_ends)
+    on conflict (id) do nothing;
+  end if;
   return new;
 end $$;
 drop trigger if exists on_auth_user_created on auth.users;
@@ -64,7 +124,8 @@ create trigger on_auth_user_created after insert on auth.users
   for each row execute function public.handle_new_user();
 
 -- "Delete my account" inside the app (required by Google Play and the App Store).
--- Deleting the account also deletes all its records and its profile.
+-- Deleting the account also deletes all its records and its profile. What stays is described
+-- above (used_trials): a salted hash of the email with the trial's end date, for 12 months.
 create or replace function public.delete_my_account() returns void
 language plpgsql security definer set search_path = public as $$
 begin

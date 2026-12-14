@@ -84,13 +84,13 @@ insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000e1', 'free@example.com'),
   ('00000000-0000-0000-0000-0000000000e2', 'trial@example.com'),
   ('00000000-0000-0000-0000-0000000000e3', 'paid@example.com'),
-  ('00000000-0000-0000-0000-0000000000e4', 'gift@example.com'),
+  ('00000000-0000-0000-0000-0000000000e4', 'gifted.pages@example.com'),
   ('00000000-0000-0000-0000-0000000000e5', 'lapsed@example.com'),
   ('00000000-0000-0000-0000-0000000000e6', 'trialover@example.com');
 update public.profiles set plan = 'free', trial_ends = now() - interval '1 day' where id = '00000000-0000-0000-0000-0000000000e1';
 update public.profiles set trial_ends = now() - interval '40 days' where id in ('00000000-0000-0000-0000-0000000000e3', '00000000-0000-0000-0000-0000000000e4', '00000000-0000-0000-0000-0000000000e5');
 select public.apply_store_event('00000000-0000-0000-0000-0000000000e3', 'INITIAL_PURCHASE', now() + interval '30 days', 1, 'PLAY_STORE') \gset paid_
-select public.give_pro('gift@example.com') \gset gift_
+select public.give_pro('gifted.pages@example.com') \gset gift_
 -- e5 paid once and published a page; e6 published during the trial. Both plans have since ended.
 select public.apply_store_event('00000000-0000-0000-0000-0000000000e5', 'INITIAL_PURCHASE', now() + interval '30 days', 1, 'APP_STORE') \gset lapsed_
 insert into public.shared_programs (token, user_id, data) values
@@ -153,5 +153,55 @@ delete from auth.users where id = '00000000-0000-0000-0000-00000000000a';
 do $$ begin
   if (select count(*) from public.records) + (select count(*) from public.shared_programs) + (select count(*) from public.profiles where id = '00000000-0000-0000-0000-00000000000a') <> 0
     then raise exception 'data left behind after the account was deleted'; end if;
+end $$;
+
+-- one free trial per email address: deleting the account and signing up again does not start a new one
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-0000000000f1', 'Again@Example.com'),
+  ('00000000-0000-0000-0000-0000000000f2', 'halfway@example.com'),
+  ('00000000-0000-0000-0000-0000000000f3', 'longago@example.com');
+update public.profiles set plan = 'free', trial_ends = now() - interval '3 days' where id = '00000000-0000-0000-0000-0000000000f1';
+update public.profiles set trial_ends = now() + interval '12 days' where id = '00000000-0000-0000-0000-0000000000f2';
+update public.profiles set plan = 'free', trial_ends = now() - interval '2 years' where id = '00000000-0000-0000-0000-0000000000f3';
+-- the therapist deletes the account from inside the app
+set role authenticated; set request.uid = '00000000-0000-0000-0000-0000000000f1';
+select public.delete_my_account() \gset gone_
+do $$ begin
+  begin perform 1 from public.used_trials; raise exception 'a therapist can read the used-trial list'; exception when insufficient_privilege then null; end;
+  begin perform 1 from public.server_keys; raise exception 'a therapist can read the server keys'; exception when insufficient_privilege then null; end;
+  begin perform public.private_hash('x'); raise exception 'a therapist can compute server hashes'; exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+delete from auth.users where id in ('00000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-0000000000f3');
+update public.used_trials set deleted_at = now() - interval '13 months' where trial_ends < now() - interval '1 year';
+do $$ begin
+  if (select count(*) from public.used_trials where email_hash in (public.private_hash('again@example.com'), public.private_hash('halfway@example.com'), public.private_hash('longago@example.com'))) <> 3
+    then raise exception 'the three deleted accounts were not remembered'; end if;
+  if exists (select 1 from public.used_trials where email_hash ilike '%example%' or email_hash !~ '^[0-9a-f]{64}$') then raise exception 'the trial list holds something other than hashes'; end if;
+  if exists (select 1 from public.used_trials where email_hash = encode(sha256('again@example.com'), 'hex')) then raise exception 'the email hash is not salted'; end if;
+end $$;
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-0000000000f4', 'again+second.try@example.com'),   -- same mailbox, with a +tag
+  ('00000000-0000-0000-0000-0000000000f5', 'halfway@example.com'),
+  ('00000000-0000-0000-0000-0000000000f6', 'longago@example.com'),            -- deleted more than 12 months ago: forgotten
+  ('00000000-0000-0000-0000-0000000000f7', 'brandnew@example.com'),
+  ('00000000-0000-0000-0000-0000000000f8', null);                             -- an account without an email still gets a profile
+do $$
+declare p public.profiles%rowtype;
+begin
+  select * into p from public.profiles where id = '00000000-0000-0000-0000-0000000000f4';
+  if p.plan <> 'free' or p.trial_ends > now() or public.has_pro(p.id) then raise exception 'signing up again restarted the trial: %', row_to_json(p); end if;
+  select * into p from public.profiles where id = '00000000-0000-0000-0000-0000000000f5';
+  if p.plan <> 'trial' or p.trial_ends > now() + interval '12 days' or p.trial_ends < now() + interval '11 days' then raise exception 'the unfinished trial did not carry on: %', row_to_json(p); end if;
+  select * into p from public.profiles where id = '00000000-0000-0000-0000-0000000000f6';
+  if p.plan <> 'trial' or p.trial_ends < now() + interval '29 days' then raise exception 'an address forgotten after 12 months did not get a trial: %', row_to_json(p); end if;
+  select * into p from public.profiles where id = '00000000-0000-0000-0000-0000000000f7';
+  if p.plan <> 'trial' or p.trial_ends < now() + interval '29 days' then raise exception 'a new address did not get a full trial: %', row_to_json(p); end if;
+  if not exists (select 1 from public.profiles where id = '00000000-0000-0000-0000-0000000000f8' and plan = 'trial') then raise exception 'no profile for an account without email'; end if;
+end $$;
+-- the next deletion clears what is older than 12 months
+delete from auth.users where id::text like '%-0000000000f_';
+do $$ begin
+  if exists (select 1 from public.used_trials where deleted_at < now() - interval '12 months') then raise exception 'an old used-trial record was kept'; end if;
 end $$;
 \echo 'All database rules hold.'
