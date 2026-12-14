@@ -153,6 +153,7 @@ test('safe areas: with only the insets an iPhone reports, the screens, sheets, l
   assert.equal(await px(page, '.main', 'paddingBottom'), 120 + 34);
   assert.equal(await px(page, '.nav', 'bottom'), 10 + 34);
   assert.equal(await px(page, '#toast', 'bottom'), 96 + 34);
+  assert.equal(await page.evaluate(() => getComputedStyle(document.body, '::before').height), '47px', 'a strip behind the clock and battery, so the page does not scroll through them');
   // the last thing on the page can be scrolled clear of the bottom bar
   const clear = await page.evaluate(() => { window.scrollTo(0, 1e6); const last = document.querySelector('.wrap').lastElementChild.getBoundingClientRect(), nav = document.querySelector('.nav').getBoundingClientRect(); return nav.top - last.bottom; });
   assert.ok(clear >= 20, 'gap above the bar: ' + clear);
@@ -441,6 +442,8 @@ test('sync: when nothing was saved on the phone the records are not all compared
   await page.evaluate(() => { S.clients.push({ id: 'c1', name: 'Maya Khoury', phone: '71 230 914' }); save(); });
   await page.waitForTimeout(3500);
   assert.equal((await fakeServer(page)).records.find(r => r.id === 'c1').data.name, 'Maya Khoury');
+  // (with an account the top of Today also carries the sync badge: it and the Settings button stay inside the band)
+  assert.deepEqual(await page.evaluate(() => { go('today'); render(); const h = document.querySelector('.today-hero').getBoundingClientRect(); return [...document.querySelectorAll('.hero-top .cloudchip,.hero-top .icon-btn')].map(e => e.getBoundingClientRect().right <= h.right - 10); }), [true, true]);
   await page.evaluate(() => { const real = localRecords; window.__scans = 0; localRecords = () => { __scans++; return real(); }; });
   const sync = () => page.evaluate(async () => { await cloudSync(); return [__scans, CLOUD.state]; });
   await sync();

@@ -105,6 +105,7 @@ a{color:var(--primary)}
 .today-hero .h1{color:var(--on-ink)}
 .hero-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
 .hero-top > div{min-width:0}
+.hero-top > div:last-child{flex:none}
 .icon-btn{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;background:rgb(255 255 255/.08);color:var(--on-ink);border:0;flex:none;text-decoration:none}
 .dial{position:relative;width:min(100%,330px);margin:4px auto 0;aspect-ratio:1/1;max-width:100%}
 .dial svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
@@ -2403,7 +2404,7 @@ ACT.impGo=()=>{
 // the user agrees (Google Play asks this of apps that hold health data). Once per phone; after that the action runs at once.
 function calTell(then){
   if(S.settings.calTold){then();return}
-  ask('Junctura and your phone’s calendar',`<span id="cal-tell">Junctura uses the calendar on this phone for two things, and only when you ask for them.<br><br><b>Import.</b> It reads the events of the last 12 months and the next 12 (title, time, place and description) and lists them. The ones you choose become sessions in Junctura, like sessions you type in yourself. The others are not kept.<br><br><b>Adding your sessions.</b> If you switch it on, each session is written into the calendar you pick, with the client’s name, the service, the place, the phone number and the session’s remark. Your calendar account may then show it on your other devices.<br><br>Next, the phone asks you to allow access to the calendar.</span>`,
+  ask('Junctura and your phone’s calendar',`<span id="cal-tell">Junctura uses the calendar on this phone for two things, and only when you ask for them.<br><br><b>Import.</b> It reads the events of the last 12 months and the next 12 (title, time, place and description) and lists them. The ones you choose become sessions in Junctura, like sessions you type in yourself. The others are not kept.<br><br><b>Adding your sessions.</b> If you switch it on, each session is written into the calendar you pick, with the client’s name, the service, the place, the phone number and the session’s notes. Your calendar account may then show it on your other devices.<br><br>Next, the phone asks you to allow access to the calendar.</span>`,
     [{label:'Continue',run:()=>{S.settings.calTold=true;saveQuiet();return then}}]);
 }
 ACT.importCal=()=>CALP()?calTell(importFromPhone):pickFile('ics');
