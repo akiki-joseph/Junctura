@@ -742,7 +742,7 @@ test('before launch (no store key): nobody is limited, no prices and no Upgrade 
   assert.match(pw, /Subscriptions are not open yet/);
   assert.match(pw, /every feature of the app is open to you at no charge/);
   assert.doesNotMatch(pw, /\$|14\.99|119\.99|Save|Continue|gmail/, 'no prices and nothing to buy');
-  assert.match(pw, /Coming soon\. Sent for you/);
+  assert.doesNotMatch(pw, /Coming soon|Automatic WhatsApp reminders/, 'a feature that cannot be used yet is not advertised');
   assert.deepEqual(errors, []);
   await ctx.close();
 

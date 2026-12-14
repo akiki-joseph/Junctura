@@ -19,7 +19,7 @@
   --bg:#f3f4f8; --surface:#ffffff; --sunk:#e9eaf1; --line:#dcdee8; --text:#14151b; --muted:#5a5d70;
   --primary:#5b4bff; --primary-2:#3d2fd6; --on-primary:#ffffff; --primary-soft:#ecebff;
   --accent:#ff7a59; --accent-soft:#ffe8e1; --mint:#2ee6a6;
-  --ok:#0b7a53; --ok-soft:#d8f9ec; --warn:#9a5800; --warn-soft:#fdefd6; --bad:#d0344a; --bad-soft:#fde2e6;
+  --ok:#0b7a53; --ok-soft:#d8f9ec; --warn:#9a5800; --warn-soft:#fdefd6; --bad:#c02a40; --bad-soft:#fde2e6; --accent-ink:#b3401f;
   --chart-a:#5b4bff; --chart-b:#c7c9d9; --chart-c:#ff7a59;
   --ink:#14151b; --ink-2:#1e2030; --on-ink:#f3f4f8; --ink-muted:#8d90a6;
   --dial-track:#262838; --dial-sched:#8174ff; --dial-done:#2ee6a6; --dial-noshow:#ff6f7d; --dial-needle:#ff7a59;
@@ -33,7 +33,7 @@
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#0d0e13; --surface:#16171f; --sunk:#1e2030; --line:#2a2c3d; --text:#eceef6; --muted:#9a9db3;
   --primary:#8b7fff; --primary-2:#b9b2ff; --on-primary:#0d0b2e; --primary-soft:#24204d;
-  --accent:#ff8f73; --accent-soft:#3d221b;
+  --accent:#ff8f73; --accent-soft:#3d221b; --accent-ink:#ff8f73;
   --ok:#2ee6a6; --ok-soft:#0f3328; --warn:#f0b04f; --warn-soft:#352711; --bad:#ff7a88; --bad-soft:#3b1620;
   --chart-a:#8b7fff; --chart-b:#3a3d52; --chart-c:#ff8f73;
   --ink:#08090c; --ink-2:#14151d; --map-0:#2a2c3d;
@@ -43,7 +43,7 @@
 :root[data-theme="dark"]{
   --bg:#0d0e13; --surface:#16171f; --sunk:#1e2030; --line:#2a2c3d; --text:#eceef6; --muted:#9a9db3;
   --primary:#8b7fff; --primary-2:#b9b2ff; --on-primary:#0d0b2e; --primary-soft:#24204d;
-  --accent:#ff8f73; --accent-soft:#3d221b;
+  --accent:#ff8f73; --accent-soft:#3d221b; --accent-ink:#ff8f73;
   --ok:#2ee6a6; --ok-soft:#0f3328; --warn:#f0b04f; --warn-soft:#352711; --bad:#ff7a88; --bad-soft:#3b1620;
   --chart-a:#8b7fff; --chart-b:#3a3d52; --chart-c:#ff8f73;
   --ink:#08090c; --ink-2:#14151d; --map-0:#2a2c3d;
@@ -54,6 +54,11 @@
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--text);font-family:var(--f-body);font-size:15px;line-height:1.45;-webkit-tap-highlight-color:transparent}
 body.noscroll{overflow:hidden}
+/* The app is drawn under the phone's status bar. This strip keeps what scrolls up from showing through the clock and battery. */
+body::before{content:"";position:fixed;z-index:25;top:0;left:0;right:0;height:var(--sat);background:var(--bg);pointer-events:none}
+/* A long press on a button or a tab does its job; it does not select its label or bring up the browser's link menu. */
+a{-webkit-touch-callout:none}
+.nav,.btn,.seg,.chips,.icon-btn,.pad{-webkit-user-select:none;user-select:none}
 [hidden]{display:none!important}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -72,15 +77,15 @@ a{color:var(--primary)}
 .nav .add{justify-self:center;width:50px;height:50px;border-radius:17px;border:0;background:var(--primary);color:var(--on-primary);display:grid;place-items:center;box-shadow:0 6px 18px rgb(91 75 255/.45)}
 .nav .add:active{transform:scale(.95)}
 .nav .brand{display:none}
-.main{padding-block:calc(16px + var(--sat)) 120px;padding-left:max(16px,var(--sal));padding-right:max(16px,var(--sar))}
+.main{padding-block:calc(16px + var(--sat)) calc(120px + var(--sab));padding-left:max(16px,var(--sal));padding-right:max(16px,var(--sar))}
 .wrap{max-width:980px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
 @media (min-width:900px){
-  .nav{left:0;right:auto;top:0;bottom:0;width:232px;border-radius:0;display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:22px 14px;background:var(--ink);box-shadow:none}
+  .nav{left:0;right:auto;top:0;bottom:0;width:calc(232px + var(--sal));border-radius:0;display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:calc(22px + var(--sat)) 14px calc(22px + var(--sab)) calc(14px + var(--sal));background:var(--ink);box-shadow:none;overflow-y:auto}
   .nav a{flex-direction:row;gap:12px;padding:11px 12px;font-size:14.5px}
   .nav .add{order:-1;width:auto;height:auto;justify-self:stretch;border-radius:14px;padding:12px;margin-bottom:12px;display:flex;gap:8px;justify-content:center;font-weight:700;font-size:14.5px}
   .nav .add::after{content:"New session"}
   .nav .brand{order:-2;display:flex;align-items:center;gap:10px;padding:0 8px 20px;font-family:var(--f-display);font-weight:700;font-size:20px;color:var(--on-ink);letter-spacing:-.01em}
-  .main{margin-left:232px;padding-block:calc(28px + var(--sat)) 48px;padding-left:max(36px,var(--sal));padding-right:max(36px,var(--sar))}
+  .main{margin-left:calc(232px + var(--sal));padding-block:calc(28px + var(--sat)) calc(48px + var(--sab));padding-left:36px;padding-right:max(36px,var(--sar))}
 }
 .logo{width:32px;height:32px;border-radius:10px;background:#5b4bff;color:#fff;display:grid;place-items:center}
 
@@ -111,7 +116,7 @@ a{color:var(--primary)}
 .dial-center button{margin-top:6px;border:0;border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:700;background:rgb(255 255 255/.1);color:var(--on-ink)}
 .hero-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:6px}
 .hero-stats div{background:rgb(255 255 255/.06);border-radius:16px;padding:10px 12px;min-width:0}
-.hero-stats b{display:block;font-family:var(--f-display);font-size:19px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.hero-stats b{display:block;font-family:var(--f-display);font-size:19px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hero-stats span{font-size:11.5px;color:var(--ink-muted)}
 @media (min-width:760px){
   .today-hero{grid-template-columns:minmax(0,1fr) 320px;grid-template-rows:auto 1fr;padding:28px;column-gap:28px}
@@ -166,10 +171,10 @@ a{color:var(--primary)}
 .kpis{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
 @media (min-width:760px){.kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .kpi{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:3px;min-width:0}
-.kpi .v{font-family:var(--f-display);font-size:26px;font-weight:700;letter-spacing:-.025em;font-variant-numeric:tabular-nums;line-height:1.12;overflow-wrap:anywhere}
+.kpi .v{font-family:var(--f-display);font-size:26px;font-weight:700;letter-spacing:-.025em;font-variant-numeric:tabular-nums;line-height:1.12;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kpi .s{font-size:12.5px;color:var(--muted)}
 .kpi.hero{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
-.kpi.hero .eyebrow,.kpi.hero .s{color:var(--on-primary);opacity:.8}
+.kpi.hero .eyebrow,.kpi.hero .s{color:var(--on-primary);opacity:.92}
 .kpi.warn .v{color:var(--warn)}
 .goal{display:flex;gap:16px;align-items:center}
 .goal .ring{position:relative;width:108px;height:108px;flex:none}
@@ -199,12 +204,12 @@ a{color:var(--primary)}
 
 /* ---------- avatar ---------- */
 .av{width:40px;height:40px;border-radius:14px;display:grid;place-items:center;font-weight:700;font-size:14px;flex:none;
-  background:color-mix(in srgb,var(--hue) 16%,var(--surface));color:color-mix(in srgb,var(--hue) 78%,var(--text))}
+  background:color-mix(in srgb,var(--hue) 16%,var(--surface));color:color-mix(in srgb,var(--hue) 58%,var(--text))}
 .av.lg{width:60px;height:60px;border-radius:19px;font-size:21px}
 
 /* ---------- calendar ---------- */
 .cal-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.cal-head .ttl{flex:1;min-width:140px;font-family:var(--f-display);font-weight:700;font-size:22px;letter-spacing:-.02em}
+.cal-head .ttl{flex:1;min-width:140px;font-family:var(--f-display);font-weight:700;font-size:clamp(17px,5vw,22px);letter-spacing:-.02em}
 .cal-head .ttl small{display:block;font-family:var(--f-body);font-weight:500;font-size:13px;color:var(--muted);letter-spacing:0}
 .strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .strip button{border:0;background:transparent;border-radius:14px;padding:7px 0 8px;display:flex;flex-direction:column;align-items:center;gap:2px}
@@ -212,7 +217,7 @@ a{color:var(--primary)}
 .strip .dn{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;width:36px;height:36px;display:grid;place-items:center;border-radius:12px}
 .strip .dots{height:6px;display:flex;gap:2px}
 .strip .dots i{width:5px;height:5px;border-radius:50%;background:var(--primary)}
-.strip button.today .dn{color:var(--accent)}
+.strip button.today .dn{color:var(--accent-ink)}
 .strip button.on .dn{background:var(--ink);color:var(--on-ink)}
 :root[data-theme="dark"] .strip button.on .dn{background:var(--primary);color:var(--on-primary)}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .strip button.on .dn{background:var(--primary);color:var(--on-primary)}}
@@ -378,13 +383,13 @@ small.hint{display:block}.phprev.warn{color:var(--warn);font-weight:600}
 .sigbox.signed{border-style:solid}
 .sigpad{width:100%;height:auto;aspect-ratio:3/1;display:block;touch-action:none;cursor:crosshair}
 .sigbox .btn{position:absolute;top:6px;right:6px;color:#33415c}
-.sighint{position:absolute;bottom:10px;left:0;right:0;text-align:center;color:#9aa6bd;font-size:13px;pointer-events:none}
+.sighint{position:absolute;bottom:10px;left:0;right:0;text-align:center;color:#66718a;font-size:13px;pointer-events:none}
 .sigbox.signed .sighint{display:none}
 button.row[disabled]{opacity:.45}
 
 /* ---------- account ---------- */
 #auth-root{position:fixed;inset:0;z-index:85;overflow:auto;background:var(--ink)}
-.auth{min-height:100%;display:flex;align-items:center;justify-content:center;padding:calc(28px + var(--sat)) max(16px,var(--sal)) calc(28px + var(--sab));
+.auth{min-height:100%;display:flex;align-items:center;justify-content:center;padding:calc(28px + var(--sat)) max(16px,var(--sar)) calc(28px + var(--sab)) max(16px,var(--sal));
   background-image:radial-gradient(120% 70% at 100% 0%,rgb(91 75 255/.38),transparent 60%),radial-gradient(90% 60% at 0% 100%,rgb(46 230 166/.14),transparent 60%)}
 .auth-card{width:100%;max-width:420px;background:var(--surface);border-radius:26px;padding:24px;display:flex;flex-direction:column;gap:14px;box-shadow:0 20px 60px rgb(0 0 0/.35)}
 .auth-brand{display:flex;gap:12px;align-items:center}
@@ -401,7 +406,7 @@ button.row[disabled]{opacity:.45}
 .plan-row .info{flex:1 1 180px;min-width:0}
 .plan-row.pro{background:linear-gradient(120deg,var(--primary-soft),transparent)}
 .paywall{gap:16px}
-.pay-hero{position:relative;margin:-20px -18px 0;padding:28px 22px 24px;border-radius:26px 26px 0 0;background:var(--ink);color:#fff;text-align:center;overflow:hidden;
+.pay-hero{position:relative;margin:-29px calc(0px - max(18px,var(--sar))) 0 calc(0px - max(18px,var(--sal)));padding:34px max(22px,var(--sar)) 24px max(22px,var(--sal));border-radius:26px 26px 0 0;background:var(--ink);color:#fff;text-align:center;overflow:hidden;
   background-image:radial-gradient(90% 80% at 100% 0%,rgb(91 75 255/.55),transparent 62%),radial-gradient(70% 70% at 0% 100%,rgb(46 230 166/.18),transparent 60%)}
 .pay-hero h2{font-family:var(--f-display);font-size:26px;font-weight:700;letter-spacing:-.02em;margin:12px 0 6px}
 .pay-hero p{margin:0;color:#c9cbe0;font-size:15px}
@@ -435,8 +440,13 @@ button.row[disabled]{opacity:.45}
 .modal.in .scrim{opacity:1}
 .modal.in .sheet{transform:none;opacity:1}
 @media (min-width:640px){.modal{align-items:center}.sheet{border-radius:26px;max-height:88vh}}
+.sheet:focus{outline:none}
+.sheet,.lock,#auth-root{overscroll-behavior:contain}
+.sheet-actions{z-index:2}
 .sheet .grab{width:42px;height:5px;border-radius:5px;background:var(--line);margin:-8px auto 12px}
-.sheet-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:4px;position:sticky;bottom:-20px;background:var(--surface);padding-block:10px 0}
+/* The buttons stay at the foot of a long sheet. Their bar reaches down to the sheet's edge, over the strip the phone keeps
+   for its home bar, so nothing scrolls past underneath the buttons there. */
+.sheet-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:4px;position:sticky;bottom:calc(-20px - var(--sab));background:var(--surface);padding-block:10px var(--sab);margin-bottom:calc(0px - var(--sab))}
 .detail-top{display:flex;gap:12px;align-items:flex-start}
 .detail-top .stripe{width:5px;align-self:stretch;border-radius:4px;background:var(--svc)}
 .kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 14px;font-size:14px;margin:0}
@@ -456,13 +466,13 @@ button.row[disabled]{opacity:.45}
 .note:first-child{border-top:0}
 .note p{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .note .meta{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:12.5px;color:var(--muted)}
-.painchip{font-weight:700;border-radius:8px;padding:2px 7px;font-size:12px;background:var(--accent-soft);color:var(--accent)}
+.painchip{font-weight:700;border-radius:8px;padding:2px 7px;font-size:12px;background:var(--accent-soft);color:var(--accent-ink)}
 .note.void>p,.note.void .tagline,.note.void .painchip{text-decoration:line-through;color:var(--muted)}
 .note .tagline{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
 .note .tagline span{font-size:11.5px;font-weight:650;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--muted)}
 .note .audit{display:flex;gap:2px 10px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--muted);margin-top:6px}
 .note .audit .ic,.note .voidline .ic{display:inline;vertical-align:-2px}
-.note .audit button{border:0;background:none;padding:0;font:inherit;font-weight:650;color:var(--accent);text-decoration:underline}
+.note .audit button{border:0;background:none;padding:0;font:inherit;font-weight:650;color:var(--accent-ink);text-decoration:underline}
 .note .voidline{margin-top:6px;font-size:12.5px;font-weight:600;color:var(--bad)}
 .note .adden{margin-top:8px;padding:8px 10px;border-left:3px solid var(--accent);background:var(--sunk);border-radius:0 10px 10px 0;font-size:14px}
 .note .adden b{font-size:12px;color:var(--muted)}.note .adden p{margin:2px 0 0}
@@ -499,7 +509,7 @@ textarea.grow{resize:none;overflow:hidden;min-height:44px}
 .swatches input:checked + span{border-color:var(--text)}
 
 /* ---------- lock + toast ---------- */
-.lock{position:fixed;inset:0;z-index:80;background:var(--ink);color:var(--on-ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:calc(24px + var(--sat)) 24px calc(24px + var(--sab))}
+.lock{position:fixed;inset:0;z-index:80;background:var(--ink);color:var(--on-ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:calc(24px + var(--sat)) max(24px,var(--sar)) calc(24px + var(--sab)) max(24px,var(--sal))}
 .lock .muted{color:var(--ink-muted)}
 .lock{overflow:auto}.lock #pin-forgot{color:var(--ink-muted)}
 .pin-help{max-width:330px;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center;font-size:13.5px;color:var(--ink-muted)}.pin-help[hidden]{display:none}.pin-help p{margin:0}.pin-help b{color:var(--on-ink)}
@@ -514,8 +524,15 @@ textarea.grow{resize:none;overflow:hidden;min-height:44px}
 #toast{position:fixed;left:50%;bottom:calc(96px + var(--sab));transform:translateX(-50%) translateY(10px);z-index:90;background:var(--text);color:var(--bg);
   padding:10px 16px;border-radius:14px;font-weight:600;font-size:14px;opacity:0;pointer-events:none;transition:.2s;max-width:calc(100vw - 32px);text-align:center}
 #toast.on{opacity:1;transform:translateX(-50%)}
-@media (min-width:900px){#toast{bottom:40px}}
+@media (min-width:900px){#toast{bottom:calc(40px + var(--sab))}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* An iPhone zooms the whole page in when a field with text smaller than 16px gets the focus, and does not zoom back out.
+   So on iPhone every field is 16px (html.ios is set in the app; the @supports line covers the page opened in Safari). */
+html.ios input:not([type=checkbox]):not([type=range]):not([type=radio]),html.ios select,html.ios textarea{font-size:16px!important}
+/* An iPhone draws an empty date or time field lower than a filled one and centres its text: same height and left-aligned, like the other fields. */
+html.ios input[type=date],html.ios input[type=time]{min-height:44px;text-align:left}
+html.ios input::-webkit-date-and-time-value{text-align:left}
+@supports (-webkit-touch-callout:none){input:not([type=checkbox]):not([type=range]):not([type=radio]),select,textarea{font-size:16px!important}}
 </style>
 </head>
 <body>
@@ -772,7 +789,7 @@ function tidySettings(s){
     else if(typeof def[k]==='boolean')s[k]=s[k]==null?def[k]:!!s[k];
     else s[k]=s[k]==null?def[k]:String(s[k]);
   }
-  tNum(s,'invNext','nsn','taxRate','ww','consentVer');tStr(s,'docName','docTitle','docReg','docPhone','docEmail','docAddress','consent','country','trunk','msgLang','currencyCode','dateFmt','docTaxLabel','docTaxId','lang','tzSeen','noteMode','phrases','paper','docRegLabel','docFooter');tBool(s,'curAuto','countryAsked','noteAsk');
+  tNum(s,'invNext','nsn','taxRate','ww','consentVer');tStr(s,'docName','docTitle','docReg','docPhone','docEmail','docAddress','consent','country','trunk','msgLang','currencyCode','dateFmt','docTaxLabel','docTaxId','lang','tzSeen','noteMode','phrases','paper','docRegLabel','docFooter');tBool(s,'curAuto','countryAsked','noteAsk','calTold','notifHide');
   if(s.noteMode!=null&&s.noteMode!=='soap'&&s.noteMode!=='free')delete s.noteMode;
   if(s.paper!=null&&s.paper!=='a4'&&s.paper!=='letter')delete s.paper;
   if(s.docFooter!=null&&s.docFooter.length>300)s.docFooter=s.docFooter.slice(0,300);
@@ -887,8 +904,13 @@ function fmtTs(t){if(S.settings.clock==='24')return fmtT(t);let[h,m]=t.split(':'
 // Dates are written in English, day first ("Thu 10 Dec") or month first ("Thu, Dec 10"): the Dates setting. Data saved
 // before that setting existed has none and stays day first, as it always was.
 const dateLoc=()=>S.settings.dateFmt==='mdy'?'en-US':'en-GB';
-const fmtD=(s,o)=>pd(s).toLocaleDateString(dateLoc(),o||{weekday:'short',day:'numeric',month:'short'});
-const monthLabel=ym=>pd(ym+'-01').toLocaleDateString(dateLoc(),{month:'long',year:'numeric'});
+// Setting up a date formatter costs far more than using it, and a client list prints hundreds of dates: each kind of
+// formatter is made once and kept. The text is the same as toLocaleDateString gives (which stays as the fallback).
+const DATE_FMT=new Map(),DATE_DEF={weekday:'short',day:'numeric',month:'short'};
+function fmtD(s,o){o=o||DATE_DEF;const loc=dateLoc(),d=pd(s);
+  try{if('weekday'in o||'day'in o||'month'in o||'year'in o){const k=loc+JSON.stringify(o);let f=DATE_FMT.get(k);if(!f)DATE_FMT.set(k,f=new Intl.DateTimeFormat(loc,o));return f.format(d)}}catch(e){}
+  return d.toLocaleDateString(loc,o)}
+const monthLabel=ym=>fmtD(ym+'-01',{month:'long',year:'numeric'});
 // at: the moment the text will be read (a scheduled reminder is written now but sent later); without it, now
 // relDay: 'today', 'tomorrow', 'yesterday' or '' (a code to decide with); relLabel: the words to show
 function relDay(s,at){const d=at?ymd(new Date(at)):today();return s===d?'today':s===addDays(d,1)?'tomorrow':s===addDays(d,-1)?'yesterday':''}
@@ -900,7 +922,7 @@ function whenText(ms){const d=new Date(ms),r=relDay(ymd(d));return(r?window.t(RE
    With a currency code (every new install; older data once a currency is picked in Settings) amounts are written the way
    the practice's country writes them: sign, separators and the right number of decimals (none for yen, three for dinars).
    Without a code, the therapist's own symbol is used exactly as before. Stored amounts are never changed by this. */
-const NUM_LOC={},CUR_FMT={};
+const NUM_LOC={},CUR_FMT={},OWN_FMT={cents:new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}),whole:new Intl.NumberFormat('en-US',{maximumFractionDigits:0})};
 // English-style numbers where the country's own writing would bring another script into an English screen
 function numLoc(){const c=S.settings.country||'';if(c in NUM_LOC)return NUM_LOC[c];let out='en-US';
   if(c)try{const L=new Intl.Locale('und-'+c).maximize();out=['Latn','Cyrl','Grek'].includes(L.script)?L.language+'-'+c:'en-'+c;new Intl.NumberFormat(out)}catch(e){out='en-US'}
@@ -913,7 +935,7 @@ function curFmt(short){const code=S.settings.currencyCode;if(typeof code!=='stri
 const curDec=()=>{const f=curFmt();if(!f)return 2;const d=f.resolvedOptions().maximumFractionDigits;return d>=0&&d<=4?d:2};
 // a newly entered or newly worked-out amount, rounded to what the currency has (stored amounts are left alone)
 const rMoney=n=>{const p=Math.pow(10,curDec());return Math.round((+n||0)*p)/p};
-function money(n){n=+n||0;const f=curFmt();if(f){const v=Math.abs(n);return(n<0?'−':'')+(Number.isInteger(rMoney(v))?curFmt('whole'):f).format(v)}const c=esc(S.settings.currency||'$');const v=Math.abs(n).toLocaleString('en-US',Math.round(n*100)%100?{minimumFractionDigits:2,maximumFractionDigits:2}:{maximumFractionDigits:0});const neg=n<0?'−':'';return /^[A-Za-z.]{2,}$/.test(c)?neg+v+' '+c:neg+c+v}
+function money(n){n=+n||0;const f=curFmt();if(f){const v=Math.abs(n);return(n<0?'−':'')+(Number.isInteger(rMoney(v))?curFmt('whole'):f).format(v)}const c=esc(S.settings.currency||'$');const v=(Math.round(n*100)%100?OWN_FMT.cents:OWN_FMT.whole).format(Math.abs(n));const neg=n<0?'−':'';return /^[A-Za-z.]{2,}$/.test(c)?neg+v+' '+c:neg+c+v}
 function moneyShort(n){n=+n||0;const f=curFmt('k');
   if(f){if(Math.abs(n)<10000)return money(Math.round(n));const parts=f.formatToParts(Math.round(Math.abs(n)/100)/10);let last=-1;parts.forEach((p,i)=>{if(p.type==='integer'||p.type==='fraction')last=i});
     return(n<0?'−':'')+parts.map((p,i)=>p.value+(i===last?'k':'')).join('')}
@@ -948,6 +970,12 @@ const pkgDebt=pk=>Math.max(0,rMoney((+pk.price||0)-sum(S.appts.filter(a=>a.pkg==
 const owedPkgs=cid=>{const out=[];for(const c of S.clients)if((!cid||c.id===cid)&&c.packages)for(const pk of c.packages)if(pk.paid===false){const owed=pkgDebt(pk);if(owed>0)out.push({c,pk,owed})}return out};
 const payBadge=a=>countsIncome(a)?(isPaid(a)?`<span class="badge b-paid">Paid</span>`:a.paid?`<span class="badge b-unpaid">Package unpaid</span>`:`<span class="badge b-unpaid">Unpaid</span>`):'';
 const isNative=()=>!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
+// Two rules for the two kinds of phone. Whether a feature is offered goes by whether its plugin is in this copy of the
+// app (CALP, SMSP, LNP): the iPhone app has no calendar and no SMS part. Only the wording goes by the kind of phone.
+const isIos=()=>isNative()&&!!window.Capacitor.getPlatform&&window.Capacitor.getPlatform()==='ios';
+const notifPath=()=>isIos()?'iPhone Settings → Notifications → Junctura':'phone Settings → Apps → Junctura → Notifications';
+const shareApps=()=>isIos()?'WhatsApp, Mail, Files, Print':'WhatsApp, email, Drive, print';
+if(isIos())document.documentElement.classList.add('ios');
 // The version people see in the stores. Keep it the same as "version" in package.json (tests/local.test.js checks).
 // The build number comes from www/build.js, which the build workflows write; the web copy has none.
 const VERSION='1.0.0';
@@ -1015,8 +1043,20 @@ function periodRange(p){
   if(p==='last'){const lm=addMonths(m,-1);return{from:lm+'-01',to:lm+'-'+pad(dim(lm)),label:'in '+monthLabel(lm)}}
   return{from:m+'-01',to:m+'-'+pad(dim(m)),label:'this month'};
 }
+// While a screen is drawn, each client's sessions are looked up in an index built once for that drawing (one pass over
+// all sessions instead of one pass per client). The index lives only for the duration of indexed(): nothing is kept
+// between drawings, so a change made anywhere in the app can never be read from a stale copy.
+let IDX=null;
+function indexed(f){
+  if(IDX)return f();
+  IDX=new Map();
+  try{for(const a of S.appts){let L=IDX.get(a.clientId);if(!L)IDX.set(a.clientId,L=[]);L.push(a)}
+    for(const L of IDX.values())L.sort(byTime);
+    return f()}finally{IDX=null}
+}
+const apptsOf=id=>IDX?(IDX.get(id)||[]).slice():S.appts.filter(a=>a.clientId===id).sort(byTime);    // one client's sessions, oldest first
 function clientStats(id){
-  const A=S.appts.filter(a=>a.clientId===id).sort(byTime);
+  const A=apptsOf(id);
   const t=today(),n=nowMin();
   const inc=A.filter(countsIncome);
   const upcoming=A.filter(a=>a.status==='scheduled'&&(a.date>t||(a.date===t&&toMin(a.time)+(+a.duration)>=n)));
@@ -1037,9 +1077,33 @@ function route(){const h=decodeURIComponent(location.hash.slice(1))||'today';con
 function go(h){if(location.hash==='#'+h){render();window.scrollTo(0,0)}else location.hash=h}
 window.addEventListener('hashchange',()=>{UI.histAll=false;if(route().tab==='calendar')UI.scrollCal=true;render();window.scrollTo(0,0)});
 
+// A figure in a small tile is never broken over two lines ("$60.9" / "0"): when it is too wide for its tile (a long
+// amount, a narrow phone, larger text set on the phone) its type is made smaller until it fits.
+function fitText(sel,min=10){
+  for(const el of document.querySelectorAll(sel)){el.style.fontSize='';el.style.fontFamily='';
+    if(el.scrollWidth<=el.clientWidth)continue;
+    const full=parseFloat(getComputedStyle(el).fontSize),shrink=to=>{let px=full;el.style.fontSize='';while(px>to&&el.scrollWidth>el.clientWidth){px-=1;el.style.fontSize=px+'px'}};
+    shrink(Math.max(min,Math.round(full*.7)));
+    if(el.scrollWidth>el.clientWidth){el.style.fontFamily='var(--f-body)';shrink(min)}}      // still too wide: the narrower text face
+}
+// Larger text. Android's web view already scales the app's text with the font size chosen in the phone's settings. An
+// iPhone's does not, so the app reads the size the system gives its "body" text (17 at the standard setting) and makes
+// its own text larger by the same factor, up to one and a half times. Smaller-than-standard settings change nothing.
+function textScale(k){
+  if(k==null){if(!isIos())return;
+    try{const p=document.createElement('span');p.style.cssText='font:-apple-system-body;position:absolute;visibility:hidden';p.textContent='x';document.body.appendChild(p);
+      k=parseFloat(getComputedStyle(p).fontSize)/17;p.remove()}catch(e){return}}
+  k=Math.min(1.5,Math.max(1,Math.round((+k||1)*20)/20));
+  const v=Math.round(k*100)+'%',st=document.documentElement.style;
+  if(st.getPropertyValue('--text-scale')===String(k))return;
+  st.setProperty('--text-scale',String(k));st.webkitTextSizeAdjust=v;st.textSizeAdjust=v;
+  if(typeof stack!=='undefined'&&!stack.length&&$('#app').firstChild)render();
+}
 /* ================= render ================= */
-function render(){
-  const r=route();
+let DRAWN='';                                   // the day the screen was last drawn on
+function render(){indexed(draw)}
+function draw(){
+  const r=route();DRAWN=today();
   if(document.documentElement.lang!==uiLang())document.documentElement.lang=uiLang();
   const tabs=[['today','home','Today'],['calendar','cal','Calendar'],['clients','users','Clients'],['money','wallet','Money'],['setup','gear','Settings']];
   const active=r.tab==='client'||r.tab==='library'?'clients':(tabs.some(t=>t[0]===r.tab)?r.tab:'today');
@@ -1062,6 +1126,7 @@ function render(){
   </nav>
   <main class="main"><div class="wrap"><div id="alerts">${alertsHtml()}</div>${body}</div></main>`;
   if(r.tab==='calendar')mountCal();
+  fitText('.hero-stats b,.kpi .v');
   if(window.PhysioAnim)PhysioAnim.watch($('#app'));
   document.querySelectorAll('.adh[id^="adh-"]').forEach(b=>progAdherence(b.id.slice(4)));
 }
@@ -1117,7 +1182,7 @@ function viewToday(){
       <div><b>${money(earnedToday)}</b><span>${bookedToday?'+'+money(bookedToday)+' to come':'earned today'}</span></div>
       <div><b>${tomorrow}</b><span>booked tomorrow</span></div></div>
   </section>`;
-  out+=trialBanner()+countryBanner()+tzBanner();
+  out+=trialBanner()+countryBanner()+tzBanner()+notifBanner();
   if(backupDue)out+=`<div class="banner">${ic('alert')}<div style="flex:1;min-width:0"><b>${lastB?'Last backup was '+Math.round((pd(t)-pd(lastB))/864e5)+' days ago':'Your data has no backup yet'}</b><span class="small">${signedIn()?'Your data is saved in your account as well as on this phone. A backup file is one more copy that you keep yourself.':'Everything is saved on this phone only. Send a backup file to your email or Drive in case the phone is lost.'}</span></div><button class="btn sm" data-act="exportBackup">Back up</button></div>`;
   if(review.length)out+=`<section class="card"><div class="card-head"><div><h2 class="h2">How did these go?</h2><div class="muted small">${review.length} past session${review.length>1?'s':''} still marked as booked. Mark them so your income is right.</div></div>
     ${review.length>1?`<button class="btn sm ok" data-act="reviewAllDone">${ic('check',16)} All done & paid</button>`:''}</div>
@@ -1141,8 +1206,8 @@ function viewToday(){
   out+=`<div class="grid2"><section class="card chart"><div class="card-head"><h2 class="h2">Last 6 months</h2>
       <div class="legend"><span><i style="background:var(--chart-a)"></i>Income</span><span><i style="background:var(--chart-b)"></i>Expenses</span><span><i style="background:var(--chart-c);border-radius:50%"></i>Profit</span></div></div>${chart6()}</section>
     ${insights(ps,P)}</div>`;
-  if(!hasData)out+=`<section class="card"><div class="empty"><div class="h2">Start with your bookings</div><p>Add your next appointments with +, or bring them over from Google or Outlook calendar.</p>
-    <div class="btn-row" style="justify-content:center"><button class="btn primary" data-act="newAppt">${ic('plus',16)} Book a session</button><button class="btn" data-act="importCal">${ic('down',16)} Import from my calendar</button><button class="btn ghost" data-act="loadDemo">Try sample data</button></div></div></section>`;
+  if(!hasData)out+=`<section class="card"><div class="empty"><div class="h2">Start with your bookings</div><p>Add your next appointments with +, or bring them over from the calendar you use now.</p>
+    <div class="btn-row" style="justify-content:center"><button class="btn primary" data-act="newAppt">${ic('plus',16)} Book a session</button><button class="btn" data-act="importCal">${ic('down',16)} ${CALP()?'Import from my calendar':'Import a calendar file'}</button><button class="btn ghost" data-act="loadDemo">Try sample data</button></div></div></section>`;
   return out;
 }
 function arcPath(cx,cy,r,a0,a1){const p=a=>[cx+r*Math.sin(a*Math.PI/180),cy-r*Math.cos(a*Math.PI/180)];const[x0,y0]=p(a0),[x1,y1]=p(a1);
@@ -1195,7 +1260,7 @@ function insights(ps,P){
   const seen=ps.done+ps.noshow;
   const nsr=seen?Math.round(ps.noshow/seen*100):0;
   const avg=ps.done?ps.income/ps.inc.length:0;
-  const newC=S.clients.filter(c=>{const f=S.appts.filter(a=>a.clientId===c.id&&a.status!=='cancelled').sort(byTime)[0];return f&&f.date>=P.from&&f.date<=P.to}).length;
+  const newC=S.clients.filter(c=>{const f=apptsOf(c.id).find(a=>a.status!=='cancelled');return f&&f.date>=P.from&&f.date<=P.to}).length;
   const wd={};ps.A.filter(a=>a.status==='done').forEach(a=>{const k=pd(a.date).getDay();wd[k]=(wd[k]||0)+1});
   const busy=Object.entries(wd).sort((a,b)=>b[1]-a[1])[0];
   const names=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
@@ -1348,7 +1413,7 @@ function calStep(n){
 function viewClients(){
   return`<div class="page-head"><div><h1 class="h1">Clients</h1><div class="muted">${S.clients.length} on file</div></div>
     <div class="btn-row"><a class="btn" href="#library">${ic('move',16)} Exercise library</a><button class="btn primary" data-act="newClient">${ic('plus',16)} New client</button></div></div>
-    <div class="search fld">${ic('search',18)}<input id="client-q" type="search" placeholder="Search by name, phone or condition" value="${esc(UI.q)}" data-input="clientSearch" autocomplete="off"></div>
+    <div class="search fld">${ic('search',18)}<input id="client-q" type="search" aria-label="Search clients" placeholder="Search by name, phone or condition" value="${esc(UI.q)}" data-input="clientSearch" autocomplete="off"></div>
     <section class="card" style="padding-block:6px"><div class="list" id="client-list">${clientList()}</div></section>`;
 }
 function clientList(){
@@ -1460,6 +1525,19 @@ function viewMoney(){
 }
 
 /* ================= SETTINGS ================= */
+// The phone's own calendar is reached through a plugin that only the Android app has. Without it (iPhone, browser) the
+// card offers what works everywhere: bringing appointments over from a calendar file.
+function calendarCard(){
+  const s=S.settings;
+  if(!CALP())return`<section class="card set-list" id="cal-card"><div><h2 class="h2">Bring in your calendar</h2><div class="muted small">Appointments you already have in another calendar become sessions here</div></div>
+    <div class="btn-row"><button class="btn primary" data-act="importIcs">${ic('down',16)} Import a calendar file (.ics)</button></div>
+    <p class="hint">Most calendars can save a copy as an .ics file (look for Export on their website). Send that file to this ${isNative()?'phone':'device'}${isIos()?' and save it to Files':''}, then pick it here. Appointments from the last 12 months and the next 12 are listed, and you choose what to add. Nothing is copied twice.</p></section>`;
+  return`<section class="card set-list" id="cal-card"><div><h2 class="h2">Phone calendar</h2><div class="muted small">Sessions go into your Google calendar, so they also show in Gmail and on your computer</div></div>
+    <label class="chk"><input type="checkbox" id="set-calSync" data-change="calSync" ${s.calSync?'checked':''}> Add my sessions to the calendar automatically</label>
+    ${s.calSync?`<div class="svc-row" style="border:0;padding:0"><span class="info"><b>${esc(s.calName||'No calendar chosen')}</b><div class="muted small">New, moved and cancelled sessions update there by themselves</div></span><button class="btn sm" data-act="pickCal">Change</button></div>`:''}
+    <div class="btn-row"><button class="btn primary" data-act="importCal">${ic('down',16)} Import from phone calendar</button><button class="btn" data-act="importIcs">From a file (.ics)</button></div>
+    <p class="hint">Import reads the appointments already in your calendar, from the last 12 months and the next 12, and adds them here. Nothing is copied twice.</p></section>`;
+}
 function viewSettings(){
   const s=S.settings;
   const fld=(k,label,type='text',extra='')=>`<label class="fld"><span>${label}</span><input id="set-${k}" type="${type}" value="${esc(s[k])}" data-change="setting" data-k="${k}" ${extra}></label>`;
@@ -1504,7 +1582,7 @@ function viewSettings(){
     ${reminderOwn()||(String(s.reminder||'').trim()===OLD_REMINDER&&reminderTpl()!==MSG[msgLang()].reminder)?`<div><button type="button" class="btn sm ghost" data-act="remStd" style="padding-left:0">Use the standard wording in ${esc(MSG[msgLang()].label)}</button></div>`:''}`}</section>
   <section class="card set-list"><div><h2 class="h2">Invoices, letters and consent</h2><div class="muted small">Printed at the top of receipts, invoices and letters to doctors</div></div>
     <div class="r2">${fld('docName','Name on documents','text',`placeholder="${esc(s.therapist||'e.g. Alex Martin')}"`)}${fld('docTitle','Title','text','placeholder="e.g. Physiotherapist"')}</div>
-    <div class="r2">${fld('docReg','Registration number','text','placeholder="Licence or registration no."')}${fld('docRegLabel','Printed before it','text','placeholder="Reg." maxlength="24"')}</div>
+    <div class="r2">${fld('docReg','Registration number','text','placeholder="Licence number"')}${fld('docRegLabel','Printed before it','text','placeholder="Reg." maxlength="24"')}</div>
     ${fld('docPhone','Phone','tel','data-input="phonePrev"')}
     ${phonePrev('set-docPhone',s.docPhone)}
     ${fld('docEmail','Email','email')}
@@ -1526,17 +1604,13 @@ function viewSettings(){
     ${Object.keys(T).length?`<label class="fld"><span>${t('Language of the app')}</span><select id="set-lang" data-change="setting" data-k="lang"><option value="en">English</option>${Object.keys(T).map(l=>`<option value="${esc(l)}" ${uiLang()===l?'selected':''}>${esc(typeof T[l]._name==='string'?T[l]._name:l)}</option>`).join('')}</select></label>`:''}
     <label class="fld"><span>Theme</span><select id="set-theme" data-change="setting" data-k="theme"><option value="auto" ${s.theme==='auto'?'selected':''}>Same as phone</option><option value="light" ${s.theme==='light'?'selected':''}>Light</option><option value="dark" ${s.theme==='dark'?'selected':''}>Dark</option></select></label></section>
   </div>
-  <section class="card set-list"><div><h2 class="h2">Phone calendar</h2><div class="muted small">Sessions go into your Google calendar, so they also show in Gmail and on your computer</div></div>
-    <label class="chk"><input type="checkbox" id="set-calSync" data-change="calSync" ${s.calSync?'checked':''}> Add my sessions to the calendar automatically</label>
-    ${s.calSync?`<div class="svc-row" style="border:0;padding:0"><span class="info"><b>${esc(s.calName||'No calendar chosen')}</b><div class="muted small">New, moved and cancelled sessions update there by themselves</div></span><button class="btn sm" data-act="pickCal">Change</button></div>`:''}
-    <div class="btn-row"><button class="btn primary" data-act="importCal">${ic('down',16)} Import from phone calendar</button><button class="btn" data-act="importIcs">From a file (.ics)</button></div>
-    <p class="hint">Import reads the appointments already in your calendar, from the last 12 months and the next 12, and adds them here. Nothing is copied twice.</p></section>
+  ${calendarCard()}
   <section class="card set-list"><div><h2 class="h2">Backup</h2><div class="muted small">${s.lastBackup?'Last backup '+esc(fmtD(s.lastBackup,{day:'numeric',month:'long',year:'numeric'})):'No backup yet'}. ${signedIn()?'Your data is saved in your account and on this phone.':'Your data is stored on this phone only.'}</div></div>
     <div class="btn-row">
       <button class="btn primary" data-act="exportBackup">${ic('up',16)} Back up now</button>
       <button class="btn" data-act="restoreBackup">${ic('down',16)} Restore a backup</button>
       <button class="btn" data-act="exportCsv">${ic('down',16)} Export spreadsheet</button></div>
-    <p class="hint">Back up sends a file you can save to Google Drive, email to yourself or keep in WhatsApp. Restore it on a new phone to get everything back.</p>
+    <p class="hint">Back up ${isNative()?'sends':'downloads'} a file you can save to ${isIos()?'Files or iCloud Drive':'Google Drive'}, email to yourself or keep in WhatsApp. Restore it on a new phone to get everything back.</p>
     <p class="hint" id="store-used">Junctura uses ${(STORED/1e6).toFixed(STORED<95e3?2:1)} MB of about ${STORE_MAX/1e6} MB of storage on this phone.${STORED>STORE_WARN?' That is almost full.':''}</p></section>
   <section class="card set-list"><h2 class="h2">Sample data</h2>
     <p class="hint">${S.appts.some(a=>a.demo)?'The app holds sample clients and sessions. Remove them before you start for real; your own entries stay.':'Load made-up clients and sessions to see how the app works.'}</p>
@@ -1551,13 +1625,31 @@ const stack=[];let ignorePops=0;
 function openModal(html,mount){
   const el=document.createElement('div');el.className='modal';
   el.innerHTML=`<div class="scrim" data-act="close"></div><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div><div class="sheet-body">${html}</div></div>`;
-  $('#modal-root').appendChild(el);const entry={el,after:null};stack.push(entry);document.body.classList.add('noscroll');
+  // For a keyboard or a screen reader a sheet is a dialog: it takes the focus (the sheet itself, so no phone keyboard
+  // pops up), is named by its heading, keeps Tab inside it, and the page behind cannot be reached until it closes.
+  const entry={el,after:null,from:document.activeElement};
+  $('#modal-root').appendChild(el);stack.push(entry);document.body.classList.add('noscroll');$('#app').inert=true;
   if(useHistory)history.pushState({m:stack.length},'');
   requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.add('in')));
-  mount&&mount(el);if(window.PhysioAnim)PhysioAnim.watch(el);return el;
+  mount&&mount(el);sheetName(el);if(window.PhysioAnim)PhysioAnim.watch(el);
+  const sh=el.querySelector('.sheet');sh.tabIndex=-1;if(!el.contains(document.activeElement))try{sh.focus({preventScroll:true})}catch(e){}
+  return el;
 }
-function replaceModal(html,mount){const t=stack[stack.length-1];if(!t)return openModal(html,mount);const b=t.el.querySelector('.sheet-body');b.innerHTML=html;t.el.querySelector('.sheet').scrollTop=0;mount&&mount(t.el);if(window.PhysioAnim)PhysioAnim.watch(t.el);return t.el}
-function finalize(){const t=stack.pop();if(!t)return;clearTimeout(t.timer);t.el.classList.remove('in');setTimeout(()=>t.el.remove(),200);if(!stack.length)document.body.classList.remove('noscroll');t.after&&t.after()}
+let sheetN=0;
+function sheetName(el){const sh=el.querySelector('.sheet'),h=sh.querySelector('h2,.h2');if(h){if(!h.id)h.id='sheet-h'+(++sheetN);sh.setAttribute('aria-labelledby',h.id)}else sh.removeAttribute('aria-labelledby')}
+function replaceModal(html,mount){const t=stack[stack.length-1];if(!t)return openModal(html,mount);const b=t.el.querySelector('.sheet-body');b.innerHTML=html;t.el.querySelector('.sheet').scrollTop=0;mount&&mount(t.el);sheetName(t.el);if(window.PhysioAnim)PhysioAnim.watch(t.el);return t.el}
+function finalize(){const t=stack.pop();if(!t)return;clearTimeout(t.timer);t.el.classList.remove('in');setTimeout(()=>t.el.remove(),200);if(!stack.length){document.body.classList.remove('noscroll');$('#app').inert=false}
+  // back to the button that opened the sheet (never into a text field: that would bring up the phone's keyboard)
+  const f=t.from;if(f&&f.isConnected&&/^(BUTTON|A)$/.test(f.tagName)&&t.el.contains(document.activeElement))try{f.focus({preventScroll:true})}catch(e){}
+  t.after&&t.after()}
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Tab'||!stack.length)return;
+  const sh=stack[stack.length-1].el.querySelector('.sheet'),a=document.activeElement;
+  const F=[...sh.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])')].filter(x=>x.offsetParent!==null);
+  if(!F.length){e.preventDefault();return}
+  if(!sh.contains(a)||a===sh){e.preventDefault();F[e.shiftKey?F.length-1:0].focus();return}
+  if(e.shiftKey&&a===F[0]){e.preventDefault();F[F.length-1].focus()}else if(!e.shiftKey&&a===F[F.length-1]){e.preventDefault();F[0].focus()}
+});
 function closeModal(after){const t=stack[stack.length-1];if(!t){after&&after();return}t.after=after||null;
   if(useHistory){history.back();t.timer=setTimeout(()=>{if(stack[stack.length-1]===t){ignorePops++;finalize()}},450)}else finalize()}
 window.addEventListener('popstate',()=>{if(ignorePops>0){ignorePops--;return}if(stack.length)finalize()});
@@ -1597,7 +1689,7 @@ function apptDetail(a){
     ${a.sms?`<dt>Reminder</dt><dd style="color:${a.sms.ok?'var(--ok)':'var(--bad)'}">${a.sms.ok?'SMS sent':'SMS not sent'} ${esc((d=>(relDay(d)?relLabel(d).toLowerCase():'on '+fmtD(d)))(ymd(new Date(a.sms.at))))} at ${fmtT(pad(new Date(a.sms.at).getHours())+':'+pad(new Date(a.sms.at).getMinutes()))}${a.sms.ok?'':' · '+esc(a.sms.error)}</dd>`:''}<dt>Length</dt><dd>${+a.duration||0} min</dd>${c?.phone?`<dt>Phone</dt><dd>${esc(c.phone)}</dd>`:''}${a.notes?`<dt>Notes</dt><dd style="font-weight:500;white-space:pre-wrap">${esc(a.notes)}</dd>`:''}</dl>
   <div class="btn-row">
     ${c?.phone?`<a class="btn soft" href="${waHref(c.phone,reminderText(a))}" data-ext target="_blank" rel="noopener">${ic('chat',16)} Remind</a><a class="btn soft" href="${telHref(c.phone)}" data-ext>${ic('phone',16)} Call</a>`:''}
-    ${c?.phone&&countsIncome(a)&&isPaid(a)&&a.kind!=='clinic'?`<a class="btn soft" href="${waHref(c.phone,receiptText(a))}" data-ext target="_blank" rel="noopener">${ic('wallet',16)} Receipt</a>`:''}
+    ${c?.phone&&countsIncome(a)&&isPaid(a)&&a.kind!=='clinic'?`<a class="btn soft" href="${waHref(c.phone,receiptText(a))}" data-ext target="_blank" rel="noopener">${ic('chat',16)} Send receipt</a>`:''}
     ${billable(a)?`<button class="btn soft" data-act="invoiceAppt" data-id="${esc(a.id)}">${ic('wallet',16)} ${invOf(a)?esc(invOf(a).no):isPaid(a)?'Receipt':'Invoice'}</button>`:''}
     <button class="btn soft" data-act="newNote" data-client="${esc(a.clientId)}" data-appt="${esc(a.id)}">${ic('note',16)} Note</button>
     <button class="btn" data-act="rebook" data-id="${esc(a.id)}">${ic('repeat',16)} Book again</button>
@@ -1741,7 +1833,7 @@ function apptForm(a,isNew){
   return`<form class="form" data-form="appt" data-id="${esc(a.id||'')}" autocomplete="off"${a.id?` data-place="${esc(a.placeId)}" data-kind="${a.kind==='clinic'?'clinic':'private'}" data-pct="${keptPct(a)}"`:''}>
   <div class="card-head" style="margin:0"><h2 class="h2">${isNew?'New appointment':'Edit appointment'}</h2><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   <div class="fld"><span>Client</span><div class="ac">
-    <input id="f-client" name="clientName" required value="${esc(c?.name||'')}" placeholder="Search or type a new name" data-input="clientAc" class="inp" autocomplete="off">
+    <input id="f-client" name="clientName" aria-label="Client" required value="${esc(c?.name||'')}" placeholder="Search or type a new name" data-input="clientAc" class="inp" autocomplete="off">
     <input type="hidden" name="clientId" id="f-clientId" value="${a.clientId||''}"><div class="ac-list" id="ac-list" hidden></div></div></div>
   <div id="f-alerts">${clinAlerts(c)}</div>
   <label class="fld" id="f-phone-wrap" ${c||!isNew?'hidden':''}><span>Phone <i>(new client)</i></span><input id="f-phone" name="phone" type="tel" inputmode="tel" data-input="phonePrev">${phonePrev('f-phone','')}</label>
@@ -1826,7 +1918,7 @@ function noteForm(n){
   return`<form class="form" data-form="note" data-id="${esc(n.id||'')}" data-client="${esc(n.clientId)}" data-appt="${esc(n.apptId||'')}">
   <div class="card-head" style="margin:0"><div><h2 class="h2">${n.id?'Edit note':'Treatment note'}</h2><div class="muted small">${esc(getClient(n.clientId)?.name||'')}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   <label class="fld"><span>Date</span><input id="n-date" type="date" name="date" value="${n.date}" required></label>
-  <div class="fld"><span>Pain score (0 = none, 10 = worst)</span><div class="pain"><input id="n-pain" type="range" name="pain" min="0" max="10" step="1" value="${n.pain===''||n.pain==null?5:n.pain}" data-input="painOut" ${n.pain===''||n.pain==null?'data-unset="1"':''}><output id="n-pain-out">${n.pain===''||n.pain==null?'–':n.pain+'/10'}</output></div>
+  <div class="fld"><span>Pain score (0 = none, 10 = worst)</span><div class="pain"><input id="n-pain" type="range" name="pain" aria-label="Pain score, 0 to 10" min="0" max="10" step="1" value="${n.pain===''||n.pain==null?5:n.pain}" data-input="painOut" ${n.pain===''||n.pain==null?'data-unset="1"':''}><output id="n-pain-out">${n.pain===''||n.pain==null?'–':n.pain+'/10'}</output></div>
     <label class="chk small" style="font-weight:500"><input type="checkbox" id="n-nopain" name="nopain" ${n.pain===''||n.pain==null?'checked':''}> Not recorded</label></div>
   <label class="fld"><span>Note <button type="button" class="btn sm ghost" data-act="soap" style="padding:0 4px;font-size:12px">Insert S/O/A/P headings</button></span><textarea id="n-text" name="text" rows="7" required placeholder="What the client reported, what you found, what you did, the plan and home exercises">${esc(n.text||'')}</textarea></label>
   <div class="sheet-actions">${n.id?`<button type="button" class="btn bad icon" data-act="deleteNote" data-id="${esc(n.id)}" aria-label="Delete note">${ic('trash',16)}</button><span style="flex:1"></span>`:''}<button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('check',16)} Save</button></div></form>`;
@@ -1947,8 +2039,10 @@ const ACT={
       Object.assign(pl,{name:q('#o-place').value.trim()||pl.name||'Clinic',cut:Math.min(100,Math.max(0,+q('#o-cut').value||0)),fee:Math.max(0,rMoney(q('#o-fee').value))})}
     s.onboarded=true;if(el.dataset.demo)loadDemo();save();closeModal();render()},
 };
+let searchT=null;
 const INPUT={
-  clientSearch:el=>{UI.q=el.value;$('#client-list').innerHTML=clientList()},
+  // the list is redrawn when the typing pauses, not on every letter
+  clientSearch:el=>{UI.q=el.value;clearTimeout(searchT);searchT=setTimeout(()=>{const l=$('#client-list');if(l)l.innerHTML=indexed(clientList)},120)},
   clientAc:el=>{$('#f-clientId').value='';const exact=S.clients.find(c=>c.name.toLowerCase()===el.value.trim().toLowerCase());if(exact)$('#f-clientId').value=exact.id;$('#f-alerts').innerHTML=clinAlerts(exact);$('#f-phone-wrap').hidden=!!exact||!el.value.trim()||el.closest('form').dataset.id!=='';acRender(el.value)},
   split:()=>updateSplit(),
   painOut:el=>{$('#n-pain-out').textContent=el.value+'/10';$('#n-nopain').checked=false},
@@ -1974,7 +2068,7 @@ const CHANGE={
     if(k==='startHour'&&S.settings.endHour<=v)S.settings.endHour=Math.min(24,v+1);if(k==='endHour'&&S.settings.startHour>=v)S.settings.startHour=Math.max(0,v-1);
     save();if(k==='theme')applyTheme();if(k!=='reminder'&&k!=='therapist'&&k!=='cc')render();
     if(k==='remindMode'&&v==='sms'&&isNative()){smsAsk().then(ok=>{render();toast(ok?'Saved. Reminders go out by SMS automatically':'SMS not allowed. You get the WhatsApp notification instead')})}
-    else if(k==='remindBefore'&&v!=='0'&&isNative())askNotifPermission().then(ok=>{toast(ok?'Saved. You’ll get a notification '+(v==='eve'?'the evening before':'before each session'):'Allow notifications for Junctura in the phone settings')});else toast('Saved')},
+    else if(k==='remindBefore'&&v!=='0'&&isNative()&&!autoRemindOn()){S.settings.notifAsked=true;delete S.settings.notifHide;saveQuiet();askNotifPermission().then(ok=>{scheduleSync();toast(ok?'Saved. You’ll get a notification '+(v==='eve'?'the evening before':'before each session'):'Notifications are off for Junctura. Allow them in '+notifPath())})}else toast('Saved')},
   svcPick:el=>{const s=getSvc(el.value);$('#f-dur').value=s.duration;if(getPlace($('#f-place').value).own||$('#f-kind').value!=='clinic')$('#f-price').value=s.price;CHANGE.conflict();updateSplit()},
   placePick:el=>{const pl=getPlace(el.value);if(pl.own)$('#f-kind').value='private';if(!pl.own&&$('#f-kind').value==='clinic')$('#f-price').value=pl.fee;updateSplit()},
   kindPick:el=>{const pl=getPlace($('#f-place').value);$('#f-price').value=el.value==='clinic'?pl.fee:getSvc($('#f-service').value).price;updateSplit()},
@@ -1984,7 +2078,7 @@ const CHANGE={
 document.addEventListener('click',e=>{
   if(!e.target.closest('.ac')){const l=$('#ac-list');if(l)l.hidden=true}
   const ext=e.target.closest('a[data-ext]');
-  if(ext&&isNative()){e.preventDefault();location.href=ext.getAttribute('href');return}
+  if(ext&&isNative()){e.preventDefault();openExt(ext.getAttribute('href'));return}
   const el=e.target.closest('[data-act]');if(!el)return;
   const f=ACT[el.dataset.act];if(f){if(el.tagName==='A')e.preventDefault();f(el,e)}
 });
@@ -2023,6 +2117,7 @@ const FORMS={
     save();closeModal();
     if(route().tab==='calendar'){UI.calDate=base.date}
     render();toast(count>1?`${count} sessions booked for ${c.name}`:`Booked ${c.name}, ${relLabel(base.date)} ${fmtT(base.time)}`);
+    setTimeout(notifOffer,700);
   },
   client:(f,fd)=>{
     const o={};for(const k of['name','phone','email','dob','gender','condition','referral','address','notes'])o[k]=String(fd.get(k)||'').trim();
@@ -2304,9 +2399,18 @@ ACT.impGo=()=>{
   }
   S.settings.lastPlace=pl.id;S.settings.onboarded=true;save();closeModal();render();toast(`Imported ${L.length} appointments and ${nc} new clients`);
 };
+// Before Android asks for the calendar permission the app says in its own words what it reads and writes, and why, and
+// the user agrees (Google Play asks this of apps that hold health data). Once per phone; after that the action runs at once.
+function calTell(then){
+  if(S.settings.calTold){then();return}
+  ask('Junctura and your phone’s calendar',`<span id="cal-tell">Junctura uses the calendar on this phone for two things, and only when you ask for them.<br><br><b>Import.</b> It reads the events of the last 12 months and the next 12 (title, time, place and description) and lists them. The ones you choose become sessions in Junctura, like sessions you type in yourself. The others are not kept.<br><br><b>Adding your sessions.</b> If you switch it on, each session is written into the calendar you pick, with the client’s name, the service, the place, the phone number and the session’s remark. Your calendar account may then show it on your other devices.<br><br>Next, the phone asks you to allow access to the calendar.</span>`,
+    [{label:'Continue',run:()=>{S.settings.calTold=true;saveQuiet();return then}}]);
+}
+ACT.importCal=()=>CALP()?calTell(importFromPhone):pickFile('ics');
+ACT.pickCal=()=>calTell(pickCalendar);
 async function importFromPhone(){
   const P=CALP();
-  if(!P){toast('This works in the installed app. Here, use "From a file".');return}
+  if(!P){pickFile('ics');return}
   try{
     if(!(await P.requestAccess()).granted){toast('Allow calendar access: phone Settings → Apps → Junctura → Permissions → Calendar');return}
     toast('Reading your calendar…');
@@ -2637,7 +2741,24 @@ async function progLink(c){
   return await progPublish(c)?`${SITE}p/#t=${c.program.token}`:`${SITE}p/#d=${b64url(progPayload(c))}`}
 function progMessage(c,link){const p=c.program,M=MSG[msgLang()],me=S.settings.docName||S.settings.therapist||'';
   return`${msgTidy(fill(M.program,{name:firstName(c),link}))}\n\n${fill(M.often,{freq:msgFreq(p.freq)})}.${p.note?`\n${p.note}`:''}\n${M.stop}${me?`\n${me}`:''}`}
+// The one way out of the app to another one (WhatsApp, the phone, mail, the store, a web page). In the installed app the
+// link is given to the web view as a navigation away from the app's own pages; Capacitor does not load it but hands it to
+// the system, on Android and on iPhone alike, so no extra plugin is needed. In a browser it opens in a new tab.
 function openExt(url){if(isNative()){location.href=url;return}const w=window.open(url,'_blank');if(w)w.opener=null;else location.href=url}
+// An iPhone hands a link to another app only while this app is really in front; a link opened a moment too early is
+// dropped without a word. A tapped notification arrives while the app is still coming forward, so its jump waits here.
+const APPP=()=>isNative()&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App;
+function whenActive(f){
+  const front=()=>!document.hidden&&document.hasFocus();
+  let done=false,h=null,timer=null;
+  const run=()=>{if(done)return;done=true;clearTimeout(timer);document.removeEventListener('visibilitychange',chk);window.removeEventListener('focus',chk);
+    if(h&&h.then)h.then(x=>x&&x.remove&&x.remove(),()=>{});setTimeout(f,300)};
+  const chk=()=>{if(front())run()};
+  if(front()){run();return}
+  document.addEventListener('visibilitychange',chk);window.addEventListener('focus',chk);
+  const A=APPP();if(A&&A.addListener)try{h=A.addListener('appStateChange',s=>{if(s&&s.isActive)run()})}catch(e){}
+  timer=setTimeout(run,1500);                 // the phone gave no sign: try anyway; the session sheet with its Remind button is open as well
+}
 ACT.progSend=async el=>{if(!needPro('pages'))return;const c=getClient(el.dataset.id);el.disabled=true;
   try{const link=await progLink(c);openExt(waHref(c.phone,progMessage(c,link)));if(!link.includes('#t='))toast('Sent with the program inside the link (no cloud connection)')}
   finally{el.disabled=false;setTimeout(render,600)}};
@@ -2743,7 +2864,7 @@ function noteForm(n){
   return`<form class="form" data-form="note" data-id="${esc(n.id||'')}" data-client="${esc(n.clientId)}" data-appt="${esc(n.apptId||'')}">
   <div class="card-head" style="margin:0"><div><h2 class="h2">${n.id?'Edit note':'Treatment note'}</h2><div class="muted small">${esc([c?.name,sn?'Session '+sn:''].filter(Boolean).join(' · '))}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   <label class="fld"><span>Date</span><input id="n-date" type="date" name="date" value="${esc(n.date)}" required></label>
-  <div class="fld"><span>Pain score (0 = none, 10 = worst)</span><div class="pain"><input id="n-pain" type="range" name="pain" min="0" max="10" step="1" value="${unset?5:+n.pain}" data-input="painOut" ${unset?'data-unset="1"':''}><output id="n-pain-out">${unset?'–':+n.pain+'/10'}</output></div>
+  <div class="fld"><span>Pain score (0 = none, 10 = worst)</span><div class="pain"><input id="n-pain" type="range" name="pain" aria-label="Pain score, 0 to 10" min="0" max="10" step="1" value="${unset?5:+n.pain}" data-input="painOut" ${unset?'data-unset="1"':''}><output id="n-pain-out">${unset?'–':+n.pain+'/10'}</output></div>
     <label class="chk small" style="font-weight:500"><input type="checkbox" id="n-nopain" name="nopain" ${unset?'checked':''}> Not recorded</label></div>
   <div class="note-bar"><div class="seg" role="tablist" aria-label="Layout of the note"><button type="button" data-act="noteMode" data-v="soap" class="${soap?'on':''}">SOAP</button><button type="button" data-act="noteMode" data-v="free" class="${soap?'':'on'}">Free text</button></div>
     <select id="n-tpl" name="tpl" data-change="noteTpl" aria-label="Template"><option value="">Template</option>${NOTE_TPL.map(t=>`<option value="${t.id}" ${n.tpl===t.id?'selected':''}>${esc(t.name)}</option>`).join('')}</select>
@@ -2927,7 +3048,7 @@ const ROM_NAMES=['Knee flexion','Knee extension','Hip flexion','Hip abduction','
 function planSessions(c,p=c.plan){
   if(!p)return{done:0,list:[]};
   const end=p.status==='discharged'&&p.dischargedAt?p.dischargedAt:'9';
-  const list=S.appts.filter(a=>a.clientId===c.id&&a.status==='done'&&a.date>=(p.start||'0')&&a.date<=end).sort(byTime);
+  const list=apptsOf(c.id).filter(a=>a.status==='done'&&a.date>=(p.start||'0')&&a.date<=end);
   return{done:list.length,list};
 }
 function sessionNo(a){
@@ -2997,8 +3118,8 @@ function planForm(c){
   return`<form class="form" data-form="plan" data-id="${esc(c.id)}">
   <div class="card-head" style="margin:0"><div><h2 class="h2">${next?'New plan of care':'Plan of care'}</h2><div class="muted small">${esc(c.name)}${next?' · the discharged plan is kept under Previous episodes':''}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   <label class="fld"><span>Diagnosis / working impression</span><input id="pl-diag" name="diag" value="${esc(p.diag||c.condition||'')}" placeholder="e.g. Right patellofemoral pain"></label>
-  <div class="r3"><label class="fld"><span>Start</span><input id="pl-start" type="date" name="start" value="${p.start||today()}"></label>
-  <label class="fld"><span>Sessions</span><input id="pl-total" type="number" min="1" name="total" value="${+p.total||8}" inputmode="numeric"></label>
+  <label class="fld"><span>Start</span><input id="pl-start" type="date" name="start" value="${p.start||today()}"></label>
+  <div class="r2"><label class="fld"><span>Sessions planned</span><input id="pl-total" type="number" min="1" name="total" value="${+p.total||8}" inputmode="numeric"></label>
   <label class="fld"><span>Review every <i>(sessions)</i></span><input id="pl-every" type="number" min="0" name="every" value="${+(p.every??6)||0}" inputmode="numeric"></label></div>
   <label class="fld"><span>Goals <i>(one per line)</i></span><textarea id="pl-goals" name="goals" rows="4" placeholder="Climb stairs without pain in 4 weeks&#10;Return to 5 km running by March">${esc((p.goals||[]).map(g=>g.t).join('\n'))}</textarea></label>
   <details class="more" id="pl-more" ${[p.icd,p.side,p.onset,p.surgeryAt,p.refName,p.refContact,+p.reviewWeeks].some(Boolean)?'open':''}><summary><span>More details <i>code, side, dates, referrer, review by date</i></span></summary><div class="in">
@@ -3380,7 +3501,7 @@ function docSheetHtml(){
     ${D.top||''}
     ${show.map((u,i)=>`<img src="${u}" alt="Page ${i+1} of ${n}" style="width:100%;border-radius:12px;border:1px solid var(--line);background:#fff">`).join('')}
     ${n>show.length?`<p class="hint" style="margin:0">Pages ${show.length+1} to ${n} are in the PDF.</p>`:''}
-    <p class="hint" style="margin:0">${D.hint?D.hint+' ':''}${isNative()?'The PDF opens in the share menu (WhatsApp, email, Drive, print).':'In the installed app the PDF opens in the share menu (WhatsApp, email, Drive). Here it is downloaded.'}</p>
+    <p class="hint" style="margin:0">${D.hint?D.hint+' ':''}${isNative()?`The PDF opens in the share menu (${shareApps()}).`:'In the app on a phone the PDF opens in the share menu (WhatsApp, email, Drive). Here it is downloaded.'}</p>
     <div class="sheet-actions" style="flex-wrap:wrap">${D.actions||''}<button type="button" class="btn primary" data-act="docSend">${ic('up',16)} ${esc(D.send||(isNative()?'Share PDF':'Download PDF'))}</button></div></div>`;
 }
 function docSheet(name,doc,o={}){DOC={name:safeName(name),doc,...o};openModal(docSheetHtml())}
@@ -3555,7 +3676,7 @@ ACT.exportClient=el=>{const c=getClient(el.dataset.id);if(!c)return;
   openModal(`<div class="form"><div class="card-head" style="margin:0"><div><h2 class="h2">Export this client’s record</h2><div class="muted small">${esc(c.name)}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
     <p class="muted" style="margin:0">For a client who asks for a copy of their record, or for the clinician who takes over. It holds the details, clinical alerts, plans of care, every treatment note with who wrote and signed it, measurements, body chart, home program, consent, sessions and invoices.</p>
     <div class="list"><button class="row" data-act="exportClientPdf" data-id="${esc(c.id)}"><div class="info"><b>PDF to read or print</b><span>Pages with your name and details at the top</span></div>${ic('right',18)}</button>
-      <button class="row" data-act="exportClientJson" data-id="${esc(c.id)}"><div class="info"><b>Data file</b><span>The same record as a .json file another program can read</span></div>${ic('right',18)}</button></div>
+      <button class="row" data-act="exportClientJson" data-id="${esc(c.id)}"><div class="info"><b>Data file</b><span style="white-space:normal">The same record as a .json file another program can read</span></div>${ic('right',18)}</button></div>
     <p class="hint" style="margin:0">The file holds health information. Send it only to the client or to someone they agreed to, and by a way you trust.</p></div>`)};
 ACT.exportClientPdf=async el=>{const c=getClient(el.dataset.id);if(!c||el.disabled)return;el.disabled=true;
   try{const doc=await renderDoc(recordDoc(c));closeModal(()=>docSheet(recordFile(c,'pdf'),doc))}catch(e){el.disabled=false;toast('Could not make the record: '+(e&&e.message||e))}};
@@ -3694,7 +3815,7 @@ function sb(){if(!SB&&cloudOn())SB=window.supabase.createClient(CFG.supabaseUrl,
 const SYNC_KEY='physiodesk.sync';
 const CLOUD_KINDS=DATA_KINDS;
 // Settings that belong to one phone, not to the account
-const DEVICE_SETTINGS=['pinHash','autoLock','theme','calSync','calId','calName','notifAsked','smsAsked','remindMode','remindBefore','lastBackup','onboarded','lastPlace','orphansDone','tzSeen','lang'];
+const DEVICE_SETTINGS=['pinHash','autoLock','theme','calSync','calId','calName','notifAsked','smsAsked','remindMode','remindBefore','lastBackup','onboarded','lastPlace','orphansDone','tzSeen','lang','calTold','notifHide'];
 const DEVICE_APPT_FIELDS=['calEventId','calSig','calCal','sms'];
 function loadSync(){try{const s=JSON.parse(localStorage.getItem(SYNC_KEY));if(s&&typeof s==='object')return{uid:'',lastPull:'',...s,hashes:s.hashes&&typeof s.hashes==='object'?s.hashes:{}}}catch(e){}return{uid:'',lastPull:'',hashes:{}}}
 let SYNC=loadSync();
@@ -3716,7 +3837,7 @@ function localRecords(){
 }
 // MASS_OK: the user has just confirmed a large deletion in plain words (erase everything, replace by a backup, delete a client).
 // HELD: an upload that would delete a large part of the account is waiting for the user's answer.
-let MASS_OK=false,HELD=null,MERGE_ASKED=false;
+let MASS_OK=false,HELD=null,MERGE_ASKED=false,PUSHED=null;
 async function pushChanges(){
   keepTimeZone();
   const cur=localRecords(),rows=[],uid=SESSION.user.id;let dels=0;
@@ -3820,8 +3941,11 @@ async function cloudSync(){
       SYNC.first=false;delete SYNC.local;syncSaved();
       await pushChanges();
     }else{
-      const was=SYNC.lastPull;
-      await pushChanges();changed=await pullChanges();pulled=true;
+      // Uploading starts by comparing every record with what the account holds. When nothing was saved on this phone
+      // since the last complete comparison, there is nothing to find and it is skipped; the download still runs.
+      const was=SYNC.lastPull,mark=+S.rev||0;
+      if(!(PUSHED&&PUSHED.rev===mark&&PUSHED.sync===SYNC)||HELD||MASS_OK){PUSHED=null;await pushChanges();if((+S.rev||0)===mark)PUSHED={rev:mark,sync:SYNC}}
+      changed=await pullChanges();pulled=true;
       if(changed){S=migrate(S);saveQuiet()}
       if(changed||SYNC.lastPull!==was||SYNC.rev!==(+S.rev||0))syncSaved();
     }
@@ -4100,12 +4224,12 @@ function paywallHtml(){
   }else if(storeBuild())buy=note(t('This copy of Junctura cannot take payments'),t('Install the latest version from {store} to subscribe.',{store:storeName()}));
   else{
     const where=platform()==='android'||!CFG.revenuecatKeyIos?t('the Google Play version'):CFG.revenuecatKey?t('the Google Play and App Store versions'):t('the App Store version');
-    buy=note(t('Pro is sold in {where}',{where}),t('This copy of Junctura cannot take payments. From {monthly} or {yearly}; the price in your country may differ. Write to {email} to upgrade.',{monthly:PLAN_PRICES.monthly.replace(' / ',' a '),yearly:PLAN_PRICES.annual.replace(' / ',' a '),email:'<a href="mailto:junctura.app@gmail.com">junctura.app@gmail.com</a>'}));
+    buy=note(t('Pro is sold in {where}',{where}),t('This copy of Junctura cannot take payments. From {monthly} or {yearly}; the price in your country may differ. Write to {email} to upgrade.',{monthly:PLAN_PRICES.monthly.replace(' / ',' a '),yearly:PLAN_PRICES.annual.replace(' / ',' a '),email:'<a href="mailto:junctura.app@gmail.com" data-ext>junctura.app@gmail.com</a>'}));
   }
   return`<div class="form paywall">
     <div class="pay-hero"><button type="button" class="btn icon ghost pay-x" data-act="close" aria-label="${esc(t('Close'))}">${ic('x')}</button>
       <span class="logo pay-logo">${jmark(26)}</span><h2>Junctura Pro</h2><p>${why?esc(why)+' ':''}${t('Run your whole practice from your phone.')}</p></div>
-    <ul class="pay-list">${PRO_FEATURES.map(([i,h,d])=>`<li><span class="pay-ic">${ic(i,18)}</span><span><b>${t(h)}</b><span>${i==='chat'&&!autoRemindLive()?t('Coming soon.')+' ':''}${i==='users'?t('The Free plan has up to {n}',{n:FREE_CLIENTS}):t(d)}</span></span></li>`).join('')}</ul>
+    <ul class="pay-list">${PRO_FEATURES.filter(f=>f[0]!=='chat'||autoRemindLive()).map(([i,h,d])=>`<li><span class="pay-ic">${ic(i,18)}</span><span><b>${t(h)}</b><span>${i==='users'?t('The Free plan has up to {n}',{n:FREE_CLIENTS}):t(d)}</span></span></li>`).join('')}</ul>
     ${buy}
   </div>`;
 }
@@ -4186,7 +4310,7 @@ function subWarning(){
 function trialBanner(){
   if(!cloudOn()||!sellingLive()||!trialOn()||storePro())return'';
   const end=tms(PROFILE.trial_ends),n=trialLeft();if(n>5||PLAN.seen.trialHide===today())return'';
-  return`<div class="banner" id="trial-banner">${ic('info')}<div style="flex:1;min-width:0"><b>Your free trial ends ${n<=1?'within a day':'in '+n+' days'}, on ${esc(fmtD(ymd(new Date(end)),{weekday:'long',day:'numeric',month:'long'}))}</b><span class="small">After that you continue on the Free plan: up to ${FREE_CLIENTS} clients, and everything you entered stays. Unlimited clients, exercise pages, documents and automatic reminders are part of Junctura Pro.</span>
+  return`<div class="banner" id="trial-banner">${ic('info')}<div style="flex:1;min-width:0"><b>Your free trial ends ${n<=1?'within a day':'in '+n+' days'}, on ${esc(fmtD(ymd(new Date(end)),{weekday:'long',day:'numeric',month:'long'}))}</b><span class="small">After that you continue on the Free plan: up to ${FREE_CLIENTS} clients, and everything you entered stays. Unlimited clients, exercise pages${autoRemindLive()?', documents and automatic reminders':' and documents'} are part of Junctura Pro.</span>
     <div class="btn-row" style="margin-top:8px"><button class="btn sm" data-act="openPaywall">See Pro</button><button class="btn sm ghost" data-act="trialHide">Not now</button></div></div></div>`;
 }
 ACT.trialHide=()=>{PLAN.seen.trialHide=today();savePlan();render()};
@@ -4656,9 +4780,50 @@ async function syncReminders(){
     body:c?.phone?'Tap to open WhatsApp with the reminder ready to send.':'This client has no phone number saved.',
     schedule:{at:new Date(t),allowWhileIdle:true},extra:{apptId:a.id}}})});
 }
-async function askNotifPermission(){const L=LNP();if(!L)return false;try{let p=await L.checkPermissions();if(p.display!=='granted')p=await L.requestPermissions();return p.display==='granted'}catch(e){return false}}
+// notifState: what the phone says about notifications for this app ('granted', 'denied', 'prompt' = not asked yet; '' = not known)
+let notifState='';
+async function notifCheck(){const L=LNP();if(!L)return notifState='';try{notifState=String((await L.checkPermissions()).display||'')}catch(e){notifState=''}return notifState}
+async function askNotifPermission(){const L=LNP();if(!L)return false;try{let p=await L.checkPermissions();if(p.display!=='granted')p=await L.requestPermissions();notifState=String(p.display||'');return p.display==='granted'}catch(e){return false}}
+// this phone reminds by a notification (not the server, not an SMS the phone sends by itself)
+const localRemOn=()=>!!LNP()&&String(S.settings.remindBefore||'0')!=='0'&&!autoRemindOn()&&!(S.settings.remindMode==='sms'&&SMSP()&&smsGranted);
+const remWhen=()=>{const v=String(S.settings.remindBefore);return v==='eve'?'the evening before each session':v==='30'?'30 minutes before each session':(+v/60)+' hour'+(+v>60?'s':'')+' before each session'};
+// Asked once, in the app's own words, right after the first session is booked: that is when a reminder starts to mean something.
+function notifOffer(){
+  if(!localRemOn()||S.settings.notifAsked||notifState==='granted'||notifState==='denied'||notifState===''||stack.length)return;
+  S.settings.notifAsked=true;saveQuiet();
+  openModal(`<div class="form" id="notif-ask"><h2 class="h2">Get a reminder before each session?</h2>
+    <p class="muted" style="margin:0">Junctura can notify you ${remWhen()}. Tap the notification and WhatsApp opens with the reminder for your client ready to send. Next, the phone asks you to allow notifications.</p>
+    <div class="sheet-actions"><button class="btn ghost" data-act="close">Not now</button><button class="btn primary" data-act="notifAllow">Allow notifications</button></div></div>`);
+}
+ACT.notifAllow=()=>{S.settings.notifAsked=true;saveQuiet();
+  const go=async()=>{const ok=await askNotifPermission();scheduleSync();if(!stack.length)render();
+    toast(ok?'You’ll get a notification '+remWhen():'Notifications are off for Junctura. Allow them in '+notifPath())};
+  if(stack.length&&$('#notif-ask'))closeModal(go);else go()};
+ACT.notifHide=()=>{S.settings.notifHide=true;saveQuiet();render()};
+// Today: reminders are switched on, but the phone may not show them
+function notifBanner(){
+  if(!localRemOn()||!notifState||notifState==='granted'||S.settings.notifHide)return'';
+  const t=today();if(!S.appts.some(a=>a.status==='scheduled'&&!a.demo&&a.date>=t))return'';
+  const denied=notifState==='denied';
+  return`<div class="banner" id="notif-banner">${ic('alert')}<div style="flex:1;min-width:0"><b>${denied?'Your session reminders cannot be shown':'Allow notifications to get your session reminders'}</b><span class="small">${denied?`Notifications are off for Junctura on this phone. Allow them in ${notifPath()}. Until then, the reminders to send are listed here on Today.`:`Junctura notifies you ${remWhen()}, so you can message the client on WhatsApp with one tap.`}</span>
+    <div class="btn-row" style="margin-top:8px">${denied?'':`<button class="btn sm" data-act="notifAllow">Allow</button>`}<button class="btn sm ghost" data-act="notifHide">${denied?'Hide':'Not now'}</button></div></div></div>`;
+}
+// Android's Back button (and the back swipe). Sheets close first; on any other screen it goes back; on Today, the main
+// screen, it leaves the app the way Android apps do (to the background, nothing is lost). Without this listener Capacitor
+// swallows Back on the main screen. iPhone has no such button and never sends the event.
+function backButton(){
+  const A=APPP();if(!A||!A.addListener)return;
+  try{A.addListener('backButton',ev=>{
+    const leave=()=>{try{(A.minimizeApp||A.exitApp).call(A)}catch(e){}};
+    if(LOCKED){leave();return}
+    if(stack.length){closeModal();return}
+    if(!$('#auth-root').hidden){leave();return}
+    if(route().tab==='today'){leave();return}
+    if(ev&&ev.canGoBack)history.back();else go('today');
+  })}catch(e){}
+}
 async function pickCalendar(){
-  const P=CALP();if(!P){toast('This works in the installed app.');return}
+  const P=CALP();if(!P){toast('This works in the Android app.');return}
   try{
     if(!(await P.requestAccess()).granted){toast('Allow calendar access: phone Settings → Apps → Junctura → Permissions → Calendar');return}
     const r=await P.listCalendars();
@@ -4669,10 +4834,9 @@ async function pickCalendar(){
       <div class="sheet-actions"><button class="btn ghost" data-act="close">Cancel</button></div></div>`);
   }catch(e){toast('Could not read the calendars: '+(e&&e.message||e))}
 }
-ACT.pickCal=()=>pickCalendar();
 ACT.smsAllow=()=>smsAsk().then(ok=>{render();scheduleSync();toast(ok?'Reminders will go out by SMS':'Allow SMS for Junctura: phone Settings → Apps → Junctura → Permissions → SMS')});
 ACT.smsTest=async()=>{
-  const P=SMSP();if(!P){toast('This works in the installed app.');return}
+  const P=SMSP();if(!P){toast('Automatic SMS works in the Android app installed from the Junctura website.');return}
   const num=$('#sms-test').value.trim();if(!num){toast('Type your own number first');return}
   if(!await smsAsk()){toast('Allow SMS for Junctura first');render();return}
   const fake={clientId:'',date:addDays(today(),1),time:'10:00',placeId:'own'};
@@ -4680,15 +4844,14 @@ ACT.smsTest=async()=>{
   const r=await P.sendNow({phone:smsNumber(num),text});
   toast(r.ok?'Test SMS sent. Check your messages':'Not sent: '+(r.error||'unknown reason'));
 };
-ACT.importCal=()=>importFromPhone();
 ACT.calChosen=el=>{const changedCal=String(S.settings.calId)!==el.dataset.id;S.settings.calId=el.dataset.id;S.settings.calName=el.dataset.name+(el.dataset.acc&&el.dataset.acc!==el.dataset.name?' · '+el.dataset.acc:'');S.settings.calSync=true;
   save();closeModal();render();toast(changedCal?'Your sessions will be added to '+el.dataset.name:'Calendar kept')};
 CHANGE.calSync=el=>{
   if(!el.checked){S.settings.calSync=false;save();render();toast('Sessions are no longer added to the calendar');return}
-  if(!CALP()){el.checked=false;toast('This works in the installed app.');return}
+  if(!CALP()){el.checked=false;toast('This works in the Android app.');return}
   el.checked=false;
   if(S.settings.calId){S.settings.calSync=true;save();render();toast('Sessions will be added to '+S.settings.calName);return}
-  pickCalendar();
+  calTell(pickCalendar);
 };
 
 /* ================= sample data ================= */
@@ -4790,6 +4953,7 @@ try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().
 if(!cloudOn())cleanOrphans();
 applyTheme();
 keepTimeZone();
+textScale();
 render();
 const cloudMode=bootCloud();
 if(S.settings.pinHash)lockNow();
@@ -4798,15 +4962,24 @@ if(LNP()){
   LNP().addListener('localNotificationActionPerformed',ev=>{
     const a=S.appts.find(x=>x.id===(ev&&ev.notification&&ev.notification.extra&&ev.notification.extra.apptId));if(!a)return;
     // behind the lock screen a tap opens nothing: it waits until the PIN is in
+    // The session's sheet opens first (unless something else is open): if the jump to WhatsApp does not happen, its Remind
+    // button is right there, and it is what the therapist comes back to after sending.
     whenUnlocked(()=>{const c=getClient(a.clientId);
-      if(c&&c.phone)setTimeout(()=>{location.href=waHref(c.phone,reminderText(a))},400);else{go('today');openModal(apptDetail(a))}});
+      if(!stack.length){if(route().tab!=='today')go('today');openModal(apptDetail(a))}
+      if(c&&c.phone)whenActive(()=>openExt(waHref(c.phone,reminderText(a))))});
   });
-  if(!S.settings.notifAsked&&String(S.settings.remindBefore)!=='0'){S.settings.notifAsked=true;saveQuiet();setTimeout(askNotifPermission,1500)}
+  // The permission is not asked at start-up: it is asked when reminders are first used (a session is booked, or the
+  // reminder setting is changed), and Today says so while reminders are on but cannot be shown.
+  notifCheck().then(s=>{if(s&&s!=='granted'&&route().tab==='today')softRender()});
 }
+backButton();
 if(SMSP()){smsCheck().then(ok=>{if(!ok&&S.settings.remindMode==='sms'&&!S.settings.smsAsked&&!S.settings.pinHash){S.settings.smsAsked=true;saveQuiet();setTimeout(()=>smsAsk().then(()=>scheduleSync()),2500)}});takeSmsLog()}
 scheduleSync();
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){takeSmsLog();smsCheck().then(scheduleSync)}});
-setInterval(()=>{if(!stack.length&&route().tab!=='setup'&&!document.hidden&&document.activeElement?.tagName!=='INPUT')render()},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){textScale();takeSmsLog();smsCheck().then(scheduleSync);
+  const was=notifState;notifCheck().then(s=>{if(s!==was){scheduleSync();if(route().tab==='today')softRender()}})}});
+// Once a minute the screens that show the time of day are redrawn (Today's dial and lists, the calendar's "now" line);
+// the others only when the date has changed.
+setInterval(()=>{if(document.hidden)return;const tab=route().tab;if(tab==='today'||tab==='calendar'||(tab!=='setup'&&DRAWN!==today()))softRender()},60000);
 }
 boot();
 </script>
