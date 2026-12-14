@@ -6,7 +6,8 @@ set -euo pipefail
 APP="$1"; VERSION="$2"; BUILD="$3"
 P="$APP/Info.plist"
 fail() { echo "::error::$1"; exit 1; }
-get() { plutil -extract "$1" raw -o - "$P" 2>/dev/null || true; }
+# prints the value at a key path, or nothing when it is not there (plutil writes its error text to the output)
+get() { local v; if v=$(plutil -extract "$1" raw -o - "$P" 2>/dev/null); then echo "$v"; fi; }
 
 [ -f "$P" ] || fail "No app was built at $APP."
 [ "$(get CFBundleIdentifier)" = "com.junctura.app" ] || fail "Wrong app id: '$(get CFBundleIdentifier)'."

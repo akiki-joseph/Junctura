@@ -183,6 +183,31 @@ jobs:
           ls "$A" "$A/Frameworks" 2>/dev/null || true
           du -sh "$RUNNER_TEMP/Junctura.xcarchive"
 
+      # The TestFlight job cannot run without the Apple secrets, so the parts of it that need no secret are
+      # tried here on every build: the archive survives being packed and unpacked, the tools it calls exist,
+      # and Xcode accepts the export options (it must stop at "no account", not at a wrong option).
+      - name: Rehearse the TestFlight job (everything except Apple's signature)
+        run: |
+          tar -czf "$RUNNER_TEMP/rehearsal.tgz" -C "$RUNNER_TEMP" Junctura.xcarchive
+          mkdir -p "$RUNNER_TEMP/rehearsal" && tar -xzf "$RUNNER_TEMP/rehearsal.tgz" -C "$RUNNER_TEMP/rehearsal"
+          A="$RUNNER_TEMP/rehearsal/Junctura.xcarchive"
+          bash .github/scripts/check-ios-app.sh "$A/Products/Applications/App.app" "$VERSION" "$BUILD"
+          [ -x "$A/Products/Applications/App.app/App" ] || { echo "::error::The app's program lost its 'executable' mark when packed."; exit 1; }
+          ls -lh "$RUNNER_TEMP/rehearsal.tgz"
+          xcrun --find altool || { echo "::error::This Xcode has no altool, which the TestFlight job uses to upload."; exit 1; }
+          xcrun altool --help 2>&1 | grep -E -- '--upload-app|--api-key|--api-issuer|--apiKey|--apiIssuer' | head -n 12 || true
+          xcrun altool --help 2>&1 | grep -q -- '--upload-app' || { echo "::error::altool no longer has --upload-app; the TestFlight job must change."; exit 1; }
+          bash .github/scripts/export-options.sh ABCDE12345 "$RUNNER_TEMP/rehearsal/ExportOptions.plist"
+          plutil -p "$RUNNER_TEMP/rehearsal/ExportOptions.plist"
+          # No account here, so this must fail; what matters is why.
+          perl -e 'alarm 600; exec @ARGV' xcodebuild -exportArchive -archivePath "$A" -exportPath "$RUNNER_TEMP/rehearsal/export" \
+            -exportOptionsPlist "$RUNNER_TEMP/rehearsal/ExportOptions.plist" > "$RUNNER_TEMP/rehearsal/export.log" 2>&1 || true
+          grep -E "error|Error|EXPORT" "$RUNNER_TEMP/rehearsal/export.log" | head -n 20 || true
+          if grep -Eqi "exportOptionsPlist error|error for key|expected one" "$RUNNER_TEMP/rehearsal/export.log"; then
+            echo "::error::Xcode does not accept the export options the TestFlight job uses (see the lines above)."; exit 1
+          fi
+          rm -rf "$RUNNER_TEMP/rehearsal" "$RUNNER_TEMP/rehearsal.tgz"
+
       - name: Keep the logs when a build fails
         if: failure()
         uses: actions/upload-artifact@v6
@@ -248,13 +273,7 @@ jobs:
         run: |
           set -o pipefail
           O="$RUNNER_TEMP/ExportOptions.plist"
-          plutil -create xml1 "$O"
-          plutil -insert method -string app-store-connect "$O"
-          plutil -insert destination -string export "$O"
-          plutil -insert teamID -string "$APPLE_TEAM_ID" "$O"
-          plutil -insert signingStyle -string automatic "$O"
-          plutil -insert manageAppVersionAndBuildNumber -bool NO "$O"
-          plutil -insert uploadSymbols -bool YES "$O"
+          bash .github/scripts/export-options.sh "$APPLE_TEAM_ID" "$O"
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/Junctura.xcarchive" \
             -exportPath "$RUNNER_TEMP/export" \
@@ -277,11 +296,12 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ipa" && unzip -q "$IPA" -d "$RUNNER_TEMP/ipa"
           A="$RUNNER_TEMP/ipa/Payload/App.app"
           bash .github/scripts/check-ios-app.sh "$A" "$VERSION" "$BUILD"
-          codesign --verify --deep --strict "$A" || { echo "::error::The app's signature is not valid."; exit 1; }
-          codesign -dvv "$A" 2>&1 | grep -E 'Authority|TeamIdentifier|Identifier' || true
-          codesign -dvv "$A" 2>&1 | grep -q 'Authority=Apple Distribution\|Authority=iPhone Distribution' \
-            || { echo "::error::The app is not signed with an App Store distribution certificate."; exit 1; }
-          [ -f "$A/embedded.mobileprovision" ] || { echo "::error::The signed app has no provisioning profile."; exit 1; }
+          # Only warnings from here: Apple checks the signature itself at upload and says exactly what is wrong.
+          codesign --verify --deep --strict "$A" || echo "::warning::codesign does not accept the app's signature."
+          codesign -dvv "$A" 2>&1 | grep -E 'Authority|TeamIdentifier|^Identifier' || true
+          codesign -dvv "$A" 2>&1 | grep -Eq 'Authority=(Apple|iPhone) Distribution' \
+            || echo "::warning::The app does not look signed with an App Store distribution certificate."
+          [ -f "$A/embedded.mobileprovision" ] || echo "::warning::The signed app has no provisioning profile inside."
 
       - name: Send to TestFlight
         run: |

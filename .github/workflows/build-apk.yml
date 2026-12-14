@@ -230,7 +230,9 @@ jobs:
           if grep -q 'android:debuggable="true"' manifest.xml; then echo "::error::This is a debug build."; exit 1; fi
           # the two-layer icon for Android 8+
           java -jar "$RUNNER_TEMP/bundletool.jar" dump resources --bundle=Junctura.aab --resource=mipmap/ic_launcher | tee icon.txt
-          grep -Eqi 'anydpi|ANY_DPI' icon.txt || { echo "::error::The bundle has no two-layer (adaptive) launcher icon."; exit 1; }
+          # 65534 is how the bundle names "any screen density"; with Android 8 (sdk 26) it is the adaptive icon
+          grep -q 'density: 65534' icon.txt && grep -q 'sdk_version: 26' icon.txt \
+            || { echo "::error::The bundle has no two-layer (adaptive) launcher icon."; exit 1; }
           # Google Play refuses a bundle whose native libraries only suit 4 KB memory pages
           python3 .github/scripts/check-16k.py Junctura.aab
 
