@@ -30,14 +30,15 @@ const endTrial = async page => { await setProfile(page, { trial_ends: iso(-DAY) 
 const savedPlan = page => page.evaluate(() => JSON.parse(localStorage.getItem('physiodesk.plan') || 'null'));
 const addClients = (page, n) => page.evaluate(n => { for (let i = 0; i < n; i++) S.clients.push({ id: 'c' + i, name: 'Client ' + i, phone: '71 000 0' + String(i).padStart(2, '0') }); save(); }, n);
 
-// A phone app with a stand-in for RevenueCat's plugin. What "the store" knows (the entitlement) is kept in localStorage
-// under fakeRC, so it is still there after the app restarts. o.platform: 'android' (default) or 'ios'; o.sms: the direct
+// A phone app with a stand-in for RevenueCat's plugin. What "the store" knows (each account's entitlement) is kept in
+// localStorage under fakeRC, so it is still there after the app restarts. o.platform: 'android' (default) or 'ios'; o.sms: the direct
 // APK, which also has the SMS plugin.
 const STORE = o => {
   const get = () => JSON.parse(localStorage.getItem('fakeRC') || '{}'), put = v => localStorage.setItem('fakeRC', JSON.stringify(v));
   const ios = o.platform === 'ios';
+  let user = '';
   const info = () => {
-    const e = get().ent;
+    const e = (get().ents || {})[user];
     return { managementURL: ios ? 'https://apps.apple.com/account/subscriptions' : 'https://play.google.com/store/account/subscriptions?sku=junctura_pro&package=com.junctura.app',
       entitlements: { active: e ? { pro: { identifier: 'pro', isActive: true, willRenew: e.renew !== false, expirationDate: e.until, expirationDateMillis: Date.parse(e.until), store: e.store || (ios ? 'APP_STORE' : 'PLAY_STORE') } } : {} } };
   };
@@ -45,13 +46,13 @@ const STORE = o => {
   window.__rc = { calls: [], cancelNext: false, failOfferings: 0, slow: 0, silentBuy: false,
     packages: [pkg('$rc_six_month', 'SIX_MONTH', '$69.99', 69.99, 'USD', 'P6M'), pkg('$rc_annual', 'ANNUAL', '$119.99', 119.99, 'USD', 'P1Y'), pkg('$rc_monthly', 'MONTHLY', '$14.99', 14.99, 'USD', 'P1M')] };
   const Plugins = { Purchases: {
-    configure: async c => { __rc.calls.push(['configure', c.appUserID, c.apiKey]); },
-    logIn: async c => { __rc.calls.push(['logIn', c.appUserID]); },
+    configure: async c => { user = c.appUserID; __rc.calls.push(['configure', c.appUserID, c.apiKey]); },
+    logIn: async c => { user = c.appUserID; __rc.calls.push(['logIn', c.appUserID]); },
     getOfferings: async () => { __rc.calls.push(['offerings']); if (__rc.slow) await new Promise(r => setTimeout(r, __rc.slow)); if (__rc.failOfferings > 0) { __rc.failOfferings--; throw new Error('Network error'); } return { current: { availablePackages: __rc.packages } }; },
     purchasePackage: async ({ aPackage }) => {
       __rc.calls.push(['buy', aPackage.identifier]);
       if (__rc.cancelNext) { __rc.cancelNext = false; throw Object.assign(new Error('Purchase was cancelled.'), { code: '1', userCancelled: true }); }
-      put({ ent: { until: new Date(Date.now() + (aPackage.packageType === 'ANNUAL' ? 365 : 30) * 864e5).toISOString() } });
+      put({ ents: { ...get().ents, [user]: { until: new Date(Date.now() + (aPackage.packageType === 'ANNUAL' ? 365 : 30) * 864e5).toISOString() } } });
       return __rc.silentBuy ? {} : { customerInfo: info() };
     },
     restorePurchases: async () => { __rc.calls.push(['restore']); return { customerInfo: info() }; },
@@ -69,6 +70,8 @@ async function openStore(o = {}) {
   if (!o.trial) await endTrial(app.page);
   return app;
 }
+// what the store holds for the signed-in account (null: nothing)
+const setStore = (page, ent) => page.evaluate(ent => localStorage.setItem('fakeRC', JSON.stringify({ ents: ent ? { [SESSION.user.id]: ent } : {} })), ent);
 const dateText = ms => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Beirut' }).format(new Date(Date.now() + ms));
 
 /* ---------------- trial and Free plan ---------------- */
@@ -427,7 +430,7 @@ test('at start the store itself is asked: a notice the server never got cannot l
   assert.equal(await page.evaluate(() => isPro()), false);
   // bought on another phone; the notice to the server was lost
   const until = iso(200 * DAY);
-  await page.evaluate(until => localStorage.setItem('fakeRC', JSON.stringify({ ent: { until, renew: false } })), until);
+  await setStore(page, { until, renew: false });
   await setServer(page, { rc: { [uid]: { until, store: 'play' } } });
   await page.reload();
   await page.waitForTimeout(1800);
@@ -439,13 +442,44 @@ test('at start the store itself is asked: a notice the server never got cannot l
   assert.ok((await page.textContent('.plan-row')).includes('Ends on ' + dateText(200 * DAY) + '. It will not renew.'));
 
   // refunded: the store says the entitlement is gone, the server still says Pro until the end date
-  await page.evaluate(() => localStorage.setItem('fakeRC', '{}'));
+  await setStore(page, null);
   await setServer(page, { rc: { [uid]: { until: iso(-60000), store: 'play' } } });
   await page.reload();
   await page.waitForTimeout(1800);
   assert.deepEqual(await page.evaluate(() => window.__invokes), ['sync-plan']);
   assert.equal(await page.evaluate(() => isPro()), false, 'the server looked at the store’s records and ended it');
   assert.equal((await fakeServer(page)).profiles[0].plan, 'free');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('Restore purchases brings Pro back; a second account on the same phone gets its own store identity and no Pro', async () => {
+  const { page, errors, ctx } = await openStore();
+  const a = await page.evaluate(() => SESSION.user.id);
+  await setStore(page, { until: iso(100 * DAY) });        // bought earlier, e.g. before the app was reinstalled
+  assert.equal(await page.evaluate(() => isPro()), false);
+  await page.evaluate(() => paywall('docs'));
+  await page.waitForTimeout(500);
+  await page.click('[data-act=payRestore]');
+  await page.waitForTimeout(900);
+  assert.equal(await page.$('.paywall'), null);
+  assert.match(await page.textContent('#toast'), /Welcome to Junctura Pro/);
+  assert.equal(await page.evaluate(() => isPro()), true);
+  assert.ok(await page.evaluate(() => window.__invokes.includes('sync-plan')));
+
+  // the session ends (no sign-out) and a colleague signs in on this phone
+  await page.evaluate(() => localStorage.removeItem('fakeSession'));
+  await page.reload();
+  await page.waitForTimeout(800);
+  await signUp(page, 'Maya Khoury', 'maya@example.com');
+  await page.click('[data-act=onbStart]:not([data-demo])', { timeout: 1500 }).catch(() => {});
+  const b = await page.evaluate(() => SESSION.user.id);
+  assert.notEqual(a, b);
+  assert.deepEqual(await page.evaluate(() => __rc.calls[0]), ['configure', b, 'goog_test'], 'the store is asked about the new account');
+  assert.equal(await page.evaluate(() => storePro()), false, 'the first account’s purchase is not hers');
+  assert.deepEqual(await page.evaluate(() => [PLAN.uid, PLAN.st && PLAN.st.on, PROFILE.plan]), [b, false, 'trial']);
+  await endTrial(page);
+  assert.equal(await page.evaluate(() => isPro()), false);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
@@ -484,7 +518,7 @@ test('iPhone: the App Store key, no Google wording anywhere, Apple’s subscript
   await closeAll(page);
 
   // a subscription bought on an Android phone: said in words, with no link and no other store's name
-  await page.evaluate(() => localStorage.setItem('fakeRC', '{}'));
+  await setStore(page, null);
   await setProfile(page, { plan: 'pro', pro_until: iso(40 * DAY), pro_source: 'store', store: 'play' });
   await page.reload();
   await page.waitForTimeout(1800);
