@@ -85,6 +85,24 @@ test('export a client’s record: a PDF with the whole file and its trail, and a
   await ctx.close();
 });
 
+test('the day a note was signed, or an invoice cancelled, is the day on the practice’s own clock', async () => {
+  // 8:30 in the evening of 10 March in Los Angeles is already 11 March in London, where saved moments are counted
+  const { page, errors, ctx } = await openApp({ tz: 'America/Los_Angeles', locale: 'en-US' });
+  await page.fill('#o-name', 'Karim Haddad');
+  await page.click('[data-act=onbStart]:not([data-demo])');
+  await page.waitForTimeout(300);
+  await page.evaluate(() => {
+    S.clients.push({ id: 'c1', name: 'Maya Khoury' });
+    S.appts.push({ id: 'a1', clientId: 'c1', serviceId: S.services[0].id, placeId: 'own', kind: 'private', date: '2026-03-10', time: '18:00', duration: 45, price: 40, cut: 0, cost: 0, status: 'done', paid: true, method: 'Card' });
+    S.notes.push({ id: 'n1', clientId: 'c1', apptId: 'a1', date: '2026-03-10', text: 'Seen.', at: '2026-03-11T03:30:00.000Z', by: 'Karim Haddad', signedAt: '2026-03-11T03:30:00.000Z', signedBy: 'Karim Haddad' });
+    save();
+  });
+  assert.match(await page.evaluate(() => csvText(false, true)), /,Seen\.,2026-03-10,/);
+  assert.deepEqual(await page.evaluate(() => [isoDay('2026-03-11T03:30:00.000Z'), isoDay('2026-03-10'), isoDay(''), isoDay('nonsense')]), ['2026-03-10', '2026-03-10', '', 'nonsense']);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test('the record export is not a Pro feature, and the spreadsheet keeps money and clinical columns apart', async () => {
   const { page, errors, ctx } = await openApp();
   await begin(page);

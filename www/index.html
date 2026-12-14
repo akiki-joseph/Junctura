@@ -891,7 +891,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const pad=n=>String(n).padStart(2,'0');
 const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 // the day of a saved moment as the phone's clock had it (cutting the first ten letters would give the day in London)
-const isoDay=iso=>{const d=new Date(iso||NaN);return isNaN(d)?String(iso||'').slice(0,10):ymd(d)};
+const isoDay=iso=>{const s=String(iso||''),d=new Date(s||NaN);return /^\d{4}-\d\d-\d\d$/.test(s)||isNaN(d)?s.slice(0,10):ymd(d)};
 const pd=s=>{const[y,m,d]=String(s||'').split('-').map(Number);return new Date(y,m-1,d||1)};
 const addDays=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return ymd(d)};
 const addMonths=(ym,n)=>{const d=pd(ym+'-01');d.setMonth(d.getMonth()+n);return ymd(d).slice(0,7)};
