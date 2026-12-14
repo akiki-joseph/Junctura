@@ -41,6 +41,17 @@ jobs:
       - name: Install
         run: npm install
 
+      # The version people see comes from package.json ("version"); the build number is this run's number.
+      # build.js lets the app show both in Settings. It must exist before the Android project copies www.
+      - name: Version and build number
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
+            || { echo "::error::The version in package.json must be three numbers such as 1.0.0, not '$V'."; exit 1; }
+          echo "APP_VERSION=$V" >> "$GITHUB_ENV"
+          printf 'window.PD_BUILD={version:"%s",build:%s};\n' "$V" "${{ github.run_number }}" > www/build.js
+          cat www/build.js
+
       - name: Create the Android project
         run: |
           npx cap add android
@@ -73,14 +84,24 @@ jobs:
           grep -q 'PhysioCalendarPlugin' $J/MainActivity.java
           cat $M
 
+      # Android 8 and later draw the icon in two layers (native/android-res): the brand colour behind and
+      # the mark in front, so each phone can cut it to its own shape, and Android 13+ can tint it.
+      # The plain pictures in icons/ stay for Android 7.
       - name: App icon
         run: |
+          RES=android/app/src/main/res
           for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
-            cp icons/$d.png android/app/src/main/res/mipmap-$d/ic_launcher.png
-            cp icons/$d.png android/app/src/main/res/mipmap-$d/ic_launcher_round.png
-            cp icons/$d.png android/app/src/main/res/mipmap-$d/ic_launcher_foreground.png
+            cp icons/$d.png $RES/mipmap-$d/ic_launcher.png
+            cp icons/$d.png $RES/mipmap-$d/ic_launcher_round.png
+            rm -f $RES/mipmap-$d/ic_launcher_foreground.png
           done
-          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          # Capacitor's own icon layers go; ours come in
+          rm -f $RES/drawable-v24/ic_launcher_foreground.xml $RES/drawable/ic_launcher_background.xml
+          cp native/android-res/drawable/*.xml $RES/drawable/
+          cp native/android-res/values/ic_launcher_background.xml $RES/values/
+          cp native/android-res/mipmap-anydpi-v26/*.xml $RES/mipmap-anydpi-v26/
+          grep -q 'junctura_icon_foreground' $RES/mipmap-anydpi-v26/ic_launcher.xml
+          if grep -rn 'ic_launcher_foreground' $RES; then echo "::error::Something still points at Capacitor's icon."; exit 1; fi
 
       - name: Splash screen
         run: |
@@ -89,11 +110,13 @@ jobs:
             cp "$f" "android/app/src/main/res/$n/splash.png"
           done
 
-      - name: Build number (shows as "build N" in the phone's app info)
+      - name: Version and build number into the Android project
         run: |
-          sed -i -E 's/versionCode [0-9]+/versionCode ${{ github.run_number }}/; s/versionName "[^"]*"/versionName "build ${{ github.run_number }}"/' android/app/build.gradle
+          sed -i -E 's/versionCode [0-9]+/versionCode ${{ github.run_number }}/; s/versionName "[^"]*"/versionName "'"$APP_VERSION"'"/' android/app/build.gradle
           grep -E 'versionCode|versionName' android/app/build.gradle
           grep -q "versionCode ${{ github.run_number }}" android/app/build.gradle
+          grep -q "versionName \"$APP_VERSION\"" android/app/build.gradle
+          grep -q 'PD_BUILD' android/app/src/main/assets/public/build.js
 
       # ---------- direct: Junctura.apk, signed with the key the installed app already has ----------
       - name: Signing key (the same key on every build, so updates install over the old app and keep its data)
@@ -122,7 +145,7 @@ jobs:
             -Pandroid.injected.signing.key.password=android
           cp app/build/outputs/apk/release/app-release.apk ../Junctura.apk
 
-      - name: Check the APK (right key, right build number, Android 16 target, not a debug build)
+      - name: Check the APK (right key, right version and build number, Android 16 target, icon, not a debug build)
         if: matrix.flavor == 'direct'
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
@@ -134,9 +157,18 @@ jobs:
           grep -q "package: name='com.junctura.app'" badging.txt || { echo "::error::Wrong app id."; exit 1; }
           grep -q "versionCode='${{ github.run_number }}'" badging.txt \
             || { echo "::error::The build number didn't make it into the APK."; exit 1; }
+          grep -q "versionName='$APP_VERSION'" badging.txt \
+            || { echo "::error::The version ($APP_VERSION, from package.json) didn't make it into the APK."; exit 1; }
           grep -q "targetSdkVersion:'36'" badging.txt || { echo "::error::The app doesn't target Android 16 (API 36)."; exit 1; }
           grep -q "SEND_SMS" badging.txt || { echo "::error::The direct version lost its SMS permission."; exit 1; }
           if grep -q "application-debuggable" badging.txt; then echo "::error::This is a debug build."; exit 1; fi
+          # the two-layer icon for Android 8+ (the file names inside a release APK are shortened, so ask the resource table)
+          "$BT/aapt2" dump resources Junctura.apk > resources.txt
+          awk '/^ *resource .* mipmap\/ic_launcher$/{f=1;next} /^ *resource /{f=0} f' resources.txt | tee icon.txt
+          grep -q 'anydpi-v26' icon.txt || { echo "::error::The APK has no two-layer (adaptive) launcher icon."; exit 1; }
+          grep -Eq 'drawable/junctura_icon_(foreground|monochrome)' resources.txt || { echo "::error::The icon's layers are missing from the APK."; exit 1; }
+          # phones with 16 KB memory pages (only a warning here; the Play version below must pass)
+          python3 .github/scripts/check-16k.py Junctura.apk --warn
 
       - uses: actions/upload-artifact@v6
         if: matrix.flavor == 'direct'
@@ -153,7 +185,7 @@ jobs:
           gh release create "junctura-build-${{ github.run_number }}" Junctura.apk \
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
-            --title "Junctura build ${{ github.run_number }}" \
+            --title "Junctura $APP_VERSION (build ${{ github.run_number }})" \
             --notes "Install Junctura.apk on Android (allow installs from this source when asked)." \
             --latest
 
@@ -181,7 +213,7 @@ jobs:
           fi
           cp app/build/outputs/bundle/release/app-release.aab ../Junctura.aab
 
-      - name: Check the bundle (no SMS, no exact alarms, Android 16 target)
+      - name: Check the bundle (no SMS, no exact alarms, Android 16 target, version, icon, 16 KB pages)
         if: matrix.flavor == 'play'
         run: |
           curl -sSfL -o "$RUNNER_TEMP/bundletool.jar" https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
@@ -190,10 +222,17 @@ jobs:
           grep -q 'package="com.junctura.app"' manifest.xml || { echo "::error::Wrong app id."; exit 1; }
           grep -q 'android:targetSdkVersion="36"' manifest.xml || { echo "::error::The app doesn't target Android 16 (API 36)."; exit 1; }
           grep -q 'android:versionCode="${{ github.run_number }}"' manifest.xml || { echo "::error::Wrong build number."; exit 1; }
+          grep -q "android:versionName=\"$APP_VERSION\"" manifest.xml \
+            || { echo "::error::The version ($APP_VERSION, from package.json) didn't make it into the bundle."; exit 1; }
           for p in SEND_SMS READ_SMS RECEIVE_SMS USE_EXACT_ALARM SCHEDULE_EXACT_ALARM; do
             if grep -q "android.permission.$p\"" manifest.xml; then echo "::error::The Play version asks for $p, which Google Play would refuse."; exit 1; fi
           done
           if grep -q 'android:debuggable="true"' manifest.xml; then echo "::error::This is a debug build."; exit 1; fi
+          # the two-layer icon for Android 8+
+          java -jar "$RUNNER_TEMP/bundletool.jar" dump resources --bundle=Junctura.aab --resource=mipmap/ic_launcher | tee icon.txt
+          grep -Eqi 'anydpi|ANY_DPI' icon.txt || { echo "::error::The bundle has no two-layer (adaptive) launcher icon."; exit 1; }
+          # Google Play refuses a bundle whose native libraries only suit 4 KB memory pages
+          python3 .github/scripts/check-16k.py Junctura.aab
 
       - uses: actions/upload-artifact@v6
         if: matrix.flavor == 'play'
