@@ -3376,7 +3376,7 @@ async function sharePdf(name,doc){
 let DOC=null;const DOC_PREVIEW=3;
 function docSheetHtml(){
   const D=DOC,n=D.doc.count,show=Array.from({length:Math.min(n,DOC_PREVIEW)},(_,i)=>D.doc.page(i).toDataURL('image/png'));
-  return`<div class="form" id="doc-sheet"><div class="card-head" style="margin:0"><div style="min-width:0"><h2 class="h2" style="overflow-wrap:anywhere">${esc(D.name)}</h2><div class="muted small">${n} page${n===1?'':'s'} · ${PAPERS[D.doc.paper].name}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
+  return`<div class="form" id="doc-sheet"><div class="card-head" style="margin:0;flex-wrap:nowrap;align-items:flex-start"><div style="min-width:0;flex:1"><h2 class="h2" style="overflow-wrap:anywhere">${esc(D.name)}</h2><div class="muted small">${n} page${n===1?'':'s'} · ${PAPERS[D.doc.paper].name}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
     ${D.top||''}
     ${show.map((u,i)=>`<img src="${u}" alt="Page ${i+1} of ${n}" style="width:100%;border-radius:12px;border:1px solid var(--line);background:#fff">`).join('')}
     ${n>show.length?`<p class="hint" style="margin:0">Pages ${show.length+1} to ${n} are in the PDF.</p>`:''}
