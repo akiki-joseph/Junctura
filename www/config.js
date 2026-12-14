@@ -14,6 +14,6 @@ window.PD_CONFIG = {
   revenuecatKeyIos: '',
   // The entitlement's name in RevenueCat. The server uses the same one (secret REVENUECAT_ENTITLEMENT, default pro).
   revenuecatEntitlement: 'pro',
-  // true once WhatsApp sending is set up on the server (docs/LAUNCH.md part 4); until then the setting stays hidden
+  // true once WhatsApp sending is set up on the server (docs/LAUNCH.md part 5); until then the setting stays hidden
   autoRemindLive: false
 };

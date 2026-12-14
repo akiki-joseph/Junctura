@@ -1855,7 +1855,10 @@ const ACT={
     if(last&&!$('form[data-form=appt]').dataset.id){$('#f-service').value=last.serviceId;$('#f-dur').value=last.duration;$('#f-price').value=last.price;
       if(S.places.some(p=>p.id===last.placeId)){$('#f-place').value=last.placeId;$('#f-kind').value=last.kind||'private'}CHANGE.conflict()}updateSplit()},
   acNew:()=>{const v=$('#f-client').value.trim().replace(/\b\w/g,x=>x.toUpperCase());$('#f-client').value=v;$('#f-clientId').value='';$('#ac-list').hidden=true;$('#f-phone-wrap').hidden=false;setTimeout(()=>$('#f-phone').focus(),50)},
-  newNote:el=>{const n={clientId:el.dataset.client,apptId:el.dataset.appt||'',date:el.dataset.appt?S.appts.find(a=>a.id===el.dataset.appt).date:today(),pain:'',text:''};stack.length?replaceModal(noteForm(n),noteMount):openModal(noteForm(n),noteMount)},
+  // a session has one note: asked for again from the appointment, the note it already has opens (to change it, or to add to it once signed)
+  newNote:el=>{const has=el.dataset.appt?S.notes.find(x=>x.apptId===el.dataset.appt&&!x.void):null;
+    const n=has||{clientId:el.dataset.client,apptId:el.dataset.appt||'',date:el.dataset.appt?S.appts.find(a=>a.id===el.dataset.appt).date:today(),pain:'',text:''},html=has&&noteLocked(has)?noteView(has):noteForm(n);
+    stack.length?replaceModal(html,noteMount):openModal(html,noteMount)},
   editNote:el=>{const n=S.notes.find(x=>x.id===el.dataset.id);if(n)openModal(noteLocked(n)?noteView(n):noteForm(n),noteMount)},
   // only a note that was never signed can be erased; a signed one is marked as entered in error and stays (voidNote)
   deleteNote:el=>{const n=S.notes.find(x=>x.id===el.dataset.id);if(!n)return;if(noteLocked(n)){ACT.voidNote(el);return}
@@ -2081,7 +2084,9 @@ function csvText(comma=csvComma()){
 }
 function exportCsv(){saveFile(`Junctura-${today()}.csv`,'﻿'+csvText(),'text/csv')}
 let pickMode='';
-function pickFile(mode){pickMode=mode;const i=$('#file-in');i.value='';i.click()}
+// On iPhone a file field that names no file types also offers "Take Photo", and the app has no camera permission. Android's
+// picker greys out files whose type it cannot tell, so there the field stays open to every file, as it always was.
+function pickFile(mode){pickMode=mode;const i=$('#file-in');i.value='';if(platform()==='ios')i.accept=mode==='ics'?'.ics,text/calendar':'.json,application/json,text/plain';i.click()}
 $('#file-in').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();
   r.onload=()=>{const t=String(r.result||'');if(pickMode==='ics'||/BEGIN:VCALENDAR/.test(t.slice(0,400)))icsPreview(t);else restoreFrom(t)};
   r.onerror=()=>toast('Could not read that file');r.readAsText(f)});

@@ -336,6 +336,16 @@ test('Today lists done sessions of the last week that have no note, once the pra
   await page.waitForTimeout(500);
   assert.equal(await page.evaluate(() => S.notes.find(n => n.apptId === 'a3').sn), 3);
   assert.deepEqual(await page.evaluate(() => notesDue().map(a => a.id)), ['b1']);
+  // the Note button of that appointment opens the note it already has, not a second one
+  await page.evaluate(() => ACT.openAppt({ dataset: { id: 'a3' } }));
+  await page.waitForTimeout(400);
+  await page.click('.modal [data-act=newNote]');
+  await page.waitForTimeout(400);
+  assert.match(await page.textContent('.modal h2'), /Edit note/);
+  assert.equal(await page.inputValue('#n-s'), 'Fine.');
+  await page.click('form[data-form=note] button[value=save]');
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => S.notes.filter(n => n.apptId === 'a3').length), 1);
   // a voided note does not document the session
   await page.evaluate(() => { S.notes.find(n => n.apptId === 'a3').void = { at: new Date().toISOString(), by: '', reason: 'x' }; });
   assert.deepEqual(await page.evaluate(() => notesDue().map(a => a.id)), ['a3', 'b1']);

@@ -133,3 +133,13 @@ test('Settings shows the version (the one in package.json) and, in an installed 
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('choosing a file: on iPhone the picker is told which files are wanted (no camera offer); elsewhere it stays open to all', async () => {
+  for (const os of ['ios', 'android']) {
+    const { page, errors, ctx } = await openApp({ init: { run: p => { window.Capacitor = { isNativePlatform: () => true, getPlatform: () => p, Plugins: {} }; }, arg: os } });
+    const got = await page.evaluate(() => { const i = document.querySelector('#file-in'), out = []; i.click = () => out.push(i.accept); pickFile('backup'); pickFile('ics'); return out; });
+    assert.deepEqual(got, os === 'ios' ? ['.json,application/json,text/plain', '.ics,text/calendar'] : ['', ''], os);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
