@@ -114,3 +114,22 @@ test('Google Play version (no SMS part): reminders by notification only', async 
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('Settings shows the version (the one in package.json) and, in an installed app, the build number', async () => {
+  const version = require('../package.json').version;
+  assert.match(version, /^\d+\.\d+\.\d+$/);
+  const { page, errors, ctx } = await openApp();
+  await startDemo(page);
+  assert.equal(await page.evaluate(() => VERSION), version, 'VERSION in www/index.html must be the "version" of package.json');
+  assert.equal(await page.evaluate(() => window.PD_BUILD), null, 'www/build.js as committed holds no build');
+  await page.evaluate(() => go('setup'));
+  await page.waitForTimeout(400);
+  assert.ok((await page.textContent('#about')).startsWith('Junctura ' + version + ' · works offline'));
+  // what the build workflows write into www/build.js
+  await page.evaluate(() => { window.PD_BUILD = { version: '1.2.3', build: 57 }; render(); });
+  assert.ok((await page.textContent('#about')).startsWith('Junctura 1.2.3 (build 57) · works offline'));
+  await page.evaluate(() => { window.PD_BUILD = { version: '<b>x</b>', build: 'y' }; render(); });
+  assert.ok((await page.textContent('#about')).startsWith('Junctura ' + version + ' · works offline'), 'anything odd in that file is ignored');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

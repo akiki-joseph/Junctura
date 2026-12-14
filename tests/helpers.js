@@ -7,7 +7,9 @@ const ROOT = path.resolve(__dirname, '..');
 const APP = 'file://' + path.join(ROOT, 'www', 'index.html');
 const SITE = path.join(ROOT, 'site');
 const FAKE = path.join(__dirname, 'fake-supabase.js');
-const CLOUD_CONFIG = "window.PD_CONFIG={supabaseUrl:'https://x.supabase.co',supabaseKey:'k',siteUrl:'https://site.example/',autoRemindLive:true}";
+// A cloud copy where subscriptions are on sale (a store key is set), so the Free plan's limits apply once a trial is over.
+// Without a key nobody is limited; tests/plans.test.js covers that state with its own config.
+const CLOUD_CONFIG = "window.PD_CONFIG={supabaseUrl:'https://x.supabase.co',supabaseKey:'k',siteUrl:'https://site.example/',revenuecatKey:'goog_test',autoRemindLive:true}";
 
 let browser;
 async function getBrowser() { return browser || (browser = await chromium.launch()); }
@@ -15,13 +17,14 @@ async function closeBrowser() { if (browser) await browser.close(); browser = nu
 
 // opts.cloud: use the fake Supabase. opts.confirm: new accounts must confirm their email first.
 // opts.init: a function (or list of functions) run in the page before the app starts, e.g. FAKE_FILES below.
+// An entry of opts.init may also be { run, arg }: the function is then called with that argument.
 async function openApp(opts = {}) {
   const b = await getBrowser();
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, timezoneId: opts.tz || 'Asia/Beirut' });
   await ctx.route('**/config.js', r => r.fulfill({ contentType: 'text/javascript', body: opts.config || (opts.cloud ? CLOUD_CONFIG : 'window.PD_CONFIG={}') }));
   await ctx.route('**/vendor/supabase.js', r => r.fulfill({ contentType: 'text/javascript', path: FAKE }));
   if (opts.confirm) await ctx.addInitScript(() => localStorage.setItem('fakeConfirm', '1'));
-  for (const f of [].concat(opts.init || [])) await ctx.addInitScript(f);
+  for (const f of [].concat(opts.init || [])) await (typeof f === 'function' ? ctx.addInitScript(f) : ctx.addInitScript(f.run, f.arg));
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -61,4 +64,4 @@ const fakeFiles = page => page.evaluate(() => JSON.parse(localStorage.getItem('f
 
 const fakeServer = page => page.evaluate(() => JSON.parse(localStorage.getItem('fakeServer') || '{}'));
 
-module.exports = { ROOT, APP, SITE, getBrowser, closeBrowser, openApp, signUp, startDemo, fakeServer, FAKE_FILES, fakeFiles };
+module.exports = { ROOT, APP, SITE, FAKE, CLOUD_CONFIG, getBrowser, closeBrowser, openApp, signUp, startDemo, fakeServer, FAKE_FILES, fakeFiles };

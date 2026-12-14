@@ -378,8 +378,8 @@ button.row[disabled]{opacity:.45}
 .cloudchip.ok{color:var(--ok)}.cloudchip.error,.cloudchip.offline{color:var(--warn)}
 
 /* ---------- plans and paywall ---------- */
-.plan-row{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:var(--sunk)}
-.plan-row .info{flex:1;min-width:0}
+.plan-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:12px 14px;border-radius:16px;background:var(--sunk)}
+.plan-row .info{flex:1 1 180px;min-width:0}
 .plan-row.pro{background:linear-gradient(120deg,var(--primary-soft),transparent)}
 .paywall{gap:16px}
 .pay-hero{position:relative;margin:-20px -18px 0;padding:28px 22px 24px;border-radius:26px 26px 0 0;background:var(--ink);color:#fff;text-align:center;overflow:hidden;
@@ -480,6 +480,7 @@ button.row[disabled]{opacity:.45}
 <div id="toast" role="status" aria-live="polite"></div>
 <input type="file" id="file-in" hidden>
 <script src="config.js"></script>
+<script src="build.js"></script>
 <script>
 /* A second layer behind the checks on outside data (see tidy() below): the page may only load its own files and images it
    made itself, and may only talk to the configured cloud address. It does not stop a script that got in (inline scripts
@@ -672,6 +673,10 @@ const STATUS={scheduled:['Booked','b-sched'],done:['Done','b-done'],noshow:['No-
 const statusBadge=a=>`<span class="badge ${STATUS[a.status][1]}">${STATUS[a.status][0]}</span>`;
 const payBadge=a=>countsIncome(a)?(a.paid?`<span class="badge b-paid">Paid</span>`:`<span class="badge b-unpaid">Unpaid</span>`):'';
 const isNative=()=>!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
+// The version people see in the stores. Keep it the same as "version" in package.json (tests/local.test.js checks).
+// The build number comes from www/build.js, which the build workflows write; the web copy has none.
+const VERSION='1.0.0';
+function versionText(){const b=window.PD_BUILD,n=b&&/^\d{1,9}$/.test(String(b.build))?String(b.build):'',v=b&&/^\d+(\.\d+){0,2}$/.test(String(b.version))?String(b.version):VERSION;return'Junctura '+v+(n?' (build '+n+')':'')}
 function age(dob){if(!dob)return'';const d=pd(dob),t=new Date();let a=t.getFullYear()-d.getFullYear();if(t.getMonth()<d.getMonth()||(t.getMonth()===d.getMonth()&&t.getDate()<d.getDate()))a--;return a>=0&&a<130?a:''}
 let toastT;
 function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2600)}
@@ -836,6 +841,7 @@ function viewToday(){
       <div><b>${money(earnedToday)}</b><span>${bookedToday?'+'+money(bookedToday)+' to come':'earned today'}</span></div>
       <div><b>${tomorrow}</b><span>booked tomorrow</span></div></div>
   </section>`;
+  out+=trialBanner();
   if(backupDue)out+=`<div class="banner">${ic('alert')}<div style="flex:1;min-width:0"><b>${lastB?'Last backup was '+Math.round((pd(t)-pd(lastB))/864e5)+' days ago':'Your data has no backup yet'}</b><span class="small">${signedIn()?'Your data is saved in your account as well as on this phone. A backup file is one more copy that you keep yourself.':'Everything is saved on this phone only. Send a backup file to your email or Drive in case the phone is lost.'}</span></div><button class="btn sm" data-act="exportBackup">Back up</button></div>`;
   if(review.length)out+=`<section class="card"><div class="card-head"><div><h2 class="h2">How did these go?</h2><div class="muted small">${review.length} past session${review.length>1?'s':''} still marked as booked. Mark them so your income is right.</div></div>
     ${review.length>1?`<button class="btn sm ok" data-act="reviewAllDone">${ic('check',16)} All done & paid</button>`:''}</div>
@@ -1235,7 +1241,7 @@ function viewSettings(){
     <p class="hint">${S.appts.some(a=>a.demo)?'The app holds sample clients and sessions. Remove them before you start for real; your own entries stay.':'Load made-up clients and sessions to see how the app works.'}</p>
     <div class="btn-row">${S.appts.some(a=>a.demo)?`<button class="btn" data-act="clearDemo">Remove sample data</button>`:`<button class="btn" data-act="loadDemo">Load sample data</button>`}
     <button class="btn bad" data-act="eraseAll">${ic('trash',15)} Erase everything</button></div></section>
-  <p class="hint" style="text-align:center">Junctura · works offline · ${S.clients.length} clients · ${S.appts.length} sessions</p>`;
+  <p class="hint" id="about" style="text-align:center">${esc(versionText())} · works offline · ${S.clients.length} clients · ${S.appts.length} sessions</p>`;
 }
 
 /* ================= modals ================= */
@@ -1539,7 +1545,7 @@ const FORMS={
     const name=String(fd.get('clientName')||'').trim();if(!name){toast('Type the client name');return}
     let c=getClient(fd.get('clientId'));
     if(!c||c.name.toLowerCase()!==name.toLowerCase()){c=S.clients.find(x=>x.name.toLowerCase()===name.toLowerCase());
-      if(!c){if(!isPro()&&S.clients.filter(x=>!x.demo).length>=FREE_CLIENTS){needPro('clients');return}
+      if(!c){if(!canAddClient())return;
         c={id:uid(),name,phone:String(fd.get('phone')||'').trim(),createdAt:today()};S.clients.push(c)}}
     const pl=getPlace(fd.get('placeId')),kind=pl.own?'private':(fd.get('kind')||'private'),price=+fd.get('price')||0;
     const pct=kind==='private'?(+pl.cut||0):0;
@@ -1564,7 +1570,7 @@ const FORMS={
     const o={};for(const k of['name','phone','email','dob','gender','condition','referral','address','notes'])o[k]=String(fd.get(k)||'').trim();
     if(!o.name){toast('Type the client name');return}
     let id=f.dataset.id;
-    if(!id&&!isPro()&&S.clients.filter(c=>!c.demo).length>=FREE_CLIENTS){needPro('clients');return}
+    if(!id&&!canAddClient())return;
     if(id)Object.assign(getClient(id),o);else{id=uid();S.clients.push({id,...o,createdAt:today()})}
     save();closeModal(()=>{if(!f.dataset.id)go('client-'+id)});render();toast('Saved');
   },
@@ -1962,7 +1968,7 @@ ACT.progAdd=el=>{const r=EXN[+el.dataset.n];PROG.items.push({n:r[0],name:r[2],do
 ACT.progDel=el=>{PROG.items.splice(+el.dataset.i,1);progRefresh()};
 ACT.progCustom=()=>{const v=$('#prog-custom').value.trim();if(!v){toast('Type the exercise name');return}const r=exFind(v);PROG.items.push(r?{n:r[0],name:r[2],dose:EX_DOSE}:{name:v,dose:EX_DOSE});$('#prog-custom').value='';progRefresh()};
 ACT.progSave=()=>{const c=getClient(PROG.cid);const tok=c.program&&c.program.token;c.program={items:PROG.items.filter(x=>x.name),freq:$('#prog-freq').value,note:$('#prog-note').value.trim(),at:today()};
-  if(tok&&c.program.items.length){c.program.token=tok;progPublish(c).then(ok=>ok&&toast(`${(c.name||'').split(' ')[0]}’s exercise page is updated`))}else if(tok)progUnpublish(tok);
+  if(tok&&c.program.items.length){c.program.token=tok;if(planPro())progPublish(c).then(ok=>ok&&toast(`${(c.name||'').split(' ')[0]}’s exercise page is updated`))}else if(tok)progUnpublish(tok);
   save();closeModal();render();toast(c.program.items.length?'Program saved':'Program cleared')};
 INPUT.progDose=el=>{PROG.items[+el.dataset.i].dose=el.value};
 const EX_FREQ=['Every day','Twice a day','3 times a day','Every other day','3 times a week'];
@@ -2343,7 +2349,7 @@ ACT.addWait=()=>openModal(`<form class="form" data-form="wait" autocomplete="off
   <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('check',16)} Add</button></div></form>`);
 FORMS.wait=(f,fd)=>{const name=String(fd.get('name')).trim();const c=S.clients.find(x=>x.name.toLowerCase()===name.toLowerCase());S.waitlist=S.waitlist||[];S.waitlist.push({id:uid(),name:c?c.name:name,phone:c?c.phone:String(fd.get('phone')||''),clientId:c?c.id:'',pref:fd.get('pref')==='Any time'?'':fd.get('pref'),note:String(fd.get('note')||'').trim(),added:today()});save();closeModal();render();toast('Added to the waitlist')};
 ACT.waitDel=el=>{S.waitlist=S.waitlist.filter(w=>w.id!==el.dataset.w);save();render()};
-ACT.waitBook=el=>{const w=S.waitlist.find(x=>x.id===el.dataset.w);let c=w.clientId&&getClient(w.clientId);if(!c){c={id:uid(),name:w.name,phone:w.phone,createdAt:today()};S.clients.push(c);w.clientId=c.id}
+ACT.waitBook=el=>{const w=S.waitlist.find(x=>x.id===el.dataset.w);if(!w)return;let c=w.clientId&&getClient(w.clientId);if(!c){if(!canAddClient())return;c={id:uid(),name:w.name,phone:w.phone,createdAt:today()};S.clients.push(c);w.clientId=c.id}
   S.waitlist=S.waitlist.filter(x=>x.id!==w.id);save();openModal(apptForm(newApptDefaults({clientId:c.id,date:el.dataset.date,time:el.dataset.time}),true),mountApptForm)};
 function waitOffer(a){const L=S.waitlist||[];if(!L.length||a.status!=='cancelled'||a.date<today())return'';
   return`<div class="banner" style="background:var(--primary-soft)">${ic('users')}<div style="flex:1;min-width:0"><b>Offer this slot</b><span class="small">${L.length} on the waitlist</span>
@@ -2493,7 +2499,7 @@ async function cloudSync(){
     }
     if(pulled&&cleanOrphans()){changed=true;scheduleCloud()}
     if(changed){scheduleSync();const a=document.activeElement;if(!stack.length&&!(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)))render()}
-    HELD=null;setCloud('ok');
+    HELD=null;setCloud('ok');planTick();
     if(S.settings.autoRemind){const n=REMLOG.size;loadRemLog().then(()=>{if(REMLOG.size!==n&&!stack.length&&route().tab==='today')render()})}
   }catch(e){
     if(e&&e.held){HELD={...e.held,asked:HELD&&HELD.asked};setCloud('held',e.message);massAsk(true)}
@@ -2522,95 +2528,362 @@ function cloudBadge(){
   const s=CLOUD.state,t=s==='syncing'?'Syncing':s==='ok'?'Synced':s==='offline'?'Offline':s==='error'?'Not synced':s==='held'?'Sync paused':'';
   return`<span id="cloud-state" class="cloudchip ${s==='held'?'error':s}" title="${esc(CLOUD.err||t)}">${ic(s==='error'||s==='offline'||s==='held'?'alert':s==='ok'?'check':'repeat',13)}<span>${t}</span></span>`;
 }
-async function loadProfile(){try{const{data,error}=await sb().from('profiles').select('name,plan,trial_ends,pro_until').eq('id',SESSION.user.id).maybeSingle();if(error)throw error;PROFILE=data||null;savePlan()}catch(e){}}
-function trialLeft(){if(!PROFILE||PROFILE.plan!=='trial')return null;return Math.max(0,Math.ceil((new Date(PROFILE.trial_ends)-Date.now())/864e5))}
 /* ================= plans: free, trial and Pro ================= */
-/* The plan comes from the server (profiles: plan, trial_ends, pro_until), set by the sign-up trigger
-   and by the store webhook (supabase/functions/revenuecat-webhook). The app only reads it, and keeps
-   the last copy so an offline phone keeps the same features. Without the cloud everything is open. */
+/* The plan comes from the server (profiles: plan, trial_ends, pro_until, pro_source, store). It is written there by the
+   sign-up trigger, by the owner (give_pro) and by the store's notices (supabase/functions/revenuecat-webhook, sync-plan);
+   the app only reads it. Beside the server's row the phone keeps the store's own answer (PLAN.st: what RevenueCat says
+   about the entitlement, and when it was asked), so whoever paid is Pro as soon as the store says so, also when the
+   server has not heard yet. Both are saved under PLAN_KEY with the account they belong to: an offline phone keeps the
+   same features, and another account never starts with them. Without the cloud, and until subscriptions are on sale
+   for this kind of phone (sellingLive), everything is open. */
 const PRO_FEATURES=[
-  ['users','Unlimited clients','Free accounts keep up to '+'20'+' clients'],
+  ['users','Unlimited clients','The Free plan has up to '+'20'],
   ['chat','Automatic WhatsApp reminders','Sent for you, even with the app closed'],
   ['move','Client exercise pages','Animated exercises, guided sessions, and the days they did them'],
   ['wallet','Invoices, receipts and letters','Branded, ready to send to clients and doctors'],
 ];
 const FREE_CLIENTS=20;
 const PLAN_KEY='physiodesk.plan';
-try{const p=JSON.parse(localStorage.getItem(PLAN_KEY)||'null');if(p&&!PROFILE)PROFILE=p}catch(e){}
-function proUntil(){return PROFILE&&PROFILE.pro_until?new Date(PROFILE.pro_until).getTime():0}
-function isPro(){
-  if(!cloudOn())return true;
-  if(!PROFILE)return true;                       // not known yet: never block someone offline
-  if(PROFILE.plan==='pro')return!proUntil()||proUntil()>Date.now();
-  return PROFILE.plan==='trial'&&new Date(PROFILE.trial_ends).getTime()>Date.now();
+const GRACE=3*864e5,UNKNOWN_GRACE=7*864e5,PLAN_EVERY=6e5;
+const tms=t=>{const n=t?new Date(t).getTime():0;return isFinite(n)?n:0};
+const OK_MANAGE=/^https:\/\/(play\.google\.com|apps\.apple\.com)\//;
+
+/* ---------- which copy of the app this is ---------- */
+const RCP=()=>isNative()&&window.Capacitor.Plugins&&window.Capacitor.Plugins.Purchases;
+const platform=()=>isNative()&&window.Capacitor.getPlatform?String(window.Capacitor.getPlatform()):'web';
+// The iPhone app sells through the App Store. On Android only the Google Play version can sell: the direct APK (the one
+// with the SMS part, PhysioSms) is installed outside the store, so Google Play cannot bill for it. The web copy sells nothing.
+const storeBuild=()=>platform()==='ios'||(platform()==='android'&&!SMSP());
+const storeKey=()=>String((platform()==='ios'?CFG.revenuecatKeyIos:platform()==='android'?CFG.revenuecatKey:'')||'');
+const storeName=()=>platform()==='ios'?'the App Store':'Google Play';
+const storeShort=()=>platform()==='ios'?'App Store':'Google Play';
+// Subscriptions are on sale for this kind of phone once its store key is in www/config.js. Until then nobody is limited.
+const sellingLive=()=>platform()==='web'?!!(CFG.revenuecatKey||CFG.revenuecatKeyIos):!!storeKey();
+const storeReady=()=>!!(storeBuild()&&RCP()&&storeKey());
+const ENT=()=>String(CFG.revenuecatEntitlement||'pro');       // the entitlement's name in RevenueCat; the server uses the same one
+
+/* ---------- what this phone knows ---------- */
+// PROFILE is the server's row. PLAN is what the phone keeps beside it:
+//   uid   whose plan this is                at    when the row was last read from the server
+//   st    the store's answer: {on, until (ms; 0 = no end date given), at (when asked), renew (true, false, or null = not said),
+//         src ('play', 'app_store' or ''), mg (the store's own "manage" link)}
+//   unk   since when the plan could not be read at all        seen  notices already shown on this phone
+const noPlan=()=>({uid:'',at:0,st:null,unk:0,seen:{}});
+let PLAN=noPlan(),planBusy=null,planAt=0,SP_AT=0,storeAt=0,confirmT=null,rcQ=Promise.resolve(null);
+function planRow(r){if(!isObj(r)||typeof r.plan!=='string')return null;const o={plan:r.plan};
+  for(const k of['name','trial_ends','pro_until','pro_source','store'])if(typeof r[k]==='string'||r[k]===null)o[k]=r[k];return o}
+const okSt=s=>isObj(s)?{on:!!s.on,until:+s.until||0,at:+s.at||0,renew:typeof s.renew==='boolean'?s.renew:null,src:s.src==='play'||s.src==='app_store'?s.src:'',mg:typeof s.mg==='string'&&OK_MANAGE.test(s.mg)?s.mg.slice(0,300):''}:null;
+// The saved copy. Older versions saved only the server's row: that still reads, and counts for whoever is signed in.
+(function(){try{const p=JSON.parse(localStorage.getItem(PLAN_KEY)||'null');if(!isObj(p))return;
+  PLAN={uid:typeof p.uid==='string'?p.uid:'',at:+p.at||0,st:okSt(p.st),unk:+p.unk||0,seen:isObj(p.seen)?p.seen:{}};PROFILE=planRow(p)}catch(e){}})();
+function savePlan(){try{localStorage.setItem(PLAN_KEY,JSON.stringify({...(PROFILE||{}),uid:PLAN.uid,at:PLAN.at,st:PLAN.st,unk:PLAN.unk,seen:PLAN.seen}))}catch(e){}}
+// Sign-out, account deletion, another account: nothing of the plan stays on the phone.
+function dropPlan(){PROFILE=null;PLAN=noPlan();clearTimeout(confirmT);planAt=0;SP_AT=0;storeAt=0;try{localStorage.removeItem(PLAN_KEY)}catch(e){}}
+// At sign-in: the saved plan counts only for the account it was read for.
+function planOwner(uid){if(PLAN.uid?PLAN.uid!==uid:!!(SYNC.uid&&SYNC.uid!==uid))dropPlan();PLAN.uid=uid}
+
+/* ---------- is this account Pro? ---------- */
+function proUntil(){return PROFILE?tms(PROFILE.pro_until):0}
+// the server's row says Pro (paid or given), or says the trial is running
+const serverPaid=(now=Date.now())=>!!PROFILE&&PROFILE.plan==='pro'&&(!proUntil()||proUntil()>now);
+const trialOn=(now=Date.now())=>!!PROFILE&&PROFILE.plan==='trial'&&tms(PROFILE.trial_ends)>now;
+// The store's own answer on this phone. An answer without an end date is trusted for a few days, then the store is asked
+// again. One whose date has just passed still counts for a few days while the store has not been asked since: the
+// renewal may simply not have reached this phone (no signal the day after it renewed).
+function storePro(now=Date.now()){const s=PLAN.st;if(!s||!s.on)return false;
+  if(!s.until)return now-s.at<GRACE;
+  return s.until>now||(now-s.until<GRACE&&s.at<s.until)}
+// The real plan: what the server and the store say. The same short grace applies to the server's end date, until the row
+// has been read again (see loadProfile, which asks the store's records before it believes that a paid plan has ended).
+function planPro(now=Date.now()){
+  if(storePro(now))return true;
+  if(!PROFILE)return!PLAN.unk||now-PLAN.unk<UNKNOWN_GRACE;     // plan not known: nobody is blocked for that, for a week at most
+  if(PROFILE.plan==='pro'){const u=proUntil();return!u||u>now||(now-u<GRACE&&PLAN.at<u)}
+  return trialOn(now);
 }
+// What the app opens. Before subscriptions are on sale there is no way to pay, so nobody is limited.
+function isPro(){return!cloudOn()||!sellingLive()||planPro()}
+// a subscription billed by a store (as opposed to Pro given by Junctura)
+function paidSub(){return storePro()||(serverPaid()&&(PROFILE.pro_source==='store'||(PROFILE.pro_source===undefined&&!!proUntil())))}
+function trialLeft(){return trialOn()?Math.max(1,Math.ceil((tms(PROFILE.trial_ends)-Date.now())/864e5)):null}
 function planLabel(){
-  if(!PROFILE)return'';
-  if(PROFILE.plan==='pro'&&(!proUntil()||proUntil()>Date.now()))return'Junctura Pro';
+  if(!PROFILE&&!storePro())return'';
+  if(storePro()||(PROFILE.plan==='pro'&&planPro()))return'Junctura Pro';
+  if(!sellingLive())return'Everything is open';
   const t=trialLeft();return t?`Free trial · ${t} day${t>1?'s':''} left`:'Free plan';
 }
-// Pro feature gate: true when allowed, otherwise shows what Pro adds
-function needPro(why){if(isPro())return true;paywall(why);return false}
+// Pro feature gate: true when allowed, otherwise shows what Pro adds. Automatic reminders are sent by the server, which
+// goes by the real plan, so they are the one thing that is not simply open before subscriptions are on sale.
+const proFor=why=>why==='remind'?(!cloudOn()||planPro()):isPro();
+function needPro(why){if(proFor(why))return true;paywall(why);return false}
+const ownClients=()=>S.clients.filter(c=>!c.demo).length;
+// Every place where the user adds one client asks here first. Importing a calendar and restoring a backup are never
+// stopped (half an import is worse than a long list). Clients already entered are never locked, hidden or removed.
+function canAddClient(){if(isPro()||ownClients()<FREE_CLIENTS)return true;paywall('clients');return false}
 
-/* ---------- the paywall ---------- */
-const RCP=()=>isNative()&&window.Capacitor.Plugins&&window.Capacitor.Plugins.Purchases;
-let RC_USER='';
-// the Google Play version is the phone app without the SMS part; only it can be billed by Google Play
-const playBuild=()=>isNative()&&!SMSP();
-const storeReady=()=>!!(playBuild()&&RCP()&&CFG.revenuecatKey);
-async function rcReady(){
-  const P=RCP(),key=CFG.revenuecatKey;if(!storeReady()||!P||!key||!SESSION)return null;
-  if(!RC_USER){await P.configure({apiKey:key,appUserID:SESSION.user.id});RC_USER=SESSION.user.id}
-  else if(RC_USER!==SESSION.user.id){await P.logIn({appUserID:SESSION.user.id});RC_USER=SESSION.user.id}
-  return P;
+/* ---------- reading the plan ---------- */
+const softRender=()=>{const a=document.activeElement;if(!stack.length&&!(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)))render()};
+const planSig=()=>JSON.stringify([isPro(),planPro(),planLabel(),PROFILE&&[PROFILE.plan,PROFILE.trial_ends,PROFILE.pro_until,PROFILE.pro_source,PROFILE.store],PLAN.st&&[PLAN.st.on,PLAN.st.until,PLAN.st.renew]]);
+// after the plan may have changed: redraw (pass what planSig() was before, to redraw only on a change) and say so if a plan ended
+function planShown(was){if(was===undefined||planSig()!==was)softRender();planNotice()}
+// The server's row. Throws when it could not be read; null when the account has no row.
+async function readProfile(){
+  const me=SESSION.user.id,get=cols=>sb().from('profiles').select(cols).eq('id',me).maybeSingle();
+  let r=await get('name,plan,trial_ends,pro_until,pro_source,store');
+  if(r.error)r=await get('name,plan,trial_ends,pro_until');          // a database that does not have the newer columns yet
+  if(r.error)throw r.error;return r.data?planRow(r.data):null;
 }
-const PLAN_PRICES={annual:'$119.99 / year',monthly:'$14.99 / month'};
-let PAY={pkgs:null,pick:'annual'};
-async function paywall(why){
-  PAY={pkgs:null,pick:'annual',why:why||''};
-  openModal(paywallHtml(),async()=>{
-    try{const P=await rcReady();if(!P)return;const o=await P.getOfferings();const L=(o&&o.current&&o.current.availablePackages)||[];
-      PAY.pkgs={};for(const p of L){const t=String(p.packageType||p.identifier||'').toLowerCase();if(/annual|year/.test(t))PAY.pkgs.annual=p;else if(/month/.test(t))PAY.pkgs.monthly=p}
-      replaceModal(paywallHtml());
-    }catch(e){console.warn('offerings',e)}
+// a store subscription whose paid period ran out in the last few days
+const lapsed=r=>{const u=tms(r.pro_until),now=Date.now();return r.plan==='pro'&&r.pro_source!=='manual'&&!!u&&u<=now&&now-u<GRACE};
+// Reads the plan from the server and keeps it. It never touches the store's answer (PLAN.st). A failed read changes nothing.
+function loadProfile(){
+  if(!cloudOn()||!SESSION)return Promise.resolve();
+  if(planBusy)return planBusy;
+  const me=SESSION.user.id,mine=()=>!!SESSION&&SESSION.user.id===me;planAt=Date.now();
+  return planBusy=(async()=>{
+    try{
+      let row=await readProfile();
+      // A paid period that has just run out is not believed at once: the store's notice of a renewal can reach the server
+      // after the old end date, so the server is asked to look at the store's records first (sync-plan).
+      if(row&&lapsed(row)&&syncPlanDue()){const s=await syncPlan(true);if(s)row={...row,...s}}
+      if(!mine())return;
+      if(row){PROFILE=row;PLAN.unk=0}else{PROFILE=null;if(!PLAN.unk)PLAN.unk=Date.now()}
+      PLAN.uid=me;PLAN.at=Date.now();savePlan();
+    }catch(e){if(mine()&&!PROFILE&&!PLAN.unk){PLAN.uid=me;PLAN.unk=Date.now();savePlan()}}
+  })().finally(()=>{planBusy=null});
+}
+// Asks the server to check this account with the store's records (edge function sync-plan), which also corrects the
+// server's row. Used after a purchase or restore, and otherwise at most once per start of the app (or half a day).
+// Any error is "no news". quiet: only return the answer, the caller keeps it.
+const syncPlanDue=()=>!SP_AT||Date.now()-SP_AT>12*36e5;
+async function syncPlan(quiet){
+  if(!cloudOn()||!SESSION)return null;SP_AT=Date.now();const me=SESSION.user.id;
+  try{
+    const f=sb().functions;if(!f||!f.invoke)return null;
+    const{data,error}=await f.invoke('sync-plan');if(error)return null;
+    const row=planRow(typeof data==='string'?JSON.parse(data):data);if(!row||!SESSION||SESSION.user.id!==me)return null;
+    if(!quiet){PROFILE={...(PROFILE||{}),...row};PLAN.uid=me;PLAN.at=Date.now();PLAN.unk=0;savePlan()}
+    return row;
+  }catch(e){return null}
+}
+// Called after every successful sync: re-reads the plan every 10 minutes at most. Sooner (30 seconds apart) while it is
+// not known, when an end date has passed since the last read, and while the store says Pro and the server not yet.
+function planTick(){
+  if(!cloudOn()||!SESSION)return;const now=Date.now();
+  const soon=!PROFILE||(storePro(now)&&!serverPaid(now))||[proUntil(),tms(PROFILE.trial_ends)].some(t=>t&&t<=now&&PLAN.at<t);
+  if(now-planAt<(soon?30000:PLAN_EVERY))return;
+  const was=planSig();loadProfile().then(()=>storeCheck()).then(()=>planShown(was));
+}
+
+/* ---------- the store (RevenueCat's plugin; only in the copies that can sell) ---------- */
+let RC_USER='';
+function rcReady(){
+  return rcQ=rcQ.catch(()=>null).then(async()=>{
+    const P=RCP(),key=storeKey();if(!storeReady()||!SESSION)return null;
+    if(!RC_USER){await P.configure({apiKey:key,appUserID:SESSION.user.id});RC_USER=SESSION.user.id}
+    else if(RC_USER!==SESSION.user.id){await P.logIn({appUserID:SESSION.user.id});RC_USER=SESSION.user.id}
+    return P;
   });
 }
+// Keeps the store's answer (RevenueCat's customerInfo). True when it says Pro. No answer changes nothing.
+function storeSeen(info){
+  if(!isObj(info)||!isObj(info.entitlements))return storePro();
+  const e=(isObj(info.entitlements.active)?info.entitlements.active:{})[ENT()],now=Date.now();
+  PLAN.st=isObj(e)&&e.isActive!==false
+    ?okSt({on:true,until:+e.expirationDateMillis||tms(e.expirationDate),at:now,renew:e.willRenew,src:/play/i.test(e.store)?'play':/app_store/i.test(e.store)?'app_store':'',mg:info.managementURL})
+    :okSt({on:false,at:now});
+  return storePro();
+}
+// Asks the store itself: at every start and when the app comes back after a while. A notice that never reached the
+// server can then not lock out someone who paid. When the two disagree the server is asked to check (sync-plan).
+async function storeCheck(force){
+  if(!storeReady()||!SESSION)return;const now=Date.now();if(!force&&now-storeAt<PLAN_EVERY)return;storeAt=now;const me=SESSION.user.id;
+  try{
+    const P=await rcReady();if(!P||!P.getCustomerInfo)return;
+    const r=await P.getCustomerInfo();if(!SESSION||SESSION.user.id!==me)return;
+    const was=planSig();storeSeen(r&&r.customerInfo);savePlan();
+    if(storePro()&&!serverPaid()){if(syncPlanDue())confirmPlan()}                          // paid, and the server has not heard
+    else if(PLAN.st&&!PLAN.st.on&&paidSub()&&syncPlanDue())await syncPlan();              // the store says it is over (refunded, revoked)
+    planShown(was);
+  }catch(e){console.warn('store',e)}
+}
+// The store says Pro and the server does not yet: ask the server to check now, then read its row again after 8 seconds,
+// 30 seconds and 2 minutes. After that every sync looks (planTick) until the two agree. Nothing here holds the app up.
+let PLAN_GAPS=[8000,30000,120000];
+function confirmPlan(force){
+  clearTimeout(confirmT);const gaps=PLAN_GAPS;let i=0;
+  const again=()=>{planShown();if(SESSION&&storePro()&&!serverPaid()&&i<gaps.length)confirmT=setTimeout(()=>loadProfile().then(again),gaps[i++])};
+  (force||syncPlanDue()?syncPlan():Promise.resolve()).then(again);
+}
+
+/* ---------- the paywall ---------- */
+// Shown as "from" prices only in a copy that cannot sell (direct APK, web). A copy that sells shows the store's own prices.
+const PLAN_PRICES={annual:'$119.99 / year',monthly:'$14.99 / month'};
+let PAY={pkgs:null,pick:'annual'};
+const payOpen=()=>{const t=stack[stack.length-1];return!!(t&&t.el.querySelector('.paywall'))};
+const payRedraw=()=>{if(payOpen())replaceModal(paywallHtml())};
+function paywall(why){
+  PAY={pkgs:null,pick:'annual',why:why||'',err:false,busy:false};
+  openModal(paywallHtml(),()=>{loadOffer()});
+}
+// yearly or monthly, read from what the store says the package is; anything else (3 months, lifetime) is not offered
+function pkgKind(p){
+  const t=String(p&&p.packageType||'').toUpperCase(),per=String(p&&p.product&&p.product.subscriptionPeriod||'').toUpperCase(),id=String(p&&p.identifier||'');
+  if(t==='ANNUAL'||(!t&&id==='$rc_annual')||((!t||t==='CUSTOM')&&per==='P1Y'))return'annual';
+  if(t==='MONTHLY'||(!t&&id==='$rc_monthly')||((!t||t==='CUSTOM')&&per==='P1M'))return'monthly';
+  return'';
+}
+async function loadOffer(){
+  if(!sellingLive()||!storeReady())return;const pay=PAY;pay.err=false;
+  try{
+    const P=await rcReady();if(!P)throw new Error('The store is not ready');
+    const o=await P.getOfferings(),L=(o&&o.current&&o.current.availablePackages)||[],pk={};
+    for(const p of L){const k=pkgKind(p);if(k&&!pk[k]&&p.product&&p.product.priceString)pk[k]=p}
+    if(!pk.annual&&!pk.monthly)throw new Error('No plans came back from the store');
+    pay.pkgs=pk;if(!pk[pay.pick])pay.pick=pk.annual?'annual':'monthly';
+  }catch(e){console.warn('offerings',e);pay.err=true}
+  if(PAY===pay)payRedraw();
+}
+// the yearly saving, worked out from the store's two prices; nothing when it cannot be
+function paySaving(){
+  const pk=PAY.pkgs||{},a=pk.annual&&pk.annual.product,m=pk.monthly&&pk.monthly.product;if(!a||!m)return'';
+  const ap=+a.price,mp=+m.price;if(!(ap>0)||!(mp>0)||!a.currencyCode||a.currencyCode!==m.currencyCode)return'';
+  const s=Math.floor((1-ap/(12*mp))*100);return s>=5?`Save ${s}%`:'';
+}
 function paywallHtml(){
-  const store=storeReady(),pk=PAY.pkgs||{};
-  const price=k=>pk[k]&&pk[k].product?pk[k].product.priceString+(k==='annual'?' / year':' / month'):PLAN_PRICES[k];
-  const opt=(k,label,note)=>`<button type="button" class="plan-opt ${PAY.pick===k?'on':''}" data-act="payPick" data-k="${k}" aria-pressed="${PAY.pick===k}"><span class="radio"></span><span class="info"><b>${label}</b><span>${esc(price(k))}</span></span>${note?`<span class="badge b-paid">${note}</span>`:''}</button>`;
-  const why={clients:`Free accounts keep up to ${FREE_CLIENTS} clients.`,pages:'Client exercise pages are part of Pro.',docs:'Invoices, receipts and letters are part of Pro.',remind:'Automatic WhatsApp reminders are part of Pro.'}[PAY.why]||'';
+  const live=sellingLive(),sells=live&&storeReady(),pk=PAY.pkgs||{},unit={annual:'year',monthly:'month'},name={annual:'Yearly',monthly:'Monthly'};
+  const price=k=>pk[k]?String(pk[k].product.priceString):'';
+  const opt=(k,note)=>pk[k]?`<button type="button" class="plan-opt ${PAY.pick===k?'on':''}" data-act="payPick" data-k="${k}" aria-pressed="${PAY.pick===k}"><span class="radio"></span><span class="info"><b>${name[k]}</b><span>${esc(price(k))} / ${unit[k]}</span></span>${note?`<span class="badge b-paid">${esc(note)}</span>`:''}</button>`:'';
+  const why={clients:`Free plan: up to ${FREE_CLIENTS} clients. Your existing clients and notes always stay.`,pages:'Client exercise pages are part of Pro.',docs:'Invoices, receipts and letters are part of Pro.',remind:'Automatic WhatsApp reminders are part of Pro.'}[PAY.why]||'';
+  const legal=`<a href="${SITE}terms.html" data-ext target="_blank" rel="noopener">Terms of Use</a> · <a href="${SITE}privacy.html" data-ext target="_blank" rel="noopener">Privacy Policy</a>`;
+  const note=(title,text)=>`<div class="banner">${ic('info')}<div style="flex:1;min-width:0"><b>${title}</b><span class="small">${text}</span></div></div>`;
+  let buy;
+  if(!live)buy=note('Subscriptions are not open yet',`Until they are, every feature of the app is open to you at no charge.${PAY.why==='remind'?' Automatic WhatsApp reminders are the exception: Junctura’s server sends them during the free trial and with Junctura Pro.':''}`)
+    +`<button type="button" class="btn primary block" data-act="close">OK</button>`;
+  else if(sells){
+    const k=PAY.pick,ready=!!pk[k],trial=trialOn()?`Your free trial runs until ${esc(fmtD(ymd(new Date(tms(PROFILE.trial_ends))),{day:'numeric',month:'long'}))}; a subscription starts, and is charged, on the day you confirm it. `:'';
+    buy=(PAY.pkgs?`<div class="plan-opts">${opt('annual',paySaving())}${opt('monthly','')}</div>`
+        :PAY.err?`<div class="banner" id="pay-err">${ic('alert')}<div style="flex:1;min-width:0"><b>The prices could not be loaded</b><span class="small">Check the connection, then try again.</span></div><button type="button" class="btn sm" data-act="payRetry">Try again</button></div>`
+        :`<p class="hint" id="pay-load" style="text-align:center;margin:0">Loading the prices from ${storeName()}…</p>`)
+      +`<button type="button" class="btn primary block" data-act="payBuy" ${ready&&!PAY.busy?'':'disabled'}>${PAY.busy?`Opening ${storeName()}…`:'Continue'}</button>
+      <button type="button" class="btn ghost block" data-act="payRestore">Restore purchases</button>
+      <p class="hint" id="pay-terms" style="text-align:center;margin:0">${trial}${ready?`Junctura Pro, ${name[k].toLowerCase()} plan: ${esc(price(k))} per ${unit[k]}. `:''}Billed by ${storeName()} to your ${storeShort()} account when you confirm. It renews automatically at the same price until cancelled; cancel any time in your ${storeShort()} subscriptions, at least 24 hours before the period ends. ${legal}</p>`;
+  }else if(storeBuild())buy=note('This copy of Junctura cannot take payments','Install the latest version from '+storeName()+' to subscribe.');
+  else{
+    const where=platform()==='android'||!CFG.revenuecatKeyIos?'the Google Play version':CFG.revenuecatKey?'the Google Play and App Store versions':'the App Store version';
+    buy=note('Pro is sold in '+where,`This copy of Junctura cannot take payments. From ${PLAN_PRICES.monthly.replace(' / ',' a ')} or ${PLAN_PRICES.annual.replace(' / ',' a ')}; the price in your country may differ. Write to <a href="mailto:junctura.app@gmail.com">junctura.app@gmail.com</a> to upgrade.`);
+  }
   return`<div class="form paywall">
     <div class="pay-hero"><button type="button" class="btn icon ghost pay-x" data-act="close" aria-label="Close">${ic('x')}</button>
       <span class="logo pay-logo">${jmark(26)}</span><h2>Junctura Pro</h2><p>${why?esc(why)+' ':''}Run your whole practice from your phone.</p></div>
     <ul class="pay-list">${PRO_FEATURES.map(([i,t,s])=>`<li><span class="pay-ic">${ic(i,18)}</span><span><b>${t}</b><span>${i==='chat'&&!autoRemindLive()?'Coming soon. ':''}${s}</span></span></li>`).join('')}</ul>
-    <div class="plan-opts">${opt('annual','Yearly','Save 33%')}${opt('monthly','Monthly','')}</div>
-    ${store?`<button type="button" class="btn primary block" data-act="payBuy">${PAY.busy?'Opening Google Play…':'Continue'}</button>
-      <button type="button" class="btn ghost block" data-act="payRestore">Restore purchases</button>
-      <p class="hint" style="text-align:center;margin:0">Billed by ${window.Capacitor&&Capacitor.getPlatform&&Capacitor.getPlatform()==='ios'?'the App Store':'Google Play'}. Renews automatically; cancel any time in your store's subscriptions. <a href="${SITE}terms.html" data-ext target="_blank" rel="noopener">Terms</a> · <a href="${SITE}privacy.html" data-ext target="_blank" rel="noopener">Privacy</a></p>`
-    :playBuild()?`<div class="banner">${ic('info')}<div style="flex:1;min-width:0"><b>Pro is coming soon</b><span class="small">Subscriptions open here shortly. ${isPro()?'Until then every Pro feature is open in your trial.':'Write to <a href="mailto:junctura.app@gmail.com">junctura.app@gmail.com</a> in the meantime.'}</span></div></div>`
-    :`<div class="banner">${ic('info')}<div style="flex:1;min-width:0"><b>Pro is sold in the Google Play version</b><span class="small">This copy of Junctura can't take payments. Write to <a href="mailto:junctura.app@gmail.com">junctura.app@gmail.com</a> to upgrade.</span></div></div>`}
+    ${buy}
   </div>`;
 }
-ACT.payPick=el=>{PAY.pick=el.dataset.k;replaceModal(paywallHtml())};
+ACT.payPick=el=>{PAY.pick=el.dataset.k;payRedraw()};
+ACT.payRetry=()=>{PAY.err=false;payRedraw();loadOffer()};
 ACT.payBuy=async()=>{
+  if(PAY.busy)return;
   const P=await rcReady().catch(()=>null);const pkg=PAY.pkgs&&PAY.pkgs[PAY.pick];
   if(!P||!pkg){toast('The store is not ready yet. Try again in a moment.');return}
-  PAY.busy=true;replaceModal(paywallHtml());
-  try{const r=await P.purchasePackage({aPackage:pkg});proGranted(r&&r.customerInfo)}
-  catch(e){if(!(e&&(e.userCancelled||String(e.code)==='1')))toast('The purchase did not go through: '+(e&&e.message||e))}
-  finally{PAY.busy=false;if(stack.length)replaceModal(paywallHtml())}
+  PAY.busy=true;payRedraw();
+  try{
+    const r=await P.purchasePackage({aPackage:pkg});let info=r&&r.customerInfo;
+    if(!info&&P.getCustomerInfo)try{info=(await P.getCustomerInfo()).customerInfo}catch(e){}
+    // paid, but the store has not listed Pro yet (it can take a moment): the server is asked, and the app keeps looking
+    if(!proGranted(info)){confirmPlan(true);storeAt=0;toast('Thank you. Junctura Pro opens as soon as the store confirms the payment.')}
+  }catch(e){
+    const code=String(e&&e.code);
+    if(e&&e.userCancelled||code==='1'){}
+    else if(code==='6')toast('This store account already has Junctura Pro. Tap Restore purchases.');
+    else if(code==='20')toast('The payment is waiting for approval. Junctura Pro opens when the store confirms it.');
+    else toast('The purchase did not go through: '+(e&&e.message||e));
+  }finally{PAY.busy=false;payRedraw()}
 };
-ACT.payRestore=async()=>{const P=await rcReady().catch(()=>null);if(!P)return;
-  try{const r=await P.restorePurchases();if(!proGranted(r&&r.customerInfo))toast('No Junctura Pro purchase found on this store account.')}catch(e){toast('Could not restore: '+(e&&e.message||e))}};
-// the store confirmed Pro: open it now; the server copy follows from the store's webhook
+ACT.payRestore=async el=>{
+  const P=await rcReady().catch(()=>null);if(!P){toast('The store is not ready yet. Try again in a moment.');return}
+  if(el)el.disabled=true;
+  try{const r=await P.restorePurchases();if(!proGranted(r&&r.customerInfo))toast(`No Junctura Pro purchase was found on this ${storeShort()} account.`)}
+  catch(e){toast('Could not restore: '+(e&&e.message||e))}
+  if(el&&el.isConnected)el.disabled=false;
+};
+// The store confirmed Pro: open it now and keep its answer. The server's copy follows (store notice, or sync-plan).
 function proGranted(info){
-  const ent=info&&info.entitlements&&info.entitlements.active&&info.entitlements.active.pro;if(!ent)return false;
-  PROFILE={...(PROFILE||{}),plan:'pro',pro_until:ent.expirationDate||null};savePlan();
-  closeModal(()=>{render();toast('Welcome to Junctura Pro')});
-  setTimeout(()=>loadProfile().then(render),8000);return true;
+  if(!storeSeen(info))return false;
+  savePlan();
+  if(payOpen())closeModal(()=>{render();toast('Welcome to Junctura Pro')});else{softRender();toast('Welcome to Junctura Pro')}
+  confirmPlan(true);return true;
 }
-function savePlan(){try{localStorage.setItem(PLAN_KEY,JSON.stringify(PROFILE))}catch(e){}}
+
+/* ---------- where a store subscription is managed ---------- */
+// The store that bills it: from the server's row, else from the store's answer on this phone.
+function subStore(){return(PROFILE&&PROFILE.plan==='pro'&&(PROFILE.store==='play'||PROFILE.store==='app_store')&&PROFILE.store)||(PLAN.st&&PLAN.st.on&&PLAN.st.src)||''}
+// Its name, unless it is the other kind of phone's store (an iPhone app may not name Google Play, and the other way round).
+function subStoreName(){const s=subStore(),p=platform();return s==='play'?(p==='ios'?'':'Google Play'):s==='app_store'?(p==='android'?'':'the App Store'):''}
+// The link to the store's subscriptions page; nothing when it was bought on the other kind of phone, or is not a store subscription.
+function manageLink(){
+  if(!paidSub())return'';
+  const s=subStore(),p=platform(),mg=PLAN.st&&PLAN.st.on&&PLAN.st.mg||'',play='https://play.google.com/store/account/subscriptions',apple='itms-apps://apps.apple.com/account/subscriptions';
+  if(s==='play')return p==='ios'?'':mg.startsWith('https://play.google.com/')?mg:play;
+  if(s==='app_store')return p==='ios'?apple:p==='android'?'':'https://apps.apple.com/account/subscriptions';
+  return storeBuild()?(p==='ios'?apple:play):'';           // the store was not recorded: this phone's own, in a copy that sells
+}
+// The plan line of Settings → Account.
+function subCard(){
+  if(!PROFILE&&!storePro())return'';
+  const now=Date.now(),D=t=>esc(fmtD(ymd(new Date(t)),{day:'numeric',month:'long',year:'numeric'}));
+  const sp=storePro(now),pro=sp||(PROFILE.plan==='pro'&&planPro(now));let sub,btn='';
+  const given=!sp&&!!PROFILE&&PROFILE.plan==='pro'&&(PROFILE.pro_source==='manual'||!proUntil());      // Pro given by Junctura, not bought
+  if(pro&&!given){
+    const st=PLAN.st&&PLAN.st.on?PLAN.st:null,until=Math.max(sp&&st?st.until:0,PROFILE&&PROFILE.plan==='pro'?proUntil():0),where=subStoreName();
+    sub=!until?'Your subscription is active':until<=now?`The paid period ended on ${D(until)}. Checking for the renewal.`
+      :st&&st.renew===true?`Renews on ${D(until)}`:st&&st.renew===false?`Ends on ${D(until)}. It will not renew.`:`Paid until ${D(until)}`;
+    sub+=where?` · ${where.replace(/^the /,'')} subscription`:subStore()?' · bought on another device: manage it there':'';
+    const href=manageLink();if(href)btn=`<a class="btn sm" id="plan-manage" href="${esc(href)}" data-ext target="_blank" rel="noopener">Manage subscription</a>`;
+  }else if(pro)sub='Given by Junctura'+(proUntil()?` · until ${D(proUntil())}`:' · no end date');
+  else if(!sellingLive())sub='Subscriptions are not open yet. Until they are, every feature is open at no charge.';
+  else if(trialOn(now)){sub=`Every Pro feature is open until ${D(tms(PROFILE.trial_ends))}. After that you continue on the Free plan unless you subscribe.`;btn=`<button class="btn sm primary" data-act="openPaywall">See Pro</button>`}
+  else{const n=ownClients();sub=`Up to ${FREE_CLIENTS} clients (you have ${n}). Your existing clients and notes always stay.`;btn=`<button class="btn sm primary" data-act="openPaywall">Upgrade</button>`}
+  return`<div class="plan-row ${isPro()?'pro':''}"><span class="info"><b>${esc(planLabel())}</b><div class="muted small">${sub}</div></span>${btn}</div>`;
+}
+// Shown in "Delete your account" to someone a store bills: deleting the account does not stop the charges.
+function subWarning(){
+  if(!paidSub())return'';const where=subStoreName(),href=manageLink();
+  return`<div class="banner bad" id="da-sub" role="alert">${ic('alert')}<div style="flex:1;min-width:0"><b>Cancel your subscription first</b><span class="small">You have a Junctura Pro subscription. Deleting your account does not cancel it: ${where||'the store'} keeps charging you until you cancel it ${where?'in your '+where.replace(/^the /,'')+' subscriptions':subStore()?'on the device where you subscribed':'in the store’s subscriptions'}.</span>${href?`<div class="btn-row" style="margin-top:8px"><a class="btn sm" href="${esc(href)}" data-ext target="_blank" rel="noopener">Manage subscription</a></div>`:''}</div></div>`;
+}
+
+/* ---------- the trial, and the end of a plan ---------- */
+// Today, in the last 5 days of the trial. "Not now" hides it until tomorrow.
+function trialBanner(){
+  if(!cloudOn()||!sellingLive()||!trialOn()||storePro())return'';
+  const end=tms(PROFILE.trial_ends),n=trialLeft();if(n>5||PLAN.seen.trialHide===today())return'';
+  return`<div class="banner" id="trial-banner">${ic('info')}<div style="flex:1;min-width:0"><b>Your free trial ends ${n<=1?'within a day':'in '+n+' days'}, on ${esc(fmtD(ymd(new Date(end)),{weekday:'long',day:'numeric',month:'long'}))}</b><span class="small">After that you continue on the Free plan: up to ${FREE_CLIENTS} clients, and everything you entered stays. Unlimited clients, exercise pages, documents and automatic reminders are part of Junctura Pro.</span>
+    <div class="btn-row" style="margin-top:8px"><button class="btn sm" data-act="openPaywall">See Pro</button><button class="btn sm ghost" data-act="trialHide">Not now</button></div></div></div>`;
+}
+ACT.trialHide=()=>{PLAN.seen.trialHide=today();savePlan();render()};
+// Once, when the trial or a paid plan has ended: what stays free and what pauses.
+function planNotice(){
+  if(!cloudOn()||!sellingLive()||!SESSION||!PROFILE||planPro()||stack.length||LOCKED||!$('#auth-root').hidden)return;
+  const now=Date.now(),te=PROFILE.plan==='pro'?0:tms(PROFILE.trial_ends),pe=proUntil(),end=Math.max(te&&te<=now?te:0,pe&&pe<=now?pe:0);
+  if(!end||now-end>14*864e5)return;
+  const kind=end===pe?'pro':'trial',key=kind+':'+end;if(PLAN.seen.ended===key)return;
+  PLAN.seen.ended=key;savePlan();
+  const li=(i,t,s)=>`<li><span class="pay-ic">${ic(i,18)}</span><span><b>${t}</b>${s?`<span>${s}</span>`:''}</span></li>`,n=ownClients();
+  openModal(`<div class="form" id="plan-ended"><div class="card-head" style="margin:0"><h2 class="h2">${kind==='pro'?'Your Junctura Pro plan has ended':'Your free trial has ended'}</h2><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
+    <p style="margin:0">You are now on the Free plan. Nothing was deleted and nothing is locked.</p>
+    <div><div class="eyebrow">Stays free</div><ul class="pay-list" style="margin-top:8px">
+      ${li('users','Every client, session and note you entered','To open, edit and book as before')}
+      ${li('cal','Appointments, calendar, treatment notes, income and expenses')}
+      ${li('chat','Reminders with one tap on WhatsApp','From the Today screen')}
+      ${li('repeat','Your account, sync between your devices, and backups')}</ul></div>
+    <div><div class="eyebrow">Paused until you subscribe</div><ul class="pay-list" style="margin-top:8px">
+      ${li('users',`New clients beyond ${FREE_CLIENTS}`,`You have ${n}.${n>=FREE_CLIENTS?' All of them stay.':''}`)}
+      ${autoRemindLive()?li('chat','Automatic WhatsApp reminders'):''}
+      ${li('move','New and updated client exercise pages','Pages you already sent stay open for your clients')}
+      ${li('wallet','Invoices, receipts and letters')}</ul></div>
+    <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Continue on Free</button><button type="button" class="btn primary" data-act="planEndedPro">See Junctura Pro</button></div></div>`);
+}
+ACT.planEndedPro=()=>closeModal(()=>paywall(''));
 
 /* ================= client reminders ================= */
 /* Free: a "Reminders to send" card, one tap each on WhatsApp (works on every phone and store).
@@ -2618,7 +2891,7 @@ function savePlan(){try{localStorage.setItem(PLAN_KEY,JSON.stringify(PROFILE))}c
    the app shows which ones went out (reminder_log). */
 const remKey=a=>a.date+' '+a.time;
 const autoRemindLive=()=>!!(window.PD_CONFIG||{}).autoRemindLive;
-function autoRemindOn(){return autoRemindLive()&&cloudOn()&&!!SESSION&&!!S.settings.autoRemind&&isPro()}
+function autoRemindOn(){return autoRemindLive()&&cloudOn()&&!!SESSION&&!!S.settings.autoRemind&&planPro()}
 let REMLOG=new Map();
 async function loadRemLog(){
   if(!cloudOn()||!SESSION||!S.settings.autoRemind)return;
@@ -2645,7 +2918,7 @@ function remindersCard(){
   return`<section class="card" id="rem-card"><div class="card-head"><div><h2 class="h2">Reminders to send</h2><div class="muted small">${L.length} session${L.length>1?'s':''} tomorrow · one tap each on WhatsApp</div></div></div>
     <div class="list">${shown.map(a=>apptRow(a,{right:`<div class="btn-row" style="flex-wrap:nowrap"><button class="btn sm primary" data-act="remSend" data-id="${esc(a.id)}">${ic('chat',15)} Send</button><button class="btn sm ghost icon" data-act="remSkip" data-id="${esc(a.id)}" aria-label="Already reminded">${ic('check',15)}</button></div>`})).join('')}</div>
     ${L.length>shown.length?`<button class="btn sm ghost block" style="margin-top:6px" data-act="remAll">Show all ${L.length}</button>`:''}
-    ${cloudOn()&&autoRemindLive()?`<p class="hint" style="margin:10px 0 0">${isPro()?'Junctura can send these for you.':'With Junctura Pro these go out by themselves.'} <a href="#setup" data-act="autoRemindInfo">Automatic reminders</a></p>`:''}</section>`;
+    ${cloudOn()&&autoRemindLive()?`<p class="hint" style="margin:10px 0 0">${planPro()?'Junctura can send these for you.':'With Junctura Pro these go out by themselves.'} <a href="#setup" data-act="autoRemindInfo">Automatic reminders</a></p>`:''}</section>`;
 }
 ACT.remSend=el=>{const a=S.appts.find(x=>x.id===el.dataset.id),c=a&&getClient(a.clientId);if(!c)return;a.reminded=remKey(a);save();openExt(waHref(c.phone,reminderText(a)));setTimeout(render,500)};
 ACT.remAll=()=>{UI.remAll=true;render()};
@@ -2661,7 +2934,7 @@ function autoRemindSettings(){
     <p class="hint" style="margin:0">Sent by Junctura's server, even when your phone is off. The message comes from Junctura's WhatsApp number, with your name and your number in it, so clients reply to you.</p>
     ${on?`<label class="fld"><span>When</span><select id="set-autoBefore" data-change="setting" data-k="autoBefore">${[['120','2 hours before'],['180','3 hours before'],['eve','The evening before, at 8 pm'],['1440','24 hours before']].map(([v,l])=>`<option value="${v}" ${String(s.autoBefore||'eve')===v?'selected':''}>${l}</option>`).join('')}</select></label>
       ${s.docPhone?'':`<div class="banner">${ic('alert')}<div style="flex:1;min-width:0"><b>Add your phone number</b><span class="small">It goes in each reminder so clients can reach you. Settings → Documents → Phone.</span></div></div>`}
-      ${isPro()?'':`<div class="banner">${ic('alert')}<div style="flex:1;min-width:0"><b>Paused: your Pro plan has ended</b><span class="small">Reminders start again when you renew.</span></div><button class="btn sm" data-act="openPaywall">See Pro</button></div>`}`:''}
+      ${planPro()?'':`<div class="banner" id="auto-paused">${ic('alert')}<div style="flex:1;min-width:0"><b>Paused: ${PROFILE&&PROFILE.plan==='trial'?'your free trial has ended':'your Pro plan has ended'}</b><span class="small">${sellingLive()?'Automatic reminders start again with Junctura Pro.':'Automatic reminders return with Junctura Pro, which is not on sale yet.'} Until then, send them with one tap from Today.</span></div>${sellingLive()?`<button class="btn sm" data-act="openPaywall">See Pro</button>`:''}</div>`}`:''}
   </div>`;
 }
 CHANGE.autoRemind=el=>{
@@ -2677,10 +2950,11 @@ function keepTimeZone(){try{const z=Intl.DateTimeFormat().resolvedOptions().time
 // scheduled reminders. keepDevice keeps what belongs to the phone itself (PIN lock, theme) for the person who uses it next.
 function wipeLocal(keepDevice){
   const dev={};if(keepDevice)for(const k of['pinHash','autoLock','theme','notifAsked','smsAsked','remindMode','remindBefore'])if(k in S.settings)dev[k]=S.settings[k];
-  try{localStorage.removeItem(KEY);localStorage.removeItem(SYNC_KEY);localStorage.removeItem(KEY+'.broken');localStorage.removeItem(PLAN_KEY);if(!keepDevice)localStorage.removeItem(LOCK_KEY)}catch(e){}
+  try{localStorage.removeItem(KEY);localStorage.removeItem(SYNC_KEY);localStorage.removeItem(KEY+'.broken');if(!keepDevice)localStorage.removeItem(LOCK_KEY)}catch(e){}
+  if(!(SESSION&&PLAN.uid===SESSION.user.id))dropPlan();      // the plan read for the account that is signed in right now stays
   mirrorDelete();
   SYNC={uid:'',lastPull:'',hashes:{}};S=defaults();Object.assign(S.settings,dev);
-  LOAD_BROKEN=false;BROKEN_COPY=false;HELD=null;MASS_OK=false;MERGE_ASKED=false;PROFILE=null;REMLOG=new Map();
+  LOAD_BROKEN=false;BROKEN_COPY=false;HELD=null;MASS_OK=false;MERGE_ASKED=false;REMLOG=new Map();
   saveQuiet();scheduleSync();
 }
 
@@ -2744,9 +3018,9 @@ function authScreen(msg){
         :`<label class="fld"><span>Password</span><input id="au-pass" name="password" type="password" autocomplete="${m==='up'?'new-password':'current-password'}" required minlength="8" placeholder="${m==='up'?'At least 8 characters':''}"></label>`}
       ${m==='up'?`<label class="chk small" style="font-weight:500"><input type="checkbox" name="agree" id="au-agree" required> <span>I agree to the <a href="${SITE}terms.html" data-ext target="_blank" rel="noopener">terms of use</a> and the <a href="${SITE}privacy.html" data-ext target="_blank" rel="noopener">privacy policy</a></span></label>`:''}
       <div class="auth-msg" id="au-msg" role="alert">${msg?esc(msg):''}</div>
-      <button class="btn primary block" type="submit" id="au-go">${m==='up'?'Create account and start the free trial':m==='code'?(UI.codeSent?'Sign in':'Email me a code'):'Sign in'}</button>
+      <button class="btn primary block" type="submit" id="au-go">${m==='up'?'Create account':m==='code'?(UI.codeSent?'Sign in':'Email me a code'):'Sign in'}</button>
     </form>
-    ${m==='in'?`<button class="btn ghost block" data-act="authMode" data-v="code">Forgot your password?</button>`:m==='code'?`<button class="btn ghost block" data-act="authMode" data-v="in">Back to sign in</button>`:`<p class="hint" style="text-align:center">30 days free. No card needed.</p>`}
+    ${m==='in'?`<button class="btn ghost block" data-act="authMode" data-v="code">Forgot your password?</button>`:m==='code'?`<button class="btn ghost block" data-act="authMode" data-v="in">Back to sign in</button>`:`<p class="hint" style="text-align:center">30 days free, once per email address. No card needed. After that you continue on the Free plan unless you subscribe.</p>`}
   </div></div>`;
   root.hidden=false;
 }
@@ -2787,7 +3061,9 @@ async function onSignedIn(session){
   const pend=getPending();
   if(pend){clearPending();if(pend.email===email){if(pend.mode==='code')UI.mustSetPassword=true;else await confirmedScreen(pend.name||(session.user.user_metadata||{}).name)}}
   SESSION=session;AUTH_MODE='in';UI.codeSent=false;$('#auth-root').hidden=true;$('#auth-root').innerHTML='';
-  await cloudSync();loadProfile().then(()=>{if(route().tab==='setup')render()});
+  planOwner(session.user.id);
+  const plan=loadProfile();                           // the plan is read while the data syncs
+  await cloudSync();plan.then(()=>storeCheck(true)).then(()=>planShown());
   if(!S.settings.onboarded&&!S.appts.length&&!S.clients.length)welcome();
   if(UI.mustSetPassword){UI.mustSetPassword=false;UI.forgotFlow=true;ACT.changePass()}
   render();
@@ -2808,10 +3084,10 @@ function bootCloud(){
   sb().auth.onAuthStateChange((ev,session)=>{
     if(ev==='SIGNED_IN'&&session&&SIGNIN_UID!==session.user.id)onSignedIn(session);
     else if(ev==='TOKEN_REFRESHED'&&session)SESSION=session;
-    else if(ev==='SIGNED_OUT'){SESSION=null;PROFILE=null;SIGNIN_UID=null;AUTH_MODE='in';authScreen()}
+    else if(ev==='SIGNED_OUT'){SESSION=null;dropPlan();SIGNIN_UID=null;AUTH_MODE='in';authScreen()}
   });
   setInterval(()=>{if(!document.hidden)cloudSync()},60000);
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)cloudSync()});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){cloudSync();storeCheck()}});
   window.addEventListener('online',()=>cloudSync());
   return true;
 }
@@ -2889,7 +3165,7 @@ function confirmedScreen(name){
     root.innerHTML=`<div class="auth"><div class="auth-card" style="text-align:center;align-items:center">
       <span class="bigicon ok">${ic('check',38)}</span>
       <h1 class="h1">Email confirmed</h1>
-      <p style="margin:0">Welcome to Junctura${name?', '+esc(String(name).split(' ')[0]):''}. Your 30-day free trial has started.</p>
+      <p style="margin:0">Welcome to Junctura${name?', '+esc(String(name).split(' ')[0]):''}. Your account is ready.</p>
       <button class="btn primary block" id="cf-go">Open Junctura</button></div></div>`;
     const done=()=>{clearTimeout(t);res()};const t=setTimeout(done,3500);$('#cf-go').onclick=done;
   });
@@ -2898,10 +3174,9 @@ function confirmedScreen(name){
 /* ---------- account settings ---------- */
 function accountCard(){
   if(!cloudOn())return`<section class="card set-list"><h2 class="h2">Account</h2><p class="hint">This copy of Junctura has no accounts: it keeps everything on this phone only.</p>${legalLinks()}</section>`;
-  const t=trialLeft(),last=CLOUD.at?Math.round((Date.now()-CLOUD.at)/60000):null;
+  const last=CLOUD.at?Math.round((Date.now()-CLOUD.at)/60000):null;
   return`<section class="card set-list"><div class="card-head" style="margin:0"><div><h2 class="h2">Account</h2><div class="muted small">${esc(SESSION?SESSION.user.email:'')}</div></div>${cloudBadge()}</div>
-    ${PROFILE?`<div class="plan-row ${isPro()?'pro':''}"><span class="info"><b>${esc(planLabel())}</b><div class="muted small">${PROFILE.plan==='pro'&&isPro()?(proUntil()?'Renews or ends on '+esc(fmtD(ymd(new Date(proUntil())),{day:'numeric',month:'long',year:'numeric'})):'All Pro features are on'):isPro()?'Every Pro feature is open during the trial':'Upgrade for unlimited clients, automatic reminders, exercise pages and documents'}</div></span>
-      ${PROFILE.plan==='pro'&&isPro()?(RCP()?`<a class="btn sm" href="https://play.google.com/store/account/subscriptions" data-ext target="_blank" rel="noopener">Manage</a>`:''):`<button class="btn sm primary" data-act="openPaywall">${isPro()?'See Pro':'Upgrade'}</button>`}</div>`:''}
+    ${subCard()}
     <p class="hint">Your data is saved in your account and on this phone. ${last!=null?'Last synced '+(last<1?'just now':last+' min ago')+'.':''}${CLOUD.state==='error'?' Last try failed: '+esc(CLOUD.err):''}</p>
     <div class="btn-row"><button class="btn" data-act="syncNow">${ic('repeat',15)} Sync now</button><button class="btn" data-act="changePass">${ic('lock',15)} Change password</button><button class="btn" data-act="signOut">Sign out</button></div>
     <button class="btn sm bad" style="align-self:flex-start" data-act="deleteAccount">${ic('trash',14)} Delete my account</button>${legalLinks()}</section>`;
@@ -2920,14 +3195,15 @@ FORMS.newpass=async(f,fd)=>{const a=String(fd.get('p1')),b=String(fd.get('p2'));
     if(cur===a){toast('Choose a password different from the current one');return}}
   const{error}=await sb().auth.updateUser({password:a});if(error){toast(authErr(error));return}closeModal();toast('Password changed')};
 ACT.signOut=async()=>{await cloudSync();const pending=CLOUD.state!=='ok';
-  ask('Sign out?',pending?'Some changes are not uploaded yet, because there is no connection. If you sign out now they are lost.':'Your data stays in your account. This phone’s copy is removed until you sign in again.',[{label:'Sign out',cls:'bad',run:()=>{(async()=>{try{await sb().auth.signOut()}catch(e){}wipeLocal();SESSION=null;SIGNIN_UID=null;render();authScreen()})();}}])};
+  ask('Sign out?',pending?'Some changes are not uploaded yet, because there is no connection. If you sign out now they are lost.':'Your data stays in your account. This phone’s copy is removed until you sign in again.',[{label:'Sign out',cls:'bad',run:()=>{(async()=>{try{await sb().auth.signOut()}catch(e){}dropPlan();wipeLocal();SESSION=null;SIGNIN_UID=null;render();authScreen()})();}}])};
 ACT.deleteAccount=()=>openModal(`<form class="form" data-form="delacct"><div class="card-head" style="margin:0"><h2 class="h2">Delete your account</h2><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   <p style="margin:0">This permanently deletes your account and every client, session, note and invoice in it, on all your devices. It can’t be undone. Make a backup first if you might need the data.</p>
+  ${subWarning()}
   <label class="fld"><span>Type DELETE to confirm</span><input id="da-c" name="c" autocomplete="off"></label>
   <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn bad" type="submit">${ic('trash',16)} Delete forever</button></div></form>`);
 FORMS.delacct=async(f,fd)=>{if(String(fd.get('c')).trim()!=='DELETE'){toast('Type DELETE in capitals');return}
   const{error}=await sb().rpc('delete_my_account');if(error){toast('Could not delete: '+error.message);return}
-  UI.authMsg='Your account and its data were deleted.';try{await sb().auth.signOut()}catch(e){}wipeLocal();SESSION=null;SIGNIN_UID=null;closeModal();render();authScreen()};
+  UI.authMsg='Your account and its data were deleted.';try{await sb().auth.signOut()}catch(e){}dropPlan();wipeLocal();SESSION=null;SIGNIN_UID=null;closeModal();render();authScreen()};
 
 
 /* ================= phone calendar + reminder notifications (installed app only) ================= */
