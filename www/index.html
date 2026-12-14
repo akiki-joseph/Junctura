@@ -710,7 +710,8 @@ function tidy(kind,r){
     if(typeof r.name!=='string'||!r.name.trim())r.name=(r.name!=null&&typeof r.name!=='object'&&String(r.name).trim())||'No name';
     tStr(r,'phone','email','gender','condition','referral','address','notes');tDate(r,'dob','createdAt','followSnooze','mapAt');
     if(r.alerts!=null){if(!isObj(r.alerts))delete r.alerts;else tStr(r.alerts,'prec','contra','allergy','pmh')}
-    if(r.consent!=null){if(!isObj(r.consent))delete r.consent;else{tStr(r.consent,'text');tNeedDate(r.consent,'at');if(okSig(r.consent.sig)!==r.consent.sig)r.consent.sig=''}}
+    if(r.consent!=null){if(!isObj(r.consent))delete r.consent;else{tStr(r.consent,'text','ts','by','byName','relation');tNum(r.consent,'ver');tNeedDate(r.consent,'at');if(okSig(r.consent.sig)!==r.consent.sig)r.consent.sig=''}}
+    tList(r,'consents',x=>{if(!isObj(x))return false;tStr(x,'text','ts','by','byName','relation');tNum(x,'ver');tNeedDate(x,'at');if(okSig(x.sig)!==x.sig)x.sig='';return true});
     if(r.plan!=null&&!tidyPlan(r.plan))r.plan=null;
     tList(r,'planHistory',tidyPlan);
     if(r.program!=null){const p=r.program;if(!isObj(p))delete r.program;else{
@@ -746,7 +747,7 @@ function tidySettings(s){
     else if(typeof def[k]==='boolean')s[k]=s[k]==null?def[k]:!!s[k];
     else s[k]=s[k]==null?def[k]:String(s[k]);
   }
-  tNum(s,'invNext','nsn','taxRate','ww');tStr(s,'docName','docTitle','docReg','docPhone','docEmail','docAddress','consent','country','trunk','msgLang','currencyCode','dateFmt','docTaxLabel','docTaxId','lang','tzSeen','noteMode','phrases');tBool(s,'curAuto','countryAsked','noteAsk');
+  tNum(s,'invNext','nsn','taxRate','ww','consentVer');tStr(s,'docName','docTitle','docReg','docPhone','docEmail','docAddress','consent','country','trunk','msgLang','currencyCode','dateFmt','docTaxLabel','docTaxId','lang','tzSeen','noteMode','phrases');tBool(s,'curAuto','countryAsked','noteAsk');
   if(s.noteMode!=null&&s.noteMode!=='soap'&&s.noteMode!=='free')delete s.noteMode;
   if(s.phrases!=null&&s.phrases.length>8000)s.phrases=s.phrases.slice(0,8000);
   if(s.country!=null&&s.country!==''&&!REGIONS[s.country])s.country=REGIONS[String(s.country).toUpperCase()]?String(s.country).toUpperCase():'';
@@ -1467,6 +1468,7 @@ function viewSettings(){
     <p class="hint">Leave the tax fields empty if your sessions carry no tax. With a rate, invoices and receipts show the amount before tax, the tax and the total; your prices are taken as including the tax.</p>
     <div class="svc-row" style="border:0;padding:0"><span class="info"><b>Your signature</b><div class="muted small">${s.sig?'Saved. It is added to invoices and letters.':'Not set yet'}</div></span>${s.sig?`<img src="${okSig(s.sig)}" alt="Your signature" style="height:34px;background:#fff;border-radius:6px;padding:2px">`:''}<button class="btn sm" data-act="mySig">${s.sig?'Change':'Sign'}</button></div>
     <label class="fld"><span>Consent text clients sign</span><textarea id="set-consent" rows="4" data-change="setting" data-k="consent">${esc(s.consent||consentDefault())}</textarea></label>
+    <p class="hint">This wording is a starting point: adapt it to the rules where you practise. Every signed consent is kept with the wording it was signed under${consentVer()>1?' (this is version '+consentVer()+')':''}.</p>
     <label class="fld" style="max-width:220px"><span>Next invoice number</span><input id="set-invNext" type="number" min="1" value="${+s.invNext||1}" data-change="setting" data-k="invNext" data-num></label></section>
   ${notesSettings()}
   <section class="card set-list"><h2 class="h2">Privacy & look</h2>
@@ -1906,6 +1908,8 @@ const CHANGE={
   setting:el=>{const k=el.dataset.k;let v=el.value;if('num'in el.dataset)v=+v;if(k==='currency')v=cleanCur(v);
     if(k==='reminder'){v=String(v).trim();if(v===MSG[msgLang()].reminder)v=''}     // the standard wording is not saved as "my own text"
     if(k==='msgLang'&&!MSG[v])v='en';
+    // a changed consent wording is a new version; each signed consent keeps the wording and the version that was signed
+    if(k==='consent'&&String(v).trim()!==String(S.settings.consent||consentDefault()).trim())S.settings.consentVer=consentVer()+1;
     if(k==='tz'){v=String(v).trim();try{new Intl.DateTimeFormat('en',{timeZone:v})}catch(e){toast('That time zone is not known. Write it like Europe/Paris.');render();return}S.settings.tzSeen=''}
     S.settings[k]=v;
     if(k==='taxRate')S.settings[k]=v>0&&v<100?v:0;
@@ -2833,6 +2837,7 @@ async function renderDoc(d){
   const c=document.createElement('canvas'),x=c.getContext('2d');
   const F=(s,w=500,fam='Manrope')=>`${w} ${s}px ${fam}, system-ui, sans-serif`;
   let sig=null;if(okSig(st.sig)){sig=new Image();sig.src=okSig(st.sig);await new Promise(r=>{sig.onload=r;sig.onerror=r})}
+  for(const b of d.blocks||[])if(b.img&&okSig(b.img)){const im=new Image();im.src=b.img;await new Promise(r=>{im.onload=r;im.onerror=r});b.im=im}
   const draw=on=>{let y=0;
     const T=(t,X,Y,font,col=INK,al='left')=>{if(on){x.font=font;x.fillStyle=col;x.textAlign=al;x.fillText(t,X,Y)}};
     x.font=F(24);
@@ -2857,6 +2862,7 @@ async function renderDoc(d){
         T(cols[0],M,y,F(19,700),MUT);T(cols[1],M+220,y,F(19,700),MUT);T(cols[2],W-M,y,F(19,700),MUT,'right');y+=16;if(on){x.fillStyle=LINE;x.fillRect(M,y,W-2*M,2)}y+=40;
         for(const r of b.table.rows){x.font=F(24);const lines=wrapText(x,r[1],W-2*M-220-200);T(r[0],M,y,F(24));lines.forEach((l,i)=>T(l,M+220,y+i*32,F(24)));T(r[2],W-M,y,F(24,600),INK,'right');y+=Math.max(1,lines.length)*32+16;if(on){x.fillStyle='#eef1f6';x.fillRect(M,y-30,W-2*M,1)}}
         for(const t of b.table.totals||[]){y+=8;T(t[0],W-M-330,y,F(t[2]?28:22,t[2]?800:600),t[2]?INK:MUT);T(t[1],W-M,y,F(t[2]?32:24,t[2]?800:600),t[2]?INK:MUT,'right');y+=t[2]?48:36}}
+      if(b.im&&b.im.width){const w=Math.min(380,b.im.width),h=w*b.im.height/b.im.width;if(on)x.drawImage(b.im,M,y-10,w,h);y+=h+16}
       if(b.p){x.font=F(25);for(const l of wrapText(x,b.p,W-2*M)){T(l,M,y,F(25));y+=36}y+=8}
       if(b.list){x.font=F(25);for(const it of b.list){const lines=wrapText(x,it,W-2*M-40);T('•',M,y,F(25,700),ACC);lines.forEach((l,i)=>T(l,M+34,y+i*36,F(25)));y+=lines.length*36+6}}
       if(b.kv){for(const r of b.kv){T(r[0],M,y,F(22,600),MUT);x.font=F(24);const lines=wrapText(x,r[1],W-2*M-380);lines.forEach((l,i)=>T(l,M+380,y+i*34,F(24,600)));y+=Math.max(1,lines.length)*34+8}}
@@ -2957,14 +2963,50 @@ function sigData(cv){if(!cv||cv.dataset.empty==='1')return'';
   const g=o.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(cv,x0,y0,x1-x0,y1-y0,0,0,o.width,o.height);return o.toDataURL('image/png')}
 const SIG_MAX_W=450;
 ACT.sigClear=el=>{const cv=$('#'+el.dataset.c);cv.getContext('2d').clearRect(0,0,cv.width,cv.height);cv.dataset.empty='1';cv.parentNode.classList.remove('signed')};
-ACT.consent=el=>{const c=getClient(el.dataset.id);openModal(`<div class="form"><div class="card-head" style="margin:0"><div><h2 class="h2">Consent to treatment</h2><div class="muted small">${esc(c.name)} · ${esc(fmtD(today(),{day:'numeric',month:'long',year:'numeric'}))}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
-  <p style="margin:0;white-space:pre-wrap">${esc(S.settings.consent||consentDefault())}</p>${sigPad('sig-c')}
-  <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button type="button" class="btn primary" data-act="consentSave" data-id="${esc(c.id)}">${ic('check',16)} I agree and sign</button></div></div>`,m=>mountSig(m,'sig-c'))};
-ACT.consentSave=el=>{const s=sigData($('#sig-c'));if(!s){toast('Please sign in the box first');return}const c=getClient(el.dataset.id);c.consent={at:today(),sig:s,text:S.settings.consent||consentDefault()};save();closeModal();render();toast('Consent signed')};
-ACT.consentView=el=>{const c=getClient(el.dataset.id);openModal(`<div class="form"><div class="card-head" style="margin:0"><div><h2 class="h2">Signed consent</h2><div class="muted small">${esc(c.name)} · ${esc(fmtD(c.consent.at,{day:'numeric',month:'long',year:'numeric'}))}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
-  <p style="margin:0;white-space:pre-wrap">${esc(c.consent.text||'')}</p><div class="sigbox signed"><img src="${okSig(c.consent.sig)}" alt="Signature of ${esc(c.name)}" style="max-width:100%;max-height:120px"></div>
-  <div class="sheet-actions"><button type="button" class="btn bad" data-act="consentRedo" data-id="${esc(c.id)}">Sign again</button><button type="button" class="btn" data-act="close">Close</button></div></div>`)};
-ACT.consentRedo=el=>{const c=getClient(el.dataset.id);replaceModal(`<div class="form"><h2 class="h2">Consent to treatment</h2><p style="margin:0;white-space:pre-wrap">${esc(S.settings.consent||consentDefault())}</p>${sigPad('sig-c')}<div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button type="button" class="btn primary" data-act="consentSave" data-id="${esc(c.id)}">${ic('check',16)} I agree and sign</button></div></div>`,m=>mountSig(m,'sig-c'))};
+// Every signing is kept in c.consents, oldest first. c.consent stays the latest one: that is what earlier versions of the app
+// read and write. A consent signed on a phone that still runs an earlier version lands only in c.consent, so it is counted
+// here whenever it is not in the list yet, and filed with the next signing. `at` stays a plain date (older versions print
+// it); the exact moment is in `ts`.
+function consentsOf(c){
+  const L=Array.isArray(c.consents)?c.consents.slice():[],k=x=>x.at+'|'+x.sig;
+  if(isObj(c.consent)&&!L.some(x=>k(x)===k(c.consent)))L.push(c.consent);
+  return L;
+}
+const consentVer=()=>Math.max(1,Math.round(+S.settings.consentVer)||1);
+const consentWho=(x,c)=>x.by==='guardian'?`${x.byName||'Parent or guardian'}${x.relation?' ('+x.relation+')':''}, for ${c.name}`:c.name;
+const consentWhen=x=>stamp(x.ts)||(x.at?fmtD(x.at,{day:'numeric',month:'long',year:'numeric'}):'date not recorded');
+function consentSheet(c){
+  const minor=age(c.dob)!==''&&age(c.dob)<18;
+  return`<div class="form"><div class="card-head" style="margin:0"><div><h2 class="h2">Consent to treatment</h2><div class="muted small">${esc(c.name)} · ${esc(fmtD(today(),{day:'numeric',month:'long',year:'numeric'}))}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
+  <p style="margin:0;white-space:pre-wrap">${esc(S.settings.consent||consentDefault())}</p>
+  <div class="fld"><span>Who is signing?</span><div><div class="seg"><button type="button" data-act="consentBy" data-v="client" class="${minor?'':'on'}">The client</button><button type="button" data-act="consentBy" data-v="guardian" class="${minor?'on':''}">Parent or guardian</button></div></div></div>
+  <input type="hidden" id="cs-by" value="${minor?'guardian':'client'}">
+  <div class="r2" id="cs-g" ${minor?'':'hidden'}><label class="fld"><span>Their full name</span><input id="cs-name" maxlength="80" autocomplete="off"></label><label class="fld"><span>Relationship</span><input id="cs-rel" maxlength="40" placeholder="e.g. mother" autocomplete="off"></label></div>
+  ${sigPad('sig-c')}
+  <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button type="button" class="btn primary" data-act="consentSave" data-id="${esc(c.id)}">${ic('check',16)} I agree and sign</button></div></div>`;
+}
+ACT.consentBy=el=>{const g=el.dataset.v==='guardian';$('#cs-by').value=g?'guardian':'client';$('#cs-g').hidden=!g;el.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===el));if(g)$('#cs-name').focus()};
+ACT.consent=el=>openModal(consentSheet(getClient(el.dataset.id)),m=>mountSig(m,'sig-c'));
+ACT.consentSave=el=>{const s=sigData($('#sig-c'));if(!s){toast('Please sign in the box first');return}
+  const c=getClient(el.dataset.id),g=!!$('#cs-by')&&$('#cs-by').value==='guardian',name=g?$('#cs-name').value.trim():'';
+  if(g&&!name){toast('Type the name of the parent or guardian who signs');return}
+  const rec={id:uid(),at:today(),ts:new Date().toISOString(),sig:s,text:S.settings.consent||consentDefault(),ver:consentVer(),by:g?'guardian':'client'};
+  if(g){rec.byName=name;rec.relation=$('#cs-rel').value.trim()}
+  c.consents=consentsOf(c).concat([rec]);c.consent={...rec};save();closeModal();render();toast('Consent signed')};
+ACT.consentView=el=>{const c=getClient(el.dataset.id),L=consentsOf(c).map((x,i)=>({x,i})).reverse();if(!L.length)return;
+  const one=({x,i})=>`<p class="small muted" style="margin:0">${esc(consentWhen(x))}${+x.ver?' · wording version '+(+x.ver):''}<br><b style="color:var(--text)">Signed by ${esc(consentWho(x,c))}</b></p>
+    <p style="margin:0;white-space:pre-wrap">${esc(x.text||'')}</p><div class="sigbox signed"><img src="${okSig(x.sig)}" alt="Signature of ${esc(x.by==='guardian'?x.byName||'the parent or guardian':c.name)}" style="max-width:100%;max-height:120px"></div>
+    <div><button type="button" class="btn sm soft" data-act="consentShare" data-id="${esc(c.id)}" data-i="${i}">${ic('note',14)} Share a copy</button></div>`;
+  openModal(`<div class="form"><div class="card-head" style="margin:0"><div><h2 class="h2">Signed consent</h2><div class="muted small">${esc(c.name)}${L.length>1?' · signed '+L.length+' times, all kept':''}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
+  <div class="form" id="cs-latest">${one(L[0])}</div>
+  ${L.slice(1).map(e=>`<details class="more cs-old"><summary><span>${esc(consentWhen(e.x))} <i>earlier consent</i></span></summary><div class="in">${one(e)}</div></details>`).join('')}
+  <div class="sheet-actions"><button type="button" class="btn" data-act="consentRedo" data-id="${esc(c.id)}">New consent</button><button type="button" class="btn primary" data-act="close">Close</button></div></div>`)};
+ACT.consentRedo=el=>replaceModal(consentSheet(getClient(el.dataset.id)),m=>mountSig(m,'sig-c'));
+// a copy of one signed consent as an image, for the client or for a file elsewhere
+ACT.consentShare=async el=>{const c=getClient(el.dataset.id),x=consentsOf(c)[+el.dataset.i];if(!x)return;
+  const d={title:'CONSENT',number:'Signed copy',left:[['CLIENT',c.name]],right:[['SIGNED',x.at?fmtD(x.at,{day:'numeric',month:'short',year:'numeric'}):'–']],
+    blocks:[{h:'Consent to treatment'},{p:x.text||''},{h:'Signature'},{img:okSig(x.sig)},{p:`Signed by ${consentWho(x,c)} on ${consentWhen(x)}.${+x.ver?' Wording version '+(+x.ver)+'.':''}`}],footer:'Copy of the signed consent kept in the client’s file'};
+  const cv=await renderDoc(d);closeModal(()=>shareImage(`Consent ${c.name} ${x.at||''}.png`.replace(/\s+\./,'.'),cv))};
 ACT.mySig=()=>openModal(`<div class="form"><div class="card-head" style="margin:0"><h2 class="h2">Your signature</h2><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div><p class="hint">It goes at the bottom of invoices, receipts and letters.</p>${sigPad('sig-me')}<div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button type="button" class="btn primary" data-act="mySigSave">${ic('check',16)} Save</button></div></div>`,m=>mountSig(m,'sig-me'));
 ACT.mySigSave=()=>{const s=sigData($('#sig-me'));if(!s){toast('Sign in the box first');return}S.settings.sig=s;save();closeModal();render();toast('Signature saved')};
 

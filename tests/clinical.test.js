@@ -489,3 +489,99 @@ test('red-flag screening records "none found" and the day, and what was done abo
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+const SIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+const sign = async page => {
+  const box = await (await page.$('#sig-c')).boundingBox();
+  await page.mouse.move(box.x + 20, box.y + 60); await page.mouse.down();
+  for (let i = 0; i < 20; i++) await page.mouse.move(box.x + 20 + i * 12, box.y + 60 + Math.sin(i) * 20);
+  await page.mouse.up();
+};
+
+test('consent keeps every signing: time, wording version and who signed; the single consent of before is the first entry', async () => {
+  const first = { at: '2026-03-04', sig: SIG, text: 'The wording of March.' };
+  const old = { v: 1, settings: { therapist: 'Karim Haddad', onboarded: true, countryAsked: true, country: 'LB', consent: 'The wording of March.' },
+    clients: [{ id: 'c1', name: 'Maya Khoury', phone: '71 230 914', consent: first }, { id: 'c2', name: 'Jad Khoury', dob: '2015-05-05' }], appts: [], expenses: [], measures: [], waitlist: [], notes: [] };
+  const { page, errors, ctx } = await openApp({ init: seed(old) });
+  await page.evaluate(() => go('client-c1'));
+  await page.waitForTimeout(400);
+  assert.equal(JSON.stringify(await page.evaluate(() => getClient('c1'))), JSON.stringify(old.clients[0]), 'loading changes nothing in the record');
+  assert.match(await page.textContent('[data-act=consentView]'), /Consent signed 4 Mar 2026/);
+  await page.click('[data-act=consentView]');
+  await page.waitForTimeout(400);
+  assert.match(await page.textContent('#cs-latest'), /4 March 2026[\s\S]*Signed by Maya Khoury[\s\S]*The wording of March\./);
+  assert.equal(await page.$('.cs-old'), null);
+  // "New consent" is an ordinary button now, and signing again keeps the first one
+  assert.equal(await page.$eval('[data-act=consentRedo]', b => b.textContent + '|' + b.classList.contains('bad')), 'New consent|false');
+  await page.click('[data-act=consentRedo]');
+  await page.waitForTimeout(300);
+  assert.equal(await page.inputValue('#cs-by'), 'client', 'an adult signs for herself unless told otherwise');
+  await page.click('[data-act=consentBy][data-v=guardian]');
+  await sign(page);
+  await page.click('[data-act=consentSave]');
+  assert.match(await page.textContent('#toast'), /name of the parent or guardian/);
+  assert.equal(await page.evaluate(() => getClient('c1').consents), undefined, 'nothing saved without the name');
+  await page.fill('#cs-name', 'Rima Khoury');
+  await page.fill('#cs-rel', 'mother');
+  await page.click('[data-act=consentSave]');
+  await page.waitForTimeout(500);
+  let c = await page.evaluate(() => getClient('c1'));
+  assert.equal(c.consents.length, 2);
+  assert.deepEqual(c.consents[0], first, 'the consent of before is the first entry, untouched');
+  const two = c.consents[1];
+  assert.match(two.at, /^\d{4}-\d{2}-\d{2}$/, 'the date stays a plain date, which older versions of the app can print');
+  assert.ok(!isNaN(Date.parse(two.ts)) && two.ts.includes('T'));
+  assert.deepEqual({ by: two.by, byName: two.byName, relation: two.relation, ver: two.ver, text: two.text }, { by: 'guardian', byName: 'Rima Khoury', relation: 'mother', ver: 1, text: 'The wording of March.' });
+  assert.ok(two.sig.startsWith('data:image/png;base64,') && two.sig.length > 100);
+  assert.deepEqual(c.consent, two, 'the latest is still where the older version looks for it');
+
+  // new wording in Settings is a new version; earlier signings keep theirs
+  await page.evaluate(() => go('setup'));
+  await page.waitForTimeout(400);
+  await page.fill('#set-consent', 'The wording of December.');
+  await page.dispatchEvent('#set-consent', 'change');
+  await page.dispatchEvent('#set-consent', 'change');
+  assert.equal(await page.evaluate(() => S.settings.consentVer), 2, 'one change, one version');
+  // an older version of the app on another phone signs again: it only knows the single consent
+  await page.evaluate(sig => { getClient('c1').consent = { at: '2026-12-01', sig: sig + 'AA', text: 'Signed on the old phone.' }; save(); go('client-c1'); }, SIG.slice(0, -2));
+  await page.waitForTimeout(400);
+  assert.equal(await page.evaluate(() => consentsOf(getClient('c1')).length), 3, 'it is counted although it is not in the list yet');
+  await page.click('[data-act=consentView]');
+  await page.waitForTimeout(400);
+  await page.click('[data-act=consentRedo]');
+  await page.waitForTimeout(300);
+  await sign(page);
+  await page.click('[data-act=consentSave]');
+  await page.waitForTimeout(500);
+  c = await page.evaluate(() => getClient('c1'));
+  assert.deepEqual(c.consents.map(x => x.text), ['The wording of March.', 'The wording of March.', 'Signed on the old phone.', 'The wording of December.']);
+  assert.deepEqual(c.consents.map(x => x.ver), [undefined, 1, undefined, 2]);
+  assert.equal(c.consents[3].by, 'client');
+  // the sheet shows the latest in full and the earlier ones folded, newest first
+  await page.click('[data-act=consentView]');
+  await page.waitForTimeout(400);
+  assert.match(await page.textContent('.modal .card-head'), /signed 4 times, all kept/);
+  assert.match(await page.textContent('#cs-latest'), /wording version 2[\s\S]*Signed by Maya Khoury[\s\S]*The wording of December\./);
+  assert.equal(await page.$$eval('.cs-old', d => d.length), 3);
+  assert.match(await page.textContent('.cs-old >> nth=1'), /wording version 1[\s\S]*Signed by Rima Khoury \(mother\), for Maya Khoury/);
+  // a copy of one consent as a document
+  await page.click('.cs-old >> nth=1 >> summary');
+  await page.click('.cs-old >> nth=1 >> [data-act=consentShare]');
+  await page.waitForTimeout(900);
+  assert.match(await page.textContent('.modal h2'), /Consent Maya Khoury/);
+  assert.ok(await page.$eval('.modal img', i => i.src.startsWith('data:image/png') && i.naturalHeight > 600));
+  await page.click('.modal .card-head [data-act=close]');
+  await page.waitForTimeout(400);
+
+  // a child: the parent or guardian is asked for from the start
+  await page.evaluate(() => go('client-c2'));
+  await page.waitForTimeout(400);
+  await page.click('[data-act=consent]');
+  await page.waitForTimeout(300);
+  assert.equal(await page.inputValue('#cs-by'), 'guardian');
+  assert.ok(await page.isVisible('#cs-name'));
+  // lists of the wrong shape from a file or the cloud
+  assert.deepEqual(await page.evaluate(() => tidy('clients', { id: 'x', name: 'A', consents: [{ at: 'never', sig: 'javascript:1', text: 4, ver: 'x', by: {} }, 'junk'] }).consents), [{ at: '', sig: '', text: '4', ver: 0, by: '' }]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
