@@ -697,7 +697,7 @@ function tId(o,...ks){for(const k of ks)if(o[k]!=null&&o[k]!==''&&!(typeof o[k]=
 function tList(o,k,f){if(o[k]==null)return;if(!Array.isArray(o[k])){o[k]=[];return}if(!o[k].every(f))o[k]=o[k].filter(f)}
 function tidyPlan(p){
   if(!isObj(p))return false;
-  tStr(p,'diag','summary','status','flagAction');tDate(p,'start','dischargedAt','flagsAt');tNum(p,'total','every','reviewed');tBool(p,'flagsNone');
+  tStr(p,'diag','summary','status','flagAction','icd','side','refName','refContact');tDate(p,'start','dischargedAt','flagsAt','onset','surgeryAt','reviewedAt');tNum(p,'total','every','reviewed','reviewWeeks');tBool(p,'flagsNone');
   tList(p,'goals',g=>{if(!isObj(g))return false;tId(g,'id');if(!g.id)g.id=uid();if(typeof g.t!=='string')g.t=g.t==null||typeof g.t==='object'?'':String(g.t);tBool(g,'done');tDate(g,'doneAt');return true});
   tList(p,'flags',x=>typeof x==='string');
   return true;
@@ -2240,7 +2240,7 @@ function followText(c,kind){const l=msgLang(),M=MSG[l],me=S.settings.therapist||
 function followUps(){
   const t=today(),md=t.slice(5),L=[];
   for(const c of S.clients)if(c.dob&&c.dob.slice(5)===md)L.push({c,kind:'bday',sub:'Birthday today'+(age(c.dob)!==''?` · turns ${age(c.dob)}`:'')});
-  for(const c of S.clients)if(reviewDue(c))L.push({c,kind:'review',sub:`Progress review due · ${planSessions(c).done} sessions done`});
+  for(const c of S.clients)if(reviewDue(c))L.push({c,kind:'review',sub:`Progress review due · ${reviewWhy(c)}`});
   for(const c of S.clients){
     if(c.followSnooze&&c.followSnooze>t)continue;
     const st=clientStats(c.id);if(st.done<2||st.next||!st.last)continue;
@@ -2677,7 +2677,31 @@ function sessionNo(a){
   const before=S.appts.filter(x=>x.clientId===c.id&&x.date>=(c.plan.start||'0')&&(x.status==='done'||(x.status==='scheduled'&&a.status==='scheduled'))&&(x.date+x.time)<(a.date+a.time)).length;
   return before+1;
 }
-function reviewDue(c){const p=c.plan;if(!p||p.status==='discharged'||!+p.every)return false;const d=planSessions(c).done;return d>0&&d-(p.reviewed||0)>=+p.every}
+// A progress review is due by sessions (every N done since the last review) or by date (every N weeks since the last
+// review, or since the plan started): a client seen once a fortnight is otherwise never reviewed.
+function reviewWhy(c){
+  const p=c.plan;if(!p||p.status==='discharged')return'';
+  const d=planSessions(c).done;if(!d)return'';
+  if(+p.every&&d-(p.reviewed||0)>=+p.every)return`${d} sessions done`;
+  const w=+p.reviewWeeks,last=p.reviewedAt&&p.reviewedAt>(p.start||'')?p.reviewedAt:'',from=last||p.start;
+  if(w>0&&from&&IS_DATE.test(from)){const days=Math.round((pd(today())-pd(from))/864e5);if(days>=w*7)return`${Math.floor(days/7)} weeks since ${last?'the last review':'the plan started'}`}
+  return'';
+}
+function reviewDue(c){return!!reviewWhy(c)}
+const SIDES={L:'Left side',R:'Right side',both:'Both sides'};
+const longD=d=>fmtD(d,{day:'numeric',month:'short',year:'numeric'});
+// how long after the operation the client is today (post-operative protocols count in weeks)
+function sinceSurgery(p){if(!p.surgeryAt||!IS_DATE.test(p.surgeryAt))return'';const days=Math.round((pd(today())-pd(p.surgeryAt))/864e5);return days<0?'':days<14?`${days} day${days===1?'':'s'} after surgery`:`${Math.floor(days/7)} weeks after surgery`}
+// the optional details of a plan of care, as short facts; nothing when none is filled
+function planFacts(p,closed){
+  const F=[];
+  if(p.icd)F.push('Code '+p.icd);if(SIDES[p.side])F.push(SIDES[p.side]);
+  if(p.onset)F.push('Onset '+longD(p.onset));
+  if(p.surgeryAt)F.push('Surgery '+longD(p.surgeryAt)+(!closed&&sinceSurgery(p)?' ('+sinceSurgery(p)+')':''));
+  if(p.refName||p.refContact)F.push('Referred by '+[p.refName,p.refContact].filter(Boolean).join(', '));
+  return F;
+}
+const usedCodes=()=>[...new Set(S.clients.flatMap(c=>[c.plan,...(c.planHistory||[])]).filter(p=>p&&p.icd).map(p=>p.icd))].sort().slice(0,200);
 function planCard(c){
   const p=c.plan;
   if(!p)return`<section class="card"><div class="card-head"><div><h2 class="h2">Plan of care</h2><div class="muted small">Diagnosis, number of sessions, goals and red-flag screening</div></div><button class="btn sm soft" data-act="editPlan" data-id="${esc(c.id)}">${ic('plus',14)} Start a plan</button></div>${planHistoryHtml(c)}</section>`;
@@ -2687,10 +2711,11 @@ function planCard(c){
   const dis=p.status==='discharged';
   return`<section class="card"><div class="card-head"><div><div class="eyebrow">Plan of care${dis?' · discharged '+esc(fmtD(p.dischargedAt||today(),{day:'numeric',month:'short',year:'numeric'})):' · since '+esc(fmtD(p.start||today(),{day:'numeric',month:'short'}))}</div><h2 class="h2">${esc(p.diag||'No diagnosis entered')}</h2></div>
     <button class="btn sm" data-act="${dis?'editDischarge':'editPlan'}" data-id="${esc(c.id)}">${ic('edit',14)} ${dis?'Edit summary':'Edit'}</button></div>
+    ${planFacts(p,dis).length?`<p class="hint" id="plan-facts" style="margin:-4px 0 12px">${planFacts(p,dis).map(esc).join(' · ')}</p>`:''}
     ${flags?`<div class="banner" style="background:var(--bad-soft);margin-bottom:12px">${ic('alert')}<div><b>${flags} red flag${flags>1?'s':''} noted${p.flagsAt?' · '+esc(fmtD(p.flagsAt,{day:'numeric',month:'short',year:'numeric'})):''}</b><span class="small">${esc(p.flags.join(', '))}</span>${p.flagAction?`<span class="small" style="display:block;margin-top:2px">Action taken: ${esc(p.flagAction)}</span>`:dis?'':`<span class="small" style="display:block;margin-top:2px">Consider onward referral before continuing treatment.</span>`}</div></div>`
       :p.flagsNone?`<p class="hint" id="flags-none" style="margin-bottom:10px">Red flags screened${p.flagsAt?' on '+esc(fmtD(p.flagsAt,{day:'numeric',month:'short',year:'numeric'})):''}: none found</p>`:''}
     <div class="pbar-wrap"><div class="pbar"><i style="width:${pct.toFixed(0)}%"></i></div><span class="small"><b>${done}</b>${total?' of '+total:''} session${(total||done)===1?'':'s'}</span></div>
-    ${reviewDue(c)?`<div class="banner" style="margin-top:12px">${ic('clock')}<div style="flex:1"><b>Progress review due</b><span class="small">${done} sessions done. Re-measure, check the goals and update the plan.</span></div><button class="btn sm" data-act="planReviewed" data-id="${esc(c.id)}">Reviewed</button></div>`:''}
+    ${reviewDue(c)?`<div class="banner" style="margin-top:12px">${ic('clock')}<div style="flex:1"><b>Progress review due</b><span class="small">${esc(reviewWhy(c))}. Re-measure, check the goals and update the plan.</span></div><button class="btn sm" data-act="planReviewed" data-id="${esc(c.id)}">Reviewed</button></div>`:''}
     ${goals.length?`<div class="eyebrow" style="margin:14px 0 6px">Goals · ${met} of ${goals.length} met</div><div class="goals">${goals.map(g=>`<button class="goal-row ${g.done?'on':''}" data-act="toggleGoal" data-id="${esc(c.id)}" data-g="${esc(g.id)}"><span class="gchk">${g.done?ic('check',14):''}</span><span>${esc(g.t)}</span></button>`).join('')}</div>`:''}
     ${p.summary&&dis?`<p class="hint" style="margin-top:10px;white-space:pre-wrap">${esc(p.summary)}</p>`:''}
     <div class="btn-row" style="margin-top:14px">
@@ -2703,7 +2728,7 @@ function planHistoryHtml(c){
   const day=d=>d?fmtD(d,{day:'numeric',month:'short',year:'numeric'}):'?';
   return`<div class="sep" style="margin:16px 0 12px"></div><div class="eyebrow" style="margin-bottom:6px">Previous episodes</div>${H.map(({p,i})=>{const n=planSessions(c,p).done,goals=p.goals||[],met=goals.filter(g=>g.done).length,flags=(p.flags||[]).length;
     return`<div class="note episode"><div class="meta"><span>${esc(day(p.start))} to ${esc(p.status==='discharged'?day(p.dischargedAt):'not discharged')}</span><button class="btn sm ghost" data-act="letter" data-id="${esc(c.id)}" data-kind="discharge" data-ep="${i}">${ic('note',14)} Discharge letter</button></div>
-      <p><b>${esc(p.diag||'No diagnosis entered')}</b><br>${n} session${n===1?'':'s'}${goals.length?` · ${met} of ${goals.length} goal${goals.length===1?'':'s'} met`:''}${flags?` · ${flags} red flag${flags>1?'s':''}: ${esc(p.flags.join(', '))}`:''}</p>
+      <p><b>${esc(p.diag||'No diagnosis entered')}</b><br>${n} session${n===1?'':'s'}${goals.length?` · ${met} of ${goals.length} goal${goals.length===1?'':'s'} met`:''}${flags?` · ${flags} red flag${flags>1?'s':''}: ${esc(p.flags.join(', '))}`:''}${planFacts(p,true).length?'<br>'+planFacts(p,true).map(esc).join(' · '):''}</p>
       ${goals.length?`<p class="muted small">${goals.map(g=>esc((g.done?'Met: ':'Not met: ')+g.t)).join('<br>')}</p>`:''}
       ${p.summary?`<p class="hint" style="white-space:pre-wrap">${esc(p.summary)}</p>`:''}</div>`}).join('')}`;
 }
@@ -2716,8 +2741,15 @@ function planForm(c){
   <label class="fld"><span>Diagnosis / working impression</span><input id="pl-diag" name="diag" value="${esc(p.diag||c.condition||'')}" placeholder="e.g. Right patellofemoral pain"></label>
   <div class="r3"><label class="fld"><span>Start</span><input id="pl-start" type="date" name="start" value="${p.start||today()}"></label>
   <label class="fld"><span>Sessions</span><input id="pl-total" type="number" min="1" name="total" value="${+p.total||8}" inputmode="numeric"></label>
-  <label class="fld"><span>Review every</span><input id="pl-every" type="number" min="0" name="every" value="${+(p.every??6)||0}" inputmode="numeric"></label></div>
+  <label class="fld"><span>Review every <i>(sessions)</i></span><input id="pl-every" type="number" min="0" name="every" value="${+(p.every??6)||0}" inputmode="numeric"></label></div>
   <label class="fld"><span>Goals <i>(one per line)</i></span><textarea id="pl-goals" name="goals" rows="4" placeholder="Climb stairs without pain in 4 weeks&#10;Return to 5 km running by March">${esc((p.goals||[]).map(g=>g.t).join('\n'))}</textarea></label>
+  <details class="more" id="pl-more" ${[p.icd,p.side,p.onset,p.surgeryAt,p.refName,p.refContact,+p.reviewWeeks].some(Boolean)?'open':''}><summary><span>More details <i>code, side, dates, referrer, review by date</i></span></summary><div class="in">
+    <div class="r2"><label class="fld"><span>Diagnosis code</span><input id="pl-icd" name="icd" maxlength="24" list="pl-icd-list" value="${esc(p.icd||'')}" placeholder="e.g. M54.5" autocomplete="off" autocapitalize="characters"><datalist id="pl-icd-list">${usedCodes().map(x=>`<option value="${esc(x)}"></option>`).join('')}</datalist></label>
+      <label class="fld"><span>Affected side</span><select id="pl-side" name="side"><option value="">–</option>${[['L','Left'],['R','Right'],['both','Both sides']].map(([v,l])=>`<option value="${v}" ${p.side===v?'selected':''}>${l}</option>`).join('')}</select></label></div>
+    <p class="hint">Type the code your health system or the insurer asks for (ICD-10 or ICD-11). The codes you have used are offered again.</p>
+    <div class="r2"><label class="fld"><span>Onset</span><input id="pl-onset" type="date" name="onset" value="${esc(p.onset||'')}"></label><label class="fld"><span>Surgery date</span><input id="pl-surgery" type="date" name="surgeryAt" value="${esc(p.surgeryAt||'')}"></label></div>
+    <div class="r2"><label class="fld"><span>Referred by</span><input id="pl-ref" name="refName" maxlength="80" value="${esc(p.refName||'')}" placeholder="e.g. Dr. Rossi, orthopaedics"></label><label class="fld"><span>Their phone or email</span><input id="pl-refc" name="refContact" maxlength="80" value="${esc(p.refContact||'')}"></label></div>
+    <label class="fld"><span>Also review every <i>(weeks; empty = by number of sessions only)</i></span><input id="pl-weeks" type="number" min="0" max="52" name="reviewWeeks" inputmode="numeric" value="${+p.reviewWeeks||''}" placeholder="e.g. 4"></label></div></details>
   <div class="fld"><span>Red-flag screening <i>(tick any that apply)</i></span><div class="flags">${RED_FLAGS.map((f,i)=>`<label class="chk small" style="font-weight:500"><input type="checkbox" name="flag" value="${esc(f)}" ${(p.flags||[]).includes(f)?'checked':''}> ${esc(f)}</label>`).join('')}</div>
     <label class="chk small" style="margin-top:6px"><input type="checkbox" id="pl-none" name="flagsNone" ${p.flagsNone&&!(p.flags||[]).length?'checked':''}> None of these: screened, nothing found</label></div>
   <label class="fld"><span>What you did about a red flag <i>opt.</i></span><input id="pl-action" name="flagAction" maxlength="200" value="${esc(p.flagAction||'')}" placeholder="e.g. referred to the doctor the same day"></label>
@@ -2729,7 +2761,9 @@ FORMS.plan=(f,fd)=>{
   // the closed episode moves to the history only now, when its successor is really saved (Cancel leaves everything as it was)
   if(closed)c.planHistory=(c.planHistory||[]).concat([closed]);
   const lines=String(fd.get('goals')||'').split('\n').map(x=>x.trim()).filter(Boolean);
-  const goals=lines.map(t=>{const g=(old.goals||[]).find(x=>x.t===t);return g||{id:uid(),t,done:false}});
+  // a goal is the same goal when its words are the same, or when other words stand in its place (a correction keeps "met" and its date)
+  const og=old.goals||[],used=new Set();
+  const goals=lines.map((t,i)=>{let g=og.find(x=>x.t===t&&!used.has(x));if(!g&&og[i]&&!used.has(og[i])&&!lines.includes(og[i].t))g=og[i];if(!g)return{id:uid(),t,done:false};used.add(g);return g.t===t?g:{...g,t}});
   // red-flag screening: "none found" is an answer of its own, and the day it was recorded is kept (a plan screened before
   // this was recorded keeps no date rather than a made-up one)
   const flags=fd.getAll('flag'),none=!flags.length&&fd.get('flagsNone')==='on',sameScreen=JSON.stringify(old.flags||[])===JSON.stringify(flags)&&!!old.flagsNone===none;
@@ -2738,6 +2772,9 @@ FORMS.plan=(f,fd)=>{
   if(none)c.plan.flagsNone=true;else delete c.plan.flagsNone;
   if(flagsAt)c.plan.flagsAt=flagsAt;else delete c.plan.flagsAt;
   if(action&&flags.length)c.plan.flagAction=action;else delete c.plan.flagAction;
+  const txt=(k,n)=>String(fd.get(k)||'').trim().slice(0,n),day=k=>IS_DATE.test(String(fd.get(k)||''))?String(fd.get(k)):'';
+  const more={icd:txt('icd',24),side:SIDES[fd.get('side')]?String(fd.get('side')):'',onset:day('onset'),surgeryAt:day('surgeryAt'),refName:txt('refName',80),refContact:txt('refContact',80),reviewWeeks:Math.max(0,Math.min(52,Math.round(+fd.get('reviewWeeks')||0)))};
+  for(const k in more){if(more[k])c.plan[k]=more[k];else delete c.plan[k]}
   if(!c.condition&&c.plan.diag)c.condition=c.plan.diag;
   save();closeModal();render();toast('Plan saved');
 };
@@ -2750,7 +2787,7 @@ ACT.editDischarge=el=>{const c=getClient(el.dataset.id);if(!c.plan||c.plan.statu
   <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('check',16)} Save</button></div></form>`)};
 FORMS.dischargeEdit=(f,fd)=>{const c=getClient(f.dataset.id);if(!c||!c.plan||c.plan.status!=='discharged')return;c.plan.summary=String(fd.get('summary')||'').trim();save();closeModal();render();toast('Summary saved')};
 ACT.toggleGoal=el=>{const c=getClient(el.dataset.id);const g=c.plan.goals.find(x=>x.id===el.dataset.g);g.done=!g.done;g.doneAt=g.done?today():'';save();render();if(g.done)toast('Goal met')};
-ACT.planReviewed=el=>{const c=getClient(el.dataset.id);c.plan.reviewed=planSessions(c).done;save();render();toast('Review recorded')};
+ACT.planReviewed=el=>{const c=getClient(el.dataset.id);c.plan.reviewed=planSessions(c).done;c.plan.reviewedAt=today();save();render();toast('Review recorded')};
 ACT.discharge=el=>{const c=getClient(el.dataset.id);openModal(`<form class="form" data-form="discharge" data-id="${esc(c.id)}"><div class="card-head" style="margin:0"><div><h2 class="h2">Discharge ${esc(c.name)}</h2><div class="muted small">${planSessions(c).done} sessions in this plan</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   <label class="fld"><span>Discharge summary</span><textarea id="dc-sum" name="summary" rows="5" placeholder="Outcome, goals met, advice and home program to continue">${esc(c.plan.summary||'')}</textarea></label>
   <label class="chk"><input type="checkbox" id="dc-letter" name="letter" checked> Make a discharge letter now</label>
@@ -2922,10 +2959,14 @@ ACT.invPick=el=>{const c=getClient(el.dataset.id),st=clientStats(c.id),m=today()
 // ep: position of a past episode in c.planHistory; without it the letter is about the current plan
 function letterModal(c,kind,ep){
   const pl=ep!=null&&ep!==''?(c.planHistory||[])[+ep]:c.plan;
+  // a progress report starts from the assessment and plan of the latest structured note of this plan
+  const ln=kind!=='discharge'&&pl?S.notes.filter(n=>n.clientId===c.id&&!n.void&&n.date>=(pl.start||'')&&noteSoap(n)&&(n.a||n.p)).sort(noteOrder)[0]:null;
   openModal(`<form class="form" data-form="letter" data-id="${esc(c.id)}" data-kind="${kind}" data-ep="${ep!=null&&ep!==''?+ep:''}"><div class="card-head" style="margin:0"><div><h2 class="h2">${kind==='discharge'?'Discharge letter':'Progress report'}</h2><div class="muted small">${esc(c.name)}${pl&&ep!=null&&ep!==''?' · episode from '+esc(fmtD(pl.start,{day:'numeric',month:'short',year:'numeric'})):''}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
-    <label class="fld"><span>To</span><input id="lt-to" name="to" value="${esc(c.referral?(/^dr/i.test(c.referral)?c.referral:c.referral):'')}" placeholder="e.g. Dr. Rossi, orthopaedics"></label>
-    <label class="fld"><span>${kind==='discharge'?'Summary and advice':'Assessment and plan'}</span><textarea id="lt-body" name="body" rows="5">${esc(kind==='discharge'?(pl&&pl.summary)||'':'')}</textarea></label>
-    <p class="hint">The letter adds the diagnosis, sessions attended, outcome measures, goals and home program by itself.</p>
+    <label class="fld"><span>To</span><input id="lt-to" name="to" value="${esc((pl&&pl.refName)||c.referral||'')}" placeholder="e.g. Dr. Rossi, orthopaedics"></label>
+    <label class="fld"><span>${kind==='discharge'?'Summary and advice':'Assessment and plan'}</span><textarea id="lt-body" name="body" rows="5">${esc(kind==='discharge'?(pl&&pl.summary)||'':ln?[ln.a,ln.p].filter(Boolean).join('\n'):'')}</textarea></label>
+    ${ln?`<p class="hint" id="lt-from">Taken from your note of ${esc(fmtD(ln.date,{day:'numeric',month:'short'}))}. Change it as you like.</p>`:''}
+    ${alertsOf(c).length?`<label class="chk"><input type="checkbox" id="lt-alerts" name="alerts" checked> Include the clinical alerts and medical history</label>`:''}
+    <p class="hint">The letter adds the diagnosis and its details, sessions attended, outcome measures, goals and home program by itself.</p>
     <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('note',16)} Make letter</button></div></form>`);
 }
 ACT.letter=el=>needPro('docs')&&letterModal(getClient(el.dataset.id),el.dataset.kind,el.dataset.ep);
@@ -2933,7 +2974,9 @@ FORMS.letter=async(f,fd)=>{
   const c=getClient(f.dataset.id),kind=f.dataset.kind,past=f.dataset.ep!=='',p=(past?(c.planHistory||[])[+f.dataset.ep]:c.plan)||{};const{done}=planSessions(c,p);const st=clientStats(c.id);
   const ser=measureSeries(c.id).filter(s=>s.pts.length);
   const blocks=[];
-  blocks.push({h:'Patient'},{kv:[['Name',c.name],['Date of birth',c.dob?fmtD(c.dob,{day:'numeric',month:'long',year:'numeric'})+(age(c.dob)!==''?` (${age(c.dob)})`:''):'–'],['Diagnosis',p.diag||c.condition||'–'],['Treatment since',p.start?fmtD(p.start,{day:'numeric',month:'long',year:'numeric'}):'–'],...(p.status==='discharged'&&p.dischargedAt?[['Discharged',fmtD(p.dischargedAt,{day:'numeric',month:'long',year:'numeric'})]]:[]),['Sessions attended',`${done}${p.total?' of '+p.total+' planned':''}${st.noshow?` · ${st.noshow} missed`:''}`]]});
+  blocks.push({h:'Patient'},{kv:[['Name',c.name],['Date of birth',c.dob?fmtD(c.dob,{day:'numeric',month:'long',year:'numeric'})+(age(c.dob)!==''?` (${age(c.dob)})`:''):'–'],['Diagnosis',p.diag||c.condition||'–'],...(p.icd?[['Diagnosis code',p.icd]]:[]),...(SIDES[p.side]?[['Affected side',SIDES[p.side]]]:[]),...(p.onset?[['Onset',longD(p.onset)]]:[]),...(p.surgeryAt?[['Surgery',longD(p.surgeryAt)]]:[]),...(p.refName||p.refContact?[['Referred by',[p.refName,p.refContact].filter(Boolean).join(', ')]]:[]),['Treatment since',p.start?fmtD(p.start,{day:'numeric',month:'long',year:'numeric'}):'–'],...(p.status==='discharged'&&p.dischargedAt?[['Discharged',fmtD(p.dischargedAt,{day:'numeric',month:'long',year:'numeric'})]]:[]),['Sessions attended',`${done}${p.total?' of '+p.total+' planned':''}${st.noshow?` · ${st.noshow} missed`:''}`]]});
+  if((p.flags||[]).length||p.flagsNone)blocks.push({h:'Red-flag screening'},{p:((p.flags||[]).length?'Noted: '+p.flags.join(', ')+'.'+(p.flagAction?' Action taken: '+p.flagAction+'.':''):'Screened: none found.')+(p.flagsAt?' Recorded on '+longD(p.flagsAt)+'.':'')});
+  if(fd.get('alerts')==='on'&&alertsOf(c).length)blocks.push({h:'Clinical alerts'},{kv:alertsOf(c)});
   if(ser.length)blocks.push({h:'Outcome measures'},{table:{cols:['MEASURE','FIRST → LATEST','CHANGE'],rows:ser.map(s=>{const d=mDef(s.kind),a=s.pts[0],b=s.pts[s.pts.length-1],ch=+b.value-+a.value;return[s.name,`${fmtNum(a.value)}${d.unit} (${fmtD(a.date,{day:'numeric',month:'short'})}) → ${fmtNum(b.value)}${d.unit} (${fmtD(b.date,{day:'numeric',month:'short'})})`,(ch>0?'+':'')+fmtNum(ch)]})}});
   if((p.goals||[]).length)blocks.push({h:'Goals'},{list:p.goals.map(g=>(g.done?'Met: ':'In progress: ')+g.t)});
   if(!past&&c.program&&c.program.items.length)blocks.push({h:'Home exercise program'},{list:c.program.items.map(x=>`${x.name} (${x.dose||'3 × 12'})`)});

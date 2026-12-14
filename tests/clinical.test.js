@@ -585,3 +585,127 @@ test('consent keeps every signing: time, wording version and who signed; the sin
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('plan of care: diagnosis code, side, onset and surgery dates, referrer; a correction keeps a met goal; review also by date', async () => {
+  const { page, errors, ctx } = await openApp();
+  await begin(page);
+  await page.evaluate(() => { const c = getClient('c1'); c.plan.goals = [{ id: 'g1', t: 'Climb stiars without pain', done: true, doneAt: '2026-12-01' }, { id: 'g2', t: 'Run 5 km', done: false }]; c.referral = 'A friend'; save(); render(); });
+  const before = await page.evaluate(() => JSON.stringify(getClient('c1').plan));
+  assert.equal(await page.$('#plan-facts'), null, 'nothing new on the card while nothing is filled');
+  await page.click('[data-act=editPlan]');
+  await page.waitForTimeout(400);
+  assert.equal(await page.$eval('#pl-more', d => d.open), false, 'folded away: the quick path stays quick');
+  // saving untouched leaves the stored plan exactly as it was
+  await page.click('form[data-form=plan] button[type=submit]');
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => JSON.stringify(getClient('c1').plan)), before);
+
+  await page.click('[data-act=editPlan]');
+  await page.waitForTimeout(400);
+  await page.fill('#pl-goals', 'Climb stairs without pain\nRun 5 km\nSquat to 90°');     // typo corrected, one goal added
+  await page.click('#pl-more summary');
+  await page.fill('#pl-icd', 'M22.2');
+  await page.selectOption('#pl-side', 'R');
+  await page.fill('#pl-onset', await page.evaluate(() => addDays(today(), -90)));
+  await page.fill('#pl-surgery', await page.evaluate(() => addDays(today(), -44)));
+  await page.fill('#pl-ref', 'Dr. Elena Rossi, orthopaedics');
+  await page.fill('#pl-refc', 'rossi@example.com');
+  await page.fill('#pl-weeks', '4');
+  await page.fill('#pl-every', '0');
+  await page.click('form[data-form=plan] button[type=submit]');
+  await page.waitForTimeout(500);
+  let p = await page.evaluate(() => getClient('c1').plan);
+  assert.deepEqual(p.goals.map(g => [g.id, g.t, g.done, g.doneAt]), [['g1', 'Climb stairs without pain', true, '2026-12-01'], ['g2', 'Run 5 km', false, undefined], [p.goals[2].id, 'Squat to 90°', false, undefined]]);
+  assert.deepEqual([p.icd, p.side, p.refName, p.refContact, p.reviewWeeks], ['M22.2', 'R', 'Dr. Elena Rossi, orthopaedics', 'rossi@example.com', 4]);
+  const facts = await page.textContent('#plan-facts');
+  assert.match(facts, /Code M22\.2 · Right side · Onset .* · Surgery .* \(6 weeks after surgery\) · Referred by Dr\. Elena Rossi, orthopaedics, rossi@example\.com/);
+  // the code is offered again in the next plan
+  await page.click('[data-act=editPlan]');
+  await page.waitForTimeout(400);
+  assert.equal(await page.$eval('#pl-more', d => d.open), true);
+  assert.deepEqual(await page.$$eval('#pl-icd-list option', o => o.map(x => x.value)), ['M22.2']);
+  await page.click('.modal .card-head [data-act=close]');
+  await page.waitForTimeout(400);
+
+  // review by date: the plan started 20 days ago, reviews every 4 weeks, none by session count
+  assert.equal(await page.evaluate(() => reviewDue(getClient('c1'))), false);
+  await page.evaluate(() => { getClient('c1').plan.start = addDays(today(), -29); save(); render(); });
+  assert.equal(await page.evaluate(() => reviewWhy(getClient('c1'))), '4 weeks since the plan started');
+  assert.match(await page.textContent('.banner:has([data-act=planReviewed])'), /Progress review due\s*4 weeks since the plan started\./);
+  await page.evaluate(() => go('today'));
+  await page.waitForTimeout(300);
+  assert.match(await page.textContent('#app'), /Maya Khoury\s*Progress review due · 4 weeks since the plan started/);
+  await page.evaluate(() => go('client-c1'));
+  await page.waitForTimeout(300);
+  await page.click('[data-act=planReviewed]');
+  await page.waitForTimeout(300);
+  p = await page.evaluate(() => getClient('c1').plan);
+  assert.equal(p.reviewedAt, await page.evaluate(() => today()));
+  assert.equal(await page.evaluate(() => reviewDue(getClient('c1'))), false);
+  await page.evaluate(() => { const p = getClient('c1').plan; p.start = addDays(today(), -60); p.reviewedAt = addDays(today(), -30); });
+  assert.equal(await page.evaluate(() => reviewWhy(getClient('c1'))), '4 weeks since the last review');
+  // by sessions still works as before, and a plan without any session is never "due"
+  await page.evaluate(() => { const p = getClient('c1').plan; delete p.reviewWeeks; p.every = 2; p.reviewed = 0; });
+  assert.equal(await page.evaluate(() => reviewWhy(getClient('c1'))), '3 sessions done');
+  await page.evaluate(() => { const p = getClient('c1').plan; p.reviewWeeks = 1; p.every = 0; p.start = addDays(today(), -40); S.appts = []; });
+  assert.equal(await page.evaluate(() => reviewDue(getClient('c1'))), false);
+  // fields of the wrong type from a file or the cloud
+  assert.deepEqual(await page.evaluate(() => { const c = tidy('clients', { id: 'x', name: 'A', plan: { diag: 'd', icd: 7, side: {}, onset: 'soon', surgeryAt: 5, reviewWeeks: 'x', refName: ['a'] } }); return [c.plan.icd, c.plan.side, c.plan.onset, c.plan.surgeryAt, c.plan.reviewWeeks, c.plan.refName]; }), ['7', '', '', '', 0, '']);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('progress letter carries the new fields when they are filled, and nothing new when they are not', async () => {
+  const { page, errors, ctx } = await openApp();
+  await begin(page);
+  // what goes on the page is collected from renderDoc
+  await page.evaluate(() => { const real = renderDoc; window.__docs = []; renderDoc = async d => { window.__docs.push(JSON.parse(JSON.stringify(d, (k, v) => k === 'im' ? undefined : v))); return real(d); }; });
+  const letter = async () => {
+    await page.evaluate(() => letterModal(getClient('c1'), 'progress'));
+    await page.waitForTimeout(400);
+    const body = await page.inputValue('#lt-body'), to = await page.inputValue('#lt-to'), tick = await page.$('#lt-alerts');
+    await page.click('form[data-form=letter] button[type=submit]');
+    await page.waitForTimeout(1200);
+    await page.evaluate(() => { while (stack.length) finalize(); });
+    const d = await page.evaluate(() => window.__docs.pop());
+    return { body, to, tick: !!tick, text: JSON.stringify(d.blocks), d };
+  };
+  let r = await letter();
+  assert.deepEqual(r.d.blocks.filter(b => b.h).map(b => b.h), ['Patient'], 'an empty file gives the letter it always gave');
+  assert.equal(r.body, '');
+  assert.equal(r.tick, false);
+  assert.deepEqual(r.d.blocks[1].kv.map(x => x[0]), ['Name', 'Date of birth', 'Diagnosis', 'Treatment since', 'Sessions attended']);
+
+  await page.evaluate(() => {
+    const c = getClient('c1');
+    Object.assign(c.plan, { icd: 'M22.2', side: 'R', onset: addDays(today(), -90), surgeryAt: addDays(today(), -44), refName: 'Dr. Elena Rossi', refContact: '01 234 567', flags: [], flagsNone: true, flagsAt: addDays(today(), -20) });
+    c.alerts = { prec: 'Anticoagulants', allergy: 'Latex' };
+    const n = { id: 'n1', at: new Date().toISOString(), clientId: 'c1', apptId: 'a3', date: today(), pain: 3, s: 'Better.', o: 'Flexion 120°.', a: 'Improving steadily.', p: 'Progress loading; review in 2 weeks.', by: 'Karim Haddad' };
+    n.text = soapText(n); S.notes.push(n);
+    S.notes.push({ id: 'n2', at: new Date().toISOString(), clientId: 'c1', apptId: '', date: today(), pain: 9, text: 'Wrong file', signedAt: new Date().toISOString(), void: { at: new Date().toISOString(), by: 'K', reason: 'wrong client' } });
+    save();
+  });
+  r = await letter();
+  assert.equal(r.to, 'Dr. Elena Rossi', 'addressed to the referrer of the plan');
+  assert.equal(r.body, 'Improving steadily.\nProgress loading; review in 2 weeks.', 'assessment and plan come from the latest note');
+  assert.equal(r.tick, true);
+  const kv = Object.fromEntries(r.d.blocks[1].kv);
+  assert.equal(kv['Diagnosis code'], 'M22.2');
+  assert.equal(kv['Affected side'], 'Right side');
+  assert.ok(kv.Onset && kv.Surgery);
+  assert.equal(kv['Referred by'], 'Dr. Elena Rossi, 01 234 567');
+  assert.deepEqual(r.d.blocks.filter(b => b.h).map(b => b.h), ['Patient', 'Red-flag screening', 'Clinical alerts', 'Outcome measures', 'Assessment and plan']);
+  assert.match(r.text, /Screened: none found\. Recorded on /);
+  assert.match(r.text, /\["Precautions","Anticoagulants"\],\["Allergies","Latex"\]/);
+  assert.match(r.text, /"3\/10 \(/, 'the pain score of the note that stands');
+  assert.doesNotMatch(r.text, /9\/10|Wrong file/, 'nothing of the note entered in error');
+  // the alerts are left out when the box is unticked
+  await page.evaluate(() => letterModal(getClient('c1'), 'progress'));
+  await page.waitForTimeout(400);
+  await page.uncheck('#lt-alerts');
+  await page.click('form[data-form=letter] button[type=submit]');
+  await page.waitForTimeout(1200);
+  assert.doesNotMatch(await page.evaluate(() => JSON.stringify(window.__docs.pop().blocks)), /Anticoagulants|Clinical alerts/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
