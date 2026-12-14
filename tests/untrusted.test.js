@@ -142,7 +142,17 @@ test('the same records arriving from the cloud: tidied, shown safely, and good r
 });
 
 test('second layer: the page may only talk to its own files and the configured cloud address', async () => {
-  const { page, errors, ctx } = await openApp({ cloud: true });
+  const { page, errors, ctx } = await openApp({ cloud: true, init: () => { window.__csp = []; document.addEventListener('securitypolicyviolation', e => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI)); } });
+  // ordinary use breaks none of the rules: fonts, figures, signatures, documents, the fake cloud
+  await signUp(page);
+  await page.click('[data-act=onbStart][data-demo]');
+  await page.waitForTimeout(600);
+  for (const tab of ['today', 'calendar', 'clients', 'client-demo-c0', 'money', 'setup', 'library']) { await page.evaluate(t => go(t), tab); await page.waitForTimeout(300); }
+  await page.evaluate(() => go('client-demo-c0'));
+  await page.waitForTimeout(300);
+  await page.click('[data-act=invoiceClient]');
+  await page.waitForTimeout(1500);
+  assert.deepEqual(await page.evaluate(() => window.__csp), [], 'nothing the app does itself is blocked');
   const csp = await page.getAttribute('meta[http-equiv="Content-Security-Policy"]', 'content');
   assert.match(csp, /connect-src 'self' file: https:\/\/x\.supabase\.co;/);
   assert.match(csp, /img-src 'self' file: data: blob:;/);

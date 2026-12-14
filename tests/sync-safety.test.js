@@ -331,3 +331,35 @@ test('two devices change different settings: both changes survive', async () => 
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('updating the app: data and sync notes saved by the previous version are read as they are, and nothing is uploaded again', async () => {
+  const { page, errors, ctx } = await start();
+  // a full practice (every kind of record), as the previous version stored it
+  await page.evaluate(() => {
+    loadDemo();
+    for (const k of ['clients', 'appts', 'expenses', 'notes', 'measures', 'waitlist']) for (const r of S[k]) delete r.demo;
+    save();
+  });
+  await page.waitForTimeout(3600);
+  await synced(page);
+  const strip = () => page.evaluate(() => { const d = JSON.parse(localStorage.getItem('physiodesk.v1')); delete d.rev; delete d.settings.orphansDone; return JSON.stringify(d); });
+  const before = await strip();
+  assert.ok(JSON.parse(before).clients.length > 3 && JSON.parse(before).measures.length > 3);
+  await page.evaluate(d => {
+    localStorage.setItem('physiodesk.v1', d);                                      // no save counter, no clean-up flag
+    const y = JSON.parse(localStorage.getItem('physiodesk.sync'));
+    localStorage.setItem('physiodesk.sync', JSON.stringify({ uid: y.uid, lastPull: y.lastPull, hashes: y.hashes }));   // the old sync notes
+  }, before);
+  await page.reload();
+  await page.waitForTimeout(2200);
+  await synced(page);
+  await page.waitForTimeout(3000);
+  assert.equal(await page.evaluate(() => window.__upserts || 0), 0, 'nothing was uploaded again');
+  assert.equal(await strip(), before, 'every record is exactly as it was');
+  assert.equal((await fakeServer(page)).records.filter(r => r.deleted).length, 0);
+  assert.equal(await page.evaluate(() => CLOUD.state), 'ok');
+  // the screens open on it
+  for (const tab of ['today', 'calendar', 'clients', 'client-demo-c0', 'money', 'setup']) { await page.evaluate(t => go(t), tab); await page.waitForTimeout(250); }
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
