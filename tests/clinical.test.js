@@ -7,7 +7,7 @@ const { openApp, closeBrowser } = require('./helpers');
 after(closeBrowser);
 
 // data as an earlier version of the app stored it (no country asked, one-box notes)
-const seed = data => ({ run: d => { if (!localStorage.getItem('physiodesk.v1') && !localStorage.getItem('seeded')) { localStorage.setItem('physiodesk.v1', JSON.stringify(d)); localStorage.setItem('seeded', '1'); } }, arg: data });
+const seed = data => ({ 'physiodesk.v1': JSON.stringify(data) });
 
 // a new install with one client and three done sessions, the last one today
 const begin = async (page, name = 'Karim Haddad') => {
@@ -201,7 +201,7 @@ test('notes written before this version look as they did, open in one box, and s
   const old = { v: 1, settings: { therapist: 'Karim Haddad', onboarded: true, countryAsked: true, country: 'LB' },
     clients: [{ id: 'c1', name: 'Maya Khoury', phone: '71 230 914' }], appts: [], expenses: [], measures: [], waitlist: [],
     notes: [{ id: 'n-old', at: '2026-11-02T09:15:00.000Z', clientId: 'c1', apptId: '', date: '2026-11-02', pain: 6, text: 'Old style note.' }] };
-  const { page, errors, ctx } = await openApp({ init: seed(old) });
+  const { page, errors, ctx } = await openApp({ store: seed(old) });
   await page.evaluate(() => go('client-c1'));
   await page.waitForTimeout(400);
   // exactly the markup the list always had: date, pain chip, pencil, text
@@ -378,7 +378,7 @@ test('note history, addenda and the entered-in-error mark from a backup or the c
       { id: 'n1', clientId: 'c1', date: '2026-11-02', text: 'A', by: X, signedAt: X, signedBy: X, sh: 5, updatedAt: { x: 1 }, sn: X, tx: [X, 3, null], s: 7, tpl: [X],
         rev: [{ at: X, by: X, text: X, pain: X }, 'junk', null, { text: { a: 1 } }], add: [{ at: 4, by: X, text: X }, 7], void: { at: X, by: X, reason: X } },
       { id: 'n2', clientId: 'c1', date: '2026-11-03', text: 'B', rev: X, add: { 0: X }, void: X, tx: X }] };
-  const { page, errors, ctx } = await openApp({ init: seed(bad) });
+  const { page, errors, ctx } = await openApp({ store: seed(bad) });
   await page.evaluate(() => go('client-c1'));
   await page.waitForTimeout(400);
   const n = await page.evaluate(() => S.notes);
@@ -512,7 +512,7 @@ test('consent keeps every signing: time, wording version and who signed; the sin
   const first = { at: '2026-03-04', sig: SIG, text: 'The wording of March.' };
   const old = { v: 1, settings: { therapist: 'Karim Haddad', onboarded: true, countryAsked: true, country: 'LB', consent: 'The wording of March.' },
     clients: [{ id: 'c1', name: 'Maya Khoury', phone: '71 230 914', consent: first }, { id: 'c2', name: 'Jad Khoury', dob: '2015-05-05' }], appts: [], expenses: [], measures: [], waitlist: [], notes: [] };
-  const { page, errors, ctx } = await openApp({ init: seed(old) });
+  const { page, errors, ctx } = await openApp({ store: seed(old) });
   await page.evaluate(() => go('client-c1'));
   await page.waitForTimeout(400);
   assert.equal(JSON.stringify(await page.evaluate(() => getClient('c1'))), JSON.stringify(old.clients[0]), 'loading changes nothing in the record');

@@ -362,7 +362,7 @@ test('a series opens a sheet with its readings: one can be corrected or deleted,
 test('direction, unit and threshold of a series are changed on its sheet and apply to every reading; older readings without them still load', async () => {
   const stored = { settings: { therapist: 'Karim', onboarded: true }, services: [], places: [], clients: [{ id: 'c1', name: 'Maya Khoury' }], appts: [], expenses: [], notes: [], waitlist: [],
     measures: [{ id: 'm1', clientId: 'c1', kind: 'custom', name: 'Calf girth', value: 41, date: '2026-11-01', at: '2026-11-01T09:00:00.000Z' }, { id: 'm2', clientId: 'c1', kind: 'custom', name: 'Calf girth', value: 38, date: '2026-12-01', at: '2026-12-01T09:00:00.000Z' }] };
-  const { page, errors, ctx } = await openApp({ init: { run: s => { if (!localStorage.getItem('physiodesk.v1')) localStorage.setItem('physiodesk.v1', s); }, arg: JSON.stringify(stored) } });
+  const { page, errors, ctx } = await openApp({ store: { 'physiodesk.v1': JSON.stringify(stored) } });
   assert.deepEqual(await page.evaluate(() => S.measures), stored.measures, 'readings saved by the earlier version are read as they are');
   await page.evaluate(() => go('client-c1'));
   await page.waitForTimeout(400);

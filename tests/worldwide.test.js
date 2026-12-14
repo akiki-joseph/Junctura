@@ -24,8 +24,8 @@ const OLD_DATA = {
   expenses: [{ id: 'e1', date: '2026-01-03', amount: 12.5, category: 'Supplies', note: 'Tape' }], notes: [], measures: [], waitlist: [], rev: 7,
 };
 // puts saved data on the phone before the app starts (once: a reload must find what the app itself saved)
-const seed = data => ({ run: d => { if (!localStorage.getItem('physiodesk.v1') && !localStorage.getItem('seeded')) { localStorage.setItem('physiodesk.v1', JSON.stringify(d)); localStorage.setItem('seeded', '1'); } }, arg: data });
-const old = (patch = {}, opts = {}) => openApp({ ...opts, init: [seed({ ...OLD_DATA, settings: { ...OLD_DATA.settings, ...patch } })] });
+const seed = data => ({ 'physiodesk.v1': JSON.stringify(data) });
+const old = (patch = {}, opts = {}) => openApp({ ...opts, store: seed({ ...OLD_DATA, settings: { ...OLD_DATA.settings, ...patch } }) });
 const serverRule = () => import(pathToFileURL(path.join(__dirname, '..', 'supabase', 'functions', '_shared', 'reminders.js')).href);
 
 // ---------------------------------------------------------------- phone numbers
@@ -217,7 +217,7 @@ test('a phone that gives no hint of the country: nothing is assumed, and the app
 });
 
 test('the welcome sheet for an account from before: its clinic, sign and prices are shown as they are and stay', async () => {
-  const { page, errors, ctx } = await openApp({ init: [seed({ ...OLD_DATA, clients: [], appts: [], expenses: [], settings: { ...OLD_DATA.settings, onboarded: false } })] });
+  const { page, errors, ctx } = await openApp({ store: seed({ ...OLD_DATA, clients: [], appts: [], expenses: [], settings: { ...OLD_DATA.settings, onboarded: false } }) });
   assert.equal(await page.$eval('#o-country', e => e.value), 'LB', 'offered from the saved calling code');
   assert.match(await page.$eval('#o-cur', e => e.selectedOptions[0].textContent), /My own sign: \$/);
   assert.equal(await page.isChecked('#o-clinic'), true);

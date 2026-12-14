@@ -18,6 +18,10 @@ async function closeBrowser() { if (browser) await browser.close(); browser = nu
 // opts.cloud: use the fake Supabase. opts.confirm: new accounts must confirm their email first.
 // opts.init: a function (or list of functions) run in the page before the app starts, e.g. FAKE_FILES below.
 // An entry of opts.init may also be { run, arg }: the function is then called with that argument.
+// opts.store: what the phone already holds before the app starts, as { key: text } (for example data saved by an older
+// version). It is written from a page of its own before the app opens. Do not seed storage from an opts.init function:
+// in this browser a value first written by a start-up script is not reliably kept once the app saves over it and the page
+// is reloaded (the reload then shows the seed again, about one time in four).
 // opts.tz and opts.locale: the phone's time zone and language. A new install takes its country from the time zone, so the
 // default is a phone in Lebanon set to British English; pass both to try another country.
 async function openApp(opts = {}) {
@@ -25,12 +29,20 @@ async function openApp(opts = {}) {
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, timezoneId: opts.tz || 'Asia/Beirut', locale: opts.locale || 'en-GB' });
   await ctx.route('**/config.js', r => r.fulfill({ contentType: 'text/javascript', body: opts.config || (opts.cloud ? CLOUD_CONFIG : 'window.PD_CONFIG={}') }));
   await ctx.route('**/vendor/supabase.js', r => r.fulfill({ contentType: 'text/javascript', path: FAKE }));
-  if (opts.confirm) await ctx.addInitScript(() => localStorage.setItem('fakeConfirm', '1'));
   for (const f of [].concat(opts.init || [])) await (typeof f === 'function' ? ctx.addInitScript(f) : ctx.addInitScript(f.run, f.arg));
+  const store = { ...(opts.store || {}) };
+  if (opts.confirm) store.fakeConfirm = '1';
+  let first = null;
+  if (Object.keys(store).length) {
+    first = await ctx.newPage();
+    await first.goto('file://' + path.join(ROOT, 'www', 'build.js'));       // any file of the app: same storage as the app's page
+    await first.evaluate(o => { for (const k in o) localStorage.setItem(k, o[k]); }, store);
+  }
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.goto(APP);
+  if (first) await first.close();
   await page.waitForTimeout(500);
   return { ctx, page, errors };
 }

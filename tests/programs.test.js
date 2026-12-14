@@ -163,7 +163,7 @@ test('the program builder sets the dose with steppers; the text, the message, th
 test('a program from before keeps its dose as text: still editable as text, turned into numbers only when asked, and never re-read wrongly', async () => {
   const old = { items: [{ n: 47, name: 'Cat and camel', dose: '3 × 12' }, { n: 72, name: 'Dead bug', dose: '2 x 8-12 with the red band' }, { name: 'Walk', dose: '20 min' }, { n: 224, name: 'Bridge', dose: '2 × 8', rx: { sets: 3, reps: 12 } }], freq: 'Every day', note: '', at: '2026-11-20' };
   const stored = { settings: { therapist: 'Karim', onboarded: true }, services: [], places: [], clients: [{ id: 'c1', name: 'Maya Khoury', phone: '71 230 914', program: old }], appts: [], expenses: [], notes: [], measures: [], waitlist: [] };
-  const { page, errors, ctx } = await openApp({ init: { run: s => { if (!localStorage.getItem('physiodesk.v1')) localStorage.setItem('physiodesk.v1', s); }, arg: JSON.stringify(stored) } });
+  const { page, errors, ctx } = await openApp({ store: { 'physiodesk.v1': JSON.stringify(stored) } });
   assert.deepEqual(await items(page), old.items, 'read as it was saved');
   await page.evaluate(() => go('client-c1'));
   await page.waitForTimeout(400);
