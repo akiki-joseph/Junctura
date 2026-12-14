@@ -480,6 +480,18 @@ button.row[disabled]{opacity:.45}
 <div id="toast" role="status" aria-live="polite"></div>
 <input type="file" id="file-in" hidden>
 <script src="config.js"></script>
+<script>
+/* A second layer behind the checks on outside data (see tidy() below): the page may only load its own files and images it
+   made itself, and may only talk to the configured cloud address. It does not stop a script that got in (inline scripts
+   are allowed, the app itself is one); it limits where such a script could send what it reads. */
+(function(){try{
+  var u=(window.PD_CONFIG||{}).supabaseUrl,cloud='';try{cloud=u?new URL(u).origin:''}catch(e){}
+  var own=location.protocol==='file:'?"'self' file:":"'self'";
+  var m=document.createElement('meta');m.httpEquiv='Content-Security-Policy';
+  m.content="default-src "+own+"; script-src "+own+" 'unsafe-inline'; style-src "+own+" 'unsafe-inline'; img-src "+own+" data: blob:; font-src "+own+" data:; connect-src "+own+(cloud?' '+cloud:'')+"; object-src 'none'; base-uri 'none'";
+  document.head.appendChild(m);
+}catch(e){}})();
+</script>
 <script src="vendor/supabase.js"></script>
 <script src="exercises.js"></script>
 <script src="anim.js"></script>
@@ -514,6 +526,7 @@ function defaults(){return{
 const SAFE_ID=/^[\w.:-]{1,80}$/,IS_DATE=/^\d{4}-\d{2}-\d{2}$/,IS_TIME=/^\d{1,2}:\d{2}(:\d{2})?$/,IS_COLOR=/^#[0-9a-f]{6}$/i,IS_SIG=/^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
 const isObj=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
 const okSig=s=>typeof s==='string'&&IS_SIG.test(s)?s:'';
+const okColor=c=>typeof c==='string'&&IS_COLOR.test(c)?c:'#5a6780';
 // the currency sign is printed next to every amount, in pages, messages and documents: no markup characters in it
 const cleanCur=v=>String(v==null?'':v).replace(/[<>&"'`]/g,'').trim().slice(0,8)||'$';
 function tStr(o,...ks){for(const k of ks)if(o[k]!=null&&typeof o[k]!=='string')o[k]=typeof o[k]==='object'?'':String(o[k])}
@@ -791,10 +804,10 @@ function refreshAlerts(){const el=document.getElementById('alerts');if(el)el.inn
 function apptRow(a,opts={}){
   const c=getClient(a.clientId),s=getSvc(a.serviceId);
   const right=opts.right||`${statusBadge(a)}${payBadge(a)}`;
-  return`<div class="row ${a.status}" role="button" tabindex="0" data-act="openAppt" data-id="${a.id}" style="--svc:${s.color}">
-    <div class="t">${opts.showDate?esc(fmtD(a.date,{day:'numeric',month:'short'})):fmtTs(a.time)}<small>${opts.showDate?fmtT(a.time):a.duration+' min'}</small></div>
+  return`<div class="row ${a.status}" role="button" tabindex="0" data-act="openAppt" data-id="${esc(a.id)}" style="--svc:${okColor(s.color)}">
+    <div class="t">${opts.showDate?esc(fmtD(a.date,{day:'numeric',month:'short'})):fmtTs(a.time)}<small>${opts.showDate?fmtT(a.time):(+a.duration||0)+' min'}</small></div>
     <span class="stripe"></span>
-    <div class="info"><b>${esc(opts.noName?s.name:(c?.name||'Unknown client'))}</b><span>${opts.noName?a.duration+' min':esc(s.name)} · ${money(earn(a))}${whereLabel(a)?' · '+esc(whereLabel(a)):''}${a.seriesId?' · '+ic('repeat',12).replace('class="ic"','class="ic" style="display:inline;vertical-align:-1px"'):''}</span></div>
+    <div class="info"><b>${esc(opts.noName?s.name:(c?.name||'Unknown client'))}</b><span>${opts.noName?(+a.duration||0)+' min':esc(s.name)} · ${money(earn(a))}${whereLabel(a)?' · '+esc(whereLabel(a)):''}${a.seriesId?' · '+ic('repeat',12).replace('class="ic"','class="ic" style="display:inline;vertical-align:-1px"'):''}</span></div>
     <div class="end">${right}</div></div>`;
 }
 
@@ -826,7 +839,7 @@ function viewToday(){
   if(backupDue)out+=`<div class="banner">${ic('alert')}<div style="flex:1;min-width:0"><b>${lastB?'Last backup was '+Math.round((pd(t)-pd(lastB))/864e5)+' days ago':'Your data has no backup yet'}</b><span class="small">${signedIn()?'Your data is saved in your account as well as on this phone. A backup file is one more copy that you keep yourself.':'Everything is saved on this phone only. Send a backup file to your email or Drive in case the phone is lost.'}</span></div><button class="btn sm" data-act="exportBackup">Back up</button></div>`;
   if(review.length)out+=`<section class="card"><div class="card-head"><div><h2 class="h2">How did these go?</h2><div class="muted small">${review.length} past session${review.length>1?'s':''} still marked as booked. Mark them so your income is right.</div></div>
     ${review.length>1?`<button class="btn sm ok" data-act="reviewAllDone">${ic('check',16)} All done & paid</button>`:''}</div>
-    <div class="list">${review.slice(0,6).map(a=>apptRow(a,{showDate:a.date!==t,right:`<div class="btn-row"><button class="btn sm ok" data-act="quickDone" data-id="${a.id}" aria-label="Done">${ic('check',16)}</button><button class="btn sm bad" data-act="quickNoshow" data-id="${a.id}" aria-label="No-show">${ic('x',16)}</button></div>`})).join('')}</div>
+    <div class="list">${review.slice(0,6).map(a=>apptRow(a,{showDate:a.date!==t,right:`<div class="btn-row"><button class="btn sm ok" data-act="quickDone" data-id="${esc(a.id)}" aria-label="Done">${ic('check',16)}</button><button class="btn sm bad" data-act="quickNoshow" data-id="${esc(a.id)}" aria-label="No-show">${ic('x',16)}</button></div>`})).join('')}</div>
     ${review.length>6?`<p class="hint" style="margin-top:8px">and ${review.length-6} more. Mark these first and the rest show up here.</p>`:''}</section>`;
   out+=followUps();
   out+=`<section class="card"><div class="card-head"><h2 class="h2">Today's sessions</h2><a class="btn sm ghost" href="#calendar">${ic('cal',16)} Calendar</a></div>
@@ -868,14 +881,14 @@ function dayDial(A){
     const s0=toMin(a.time),e0=s0+(+a.duration||30),a0=ang(s0)+1,a1=Math.max(a0+1.5,ang(e0)-1);
     const col=a.status==='done'?'var(--dial-done)':a.status==='noshow'?'var(--dial-noshow)':'var(--dial-sched)';
     const c=getClient(a.clientId);
-    g+=`<path d="${arcPath(C,C,R,a0,a1)}" fill="none" stroke="${col}" stroke-width="${SW-6}" data-act="openAppt" data-id="${a.id}" style="cursor:pointer"><title>${esc(c?.name||'Client')} ${fmtT(a.time)}</title></path>`}
+    g+=`<path d="${arcPath(C,C,R,a0,a1)}" fill="none" stroke="${col}" stroke-width="${SW-6}" data-act="openAppt" data-id="${esc(a.id)}" style="cursor:pointer"><title>${esc(c?.name||'Client')} ${fmtT(a.time)}</title></path>`}
   if(n>=h0*60&&n<=h1*60){const a=ang(n),[x0,y0]=pt(R-SW/2-20,a),[x1,y1]=pt(R+SW/2+3,a);
     g+=`<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="var(--dial-needle)" stroke-width="3.5" stroke-linecap="round"/><circle cx="${x1}" cy="${y1}" r="5.5" fill="var(--dial-needle)" stroke="var(--ink)" stroke-width="2"/>`}
   const live=A.filter(a=>a.status==='scheduled').sort(byTime);
   const cur=live.find(a=>toMin(a.time)<=n&&toMin(a.time)+(+a.duration)>n),next=live.find(a=>toMin(a.time)>n);
   let center;
-  if(cur){const c=getClient(cur.clientId);center=`<span class="eyebrow">With now</span><b>${esc(c?.name||'Client')}</b><span>until ${fmtT(fromMin(toMin(cur.time)+(+cur.duration)))}</span><button data-act="openAppt" data-id="${cur.id}">Open</button>`}
-  else if(next){const c=getClient(next.clientId);center=`<span class="eyebrow">Next · in ${inWords(toMin(next.time)-n)}</span><b>${esc(c?.name||'Client')}</b><span>${fmtT(next.time)} · ${esc(whereLabel(next)||getSvc(next.serviceId).name)}</span><button data-act="openAppt" data-id="${next.id}">Open</button>`}
+  if(cur){const c=getClient(cur.clientId);center=`<span class="eyebrow">With now</span><b>${esc(c?.name||'Client')}</b><span>until ${fmtT(fromMin(toMin(cur.time)+(+cur.duration)))}</span><button data-act="openAppt" data-id="${esc(cur.id)}">Open</button>`}
+  else if(next){const c=getClient(next.clientId);center=`<span class="eyebrow">Next · in ${inWords(toMin(next.time)-n)}</span><b>${esc(c?.name||'Client')}</b><span>${fmtT(next.time)} · ${esc(whereLabel(next)||getSvc(next.serviceId).name)}</span><button data-act="openAppt" data-id="${esc(next.id)}">Open</button>`}
   else if(A.some(a=>a.status!=='cancelled')){const d=A.filter(a=>a.status==='done').length;center=`<span class="eyebrow">Day done</span><span class="big">${d}</span><span>seen today</span>`}
   else center=`<span class="eyebrow">Free day</span><b>Nothing booked</b><button data-act="newAppt">Book a session</button>`;
   return`<div class="dial"><svg viewBox="0 0 300 300" role="img" aria-label="Today's sessions from ${fmtT(pad(h0)+':00')} to ${fmtT(pad(h1%24)+':00')}">${g}</svg><div class="dial-center">${center}</div></div>`;
@@ -921,7 +934,7 @@ function placeRows(inc){
   return Object.values(by).sort((a,b)=>b.v-a.v);
 }
 function placeBars(rows){const max=Math.max(1,...rows.map(r=>r.v));
-  return`<div class="bars">${rows.map(r=>`<div class="bar-row" style="--svc:${r.color}"><span>${esc(r.label)} <span class="muted">· ${r.n}</span></span><b class="num">${money(r.v)}</b><div class="track"><i style="width:${(r.v/max*100).toFixed(1)}%"></i></div></div>`).join('')}</div>`}
+  return`<div class="bars">${rows.map(r=>`<div class="bar-row" style="--svc:${okColor(r.color)}"><span>${esc(r.label)} <span class="muted">· ${r.n}</span></span><b class="num">${money(r.v)}</b><div class="track"><i style="width:${(r.v/max*100).toFixed(1)}%"></i></div></div>`).join('')}</div>`}
 function chart6(){
   const m0=today().slice(0,7);
   const months=[];for(let i=5;i>=0;i--)months.push(addMonths(m0,-i));
@@ -999,7 +1012,7 @@ function dayTimeline(d){
     const a=it.a,c=getClient(a.clientId),s=getSvc(a.serviceId);
     const top=(it.s-h0*60)*HH/60,ht=Math.max(26,(it.e-it.s)*HH/60-3);
     const w=`calc((100% - 58px) / ${it.n} - 3px)`,l=`calc(58px + (100% - 58px) * ${it.col} / ${it.n})`;
-    g+=`<button class="blk ${a.status}" data-act="openAppt" data-id="${a.id}" style="--svc:${s.color};top:${top}px;height:${ht}px;left:${l};width:${w}">
+    g+=`<button class="blk ${a.status}" data-act="openAppt" data-id="${esc(a.id)}" style="--svc:${okColor(s.color)};top:${top}px;height:${ht}px;left:${l};width:${w}">
       ${a.status==='done'?`<span class="ck">${ic('check',14)}</span>`:''}<b>${esc(c?.name||'Client')}</b><span>${fmtTs(a.time)}–${fmtT(fromMin(it.s+(+a.duration)))}${ht>44?'':' · '+esc(s.name)}</span>${ht>44?`<span>${esc(whereLabel(a)||s.name)} · ${money(earn(a))}</span>`:''}</button>`;
   }
   if(d===today()){const n=nowMin();if(n>=h0*60&&n<=h1*60)g+=`<div class="now" style="top:${(n-h0*60)*HH/60}px"></div>`}
@@ -1061,7 +1074,7 @@ function clientList(){
     .map(c=>({c,st:clientStats(c.id)}))
     .sort((a,b)=>{const an=a.st.next?.date||'9',bn=b.st.next?.date||'9';return an===bn?a.c.name.localeCompare(b.c.name):an.localeCompare(bn)});
   if(!L.length)return`<div class="empty">${S.clients.length?'No client matches that search.':'<div class="h2">No clients yet</div><p>They are added when you book their first session, or tap New client.</p>'}</div>`;
-  return L.map(({c,st})=>`<a class="row" href="#client-${c.id}">${avatar(c)}
+  return L.map(({c,st})=>`<a class="row" href="#client-${esc(c.id)}">${avatar(c)}
     <div class="info"><b>${esc(c.name)}</b><span>${esc([c.condition,st.next?'Next '+relDay(st.next.date)+' '+fmtT(st.next.time):st.last?'Last seen '+fmtD(st.last.date,{day:'numeric',month:'short'}):''].filter(Boolean).join(' · ')||c.phone||'')}</span></div>
     <div class="end">${st.owed?`<span class="badge b-unpaid">Owes ${money(st.owed)}</span>`:''}<span class="muted small">${st.done} session${st.done===1?'':'s'}</span></div></a>`).join('');
 }
@@ -1078,13 +1091,13 @@ function viewClient(id){
     <div class="client-top">${avatar(c,'lg')}<div><h1 class="h1" style="font-size:24px">${esc(c.name)}</h1><div class="muted">${esc(c.condition||'No condition noted')}</div></div></div>
     <div class="btn-row">
       ${c.phone?`<a class="btn soft" href="${telHref(c.phone)}" data-ext>${ic('phone',16)} Call</a><a class="btn soft" href="${waHref(c.phone,'')}" data-ext target="_blank" rel="noopener">${ic('chat',16)} WhatsApp</a>`:''}
-      <button class="btn primary" data-act="newAppt" data-client="${c.id}">${ic('plus',16)} Book</button>
-      <button class="btn" data-act="editClient" data-id="${c.id}">${ic('edit',16)} Edit</button>
-      <button class="btn" data-act="invoiceClient" data-id="${c.id}">${ic('wallet',16)} Invoice</button></div>
-    ${c.consent?'':`<button class="banner" style="border:0;text-align:left;width:100%" data-act="consent" data-id="${c.id}">${ic('edit')}<div style="flex:1"><b>No signed consent yet</b><span class="small">Hand the phone to ${esc(c.name.split(' ')[0])} to read and sign.</span></div>${ic('right',18)}</button>`}
+      <button class="btn primary" data-act="newAppt" data-client="${esc(c.id)}">${ic('plus',16)} Book</button>
+      <button class="btn" data-act="editClient" data-id="${esc(c.id)}">${ic('edit',16)} Edit</button>
+      <button class="btn" data-act="invoiceClient" data-id="${esc(c.id)}">${ic('wallet',16)} Invoice</button></div>
+    ${c.consent?'':`<button class="banner" style="border:0;text-align:left;width:100%" data-act="consent" data-id="${esc(c.id)}">${ic('edit')}<div style="flex:1"><b>No signed consent yet</b><span class="small">Hand the phone to ${esc(c.name.split(' ')[0])} to read and sign.</span></div>${ic('right',18)}</button>`}
     <div class="stat4"><div><b>${st.done}</b><span>sessions</span></div><div><b>${money(st.paid)}</b><span>paid</span></div>
       <div><b style="${st.owed?'color:var(--warn)':''}">${money(st.owed)}</b><span>owes</span></div><div><b>${since?esc(fmtD(since,{month:'short',year:'2-digit'})):'–'}</b><span>client since</span></div></div>
-    ${st.owed?`<button class="btn ok block" data-act="payAllClient" data-id="${c.id}">${ic('check',16)} Mark ${money(st.owed)} as paid</button>`:''}
+    ${st.owed?`<button class="btn ok block" data-act="payAllClient" data-id="${esc(c.id)}">${ic('check',16)} Mark ${money(st.owed)} as paid</button>`:''}
   </section>
   ${planCard(c)}
   ${outcomesCard(c)}
@@ -1094,16 +1107,16 @@ function viewClient(id){
   <div class="grid2">
   <section class="card"><div class="card-head"><h2 class="h2">Coming up</h2></div>
     ${st.upcoming.length?`<div class="list">${st.upcoming.map(a=>apptRow(a,{showDate:true,noName:true})).join('')}</div>`:`<p class="muted" style="margin:0">No sessions booked.</p>`}</section>
-  <section class="card"><div class="card-head"><h2 class="h2">Treatment notes</h2><button class="btn sm soft" data-act="newNote" data-client="${c.id}">${ic('plus',14)} Add note</button></div>
+  <section class="card"><div class="card-head"><h2 class="h2">Treatment notes</h2><button class="btn sm soft" data-act="newNote" data-client="${esc(c.id)}">${ic('plus',14)} Add note</button></div>
     ${pains.length>=2?painSpark(pains):''}
-    ${notes.length?`<div>${notes.map(n=>`<div class="note"><div class="meta"><span>${esc(fmtD(n.date,{weekday:'short',day:'numeric',month:'short',year:'numeric'}))}</span><span class="btn-row" style="gap:6px">${n.pain!==''&&n.pain!=null?`<span class="painchip">Pain ${n.pain}/10</span>`:''}<button class="btn sm ghost icon" data-act="editNote" data-id="${n.id}" aria-label="Edit note">${ic('edit',15)}</button></span></div><p>${esc(n.text)}</p></div>`).join('')}</div>`:`<p class="muted" style="margin:0">Write what you assessed and treated after each session, with the 0–10 pain score, to follow progress.</p>`}</section>
+    ${notes.length?`<div>${notes.map(n=>`<div class="note"><div class="meta"><span>${esc(fmtD(n.date,{weekday:'short',day:'numeric',month:'short',year:'numeric'}))}</span><span class="btn-row" style="gap:6px">${n.pain!==''&&n.pain!=null?`<span class="painchip">Pain ${+n.pain}/10</span>`:''}<button class="btn sm ghost icon" data-act="editNote" data-id="${esc(n.id)}" aria-label="Edit note">${ic('edit',15)}</button></span></div><p>${esc(n.text)}</p></div>`).join('')}</div>`:`<p class="muted" style="margin:0">Write what you assessed and treated after each session, with the 0–10 pain score, to follow progress.</p>`}</section>
   </div>
   <section class="card"><div class="card-head"><h2 class="h2">History</h2><span class="muted small">${st.noshow?st.noshow+' no-show'+(st.noshow>1?'s':''):''}</span></div>
     ${st.past.length?`<div class="list">${st.past.slice(0,UI.histAll?1e9:8).map(a=>apptRow(a,{showDate:true,noName:true})).join('')}</div>${st.past.length>8&&!UI.histAll?`<button class="btn sm ghost block" data-act="histAll" style="margin-top:6px">Show all ${st.past.length} sessions</button>`:''}`:`<p class="muted" style="margin:0">No past sessions.</p>`}</section>
   <section class="card"><div class="card-head"><h2 class="h2">Details</h2></div>
     ${details.length?`<dl class="kv">${details.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`:`<p class="muted" style="margin:0">Add a phone number, date of birth and medical notes with Edit.</p>`}
-    ${c.consent?`<button class="btn sm soft" style="margin-top:12px" data-act="consentView" data-id="${c.id}">${ic('check',14)} Consent signed ${esc(fmtD(c.consent.at,{day:'numeric',month:'short',year:'numeric'}))}</button>`:''}
-    <div class="btn-row" style="margin-top:14px"><button class="btn sm bad" data-act="deleteClient" data-id="${c.id}">${ic('trash',15)} Delete client</button></div></section>`;
+    ${c.consent?`<button class="btn sm soft" style="margin-top:12px" data-act="consentView" data-id="${esc(c.id)}">${ic('check',14)} Consent signed ${esc(fmtD(c.consent.at,{day:'numeric',month:'short',year:'numeric'}))}</button>`:''}
+    <div class="btn-row" style="margin-top:14px"><button class="btn sm bad" data-act="deleteClient" data-id="${esc(c.id)}">${ic('trash',15)} Delete client</button></div></section>`;
 }
 function painSpark(p){
   const W=320,H=70,L=6,R=30,T=10,B=16;const n=p.length;
@@ -1152,9 +1165,9 @@ function viewMoney(){
     ${Object.keys(cats).length?`<div class="sep" style="margin:16px 0"></div><div class="eyebrow" style="margin-bottom:8px">Expenses by type</div><div class="bars">${Object.entries(cats).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="bar-row" style="--svc:var(--chart-b)"><span>${esc(k)}</span><b class="num">${money(v)}</b><div class="track"><i style="width:${(v/Math.max(...Object.values(cats))*100).toFixed(1)}%"></i></div></div>`).join('')}</div>`:''}
   </section></div>
   <section class="card"><div class="card-head"><div><h2 class="h2">Owed to you</h2><div class="muted small">All months · ${money(sum(unpaid,earn))} in total</div></div></div>
-    ${unpaid.length?`<div class="list">${unpaid.slice(0,40).map(a=>apptRow(a,{showDate:true,right:`<button class="btn sm ok" data-act="quickPaid" data-id="${a.id}">${ic('check',14)} Paid</button>`})).join('')}</div>`:`<p class="muted" style="margin:0">Nobody owes you anything.</p>`}</section>
+    ${unpaid.length?`<div class="list">${unpaid.slice(0,40).map(a=>apptRow(a,{showDate:true,right:`<button class="btn sm ok" data-act="quickPaid" data-id="${esc(a.id)}">${ic('check',14)} Paid</button>`})).join('')}</div>`:`<p class="muted" style="margin:0">Nobody owes you anything.</p>`}</section>
   <section class="card"><div class="card-head"><h2 class="h2">Expenses</h2><button class="btn sm soft" data-act="newExpense">${ic('plus',14)} Add expense</button></div>
-    ${exps.length?`<div class="list">${exps.map(e=>`<button class="row" data-act="editExpense" data-id="${e.id}"><div class="t">${esc(fmtD(e.date,{day:'numeric',month:'short'}))}</div><div class="info"><b>${esc(e.category)}</b><span>${esc(e.note||'')}</span></div><div class="end"><span class="amt neg">−${money(e.amount)}</span></div></button>`).join('')}</div>`:`<p class="muted" style="margin:0">Add rent, equipment and supplies so your profit is real.</p>`}</section>
+    ${exps.length?`<div class="list">${exps.map(e=>`<button class="row" data-act="editExpense" data-id="${esc(e.id)}"><div class="t">${esc(fmtD(e.date,{day:'numeric',month:'short'}))}</div><div class="info"><b>${esc(e.category)}</b><span>${esc(e.note||'')}</span></div><div class="end"><span class="amt neg">−${money(e.amount)}</span></div></button>`).join('')}</div>`:`<p class="muted" style="margin:0">Add rent, equipment and supplies so your profit is real.</p>`}</section>
   <section class="card"><div class="card-head"><h2 class="h2">Sessions this month</h2><span class="muted small">profit per session after its own cost</span></div>
     ${sessions.length?`<div class="list">${sessions.map(a=>apptRow(a,{showDate:true,right:`<span class="amt">${money(earn(a)-(+a.cost||0))}</span>${payBadge(a)}`})).join('')}</div>`:`<p class="muted" style="margin:0">No completed sessions this month.</p>`}</section>`;
 }
@@ -1179,9 +1192,9 @@ function viewSettings(){
     <label class="fld"><span>Clock</span><select id="set-clock" data-change="setting" data-k="clock"><option value="12" ${s.clock==='12'?'selected':''}>2:30 pm</option><option value="24" ${s.clock==='24'?'selected':''}>14:30</option></select></label></div></section>
   </div>
   <section class="card"><div class="card-head"><div><h2 class="h2">Clinics you work at</h2><div class="muted small">What each clinic keeps from your own clients, and what it pays you for its clients</div></div><button class="btn sm soft" data-act="newPlace">${ic('plus',14)} Add clinic</button></div>
-    <div>${S.places.map(p=>`<div class="svc-row" style="--svc:${p.own?SVC_COLORS[0]:SVC_COLORS[1]}"><span class="dot"></span><div class="info"><b>${esc(p.name)}</b><div class="muted small">${p.own?'Your own clients, home visits: you keep 100%':`Keeps ${+p.cut}% of your clients · pays you ${money(p.fee)} per clinic client`}</div></div>${p.own?'':`<button class="btn sm ghost icon" data-act="editPlace" data-id="${p.id}" aria-label="Edit ${esc(p.name)}">${ic('edit',16)}</button>`}</div>`).join('')}</div></section>
+    <div>${S.places.map(p=>`<div class="svc-row" style="--svc:${p.own?SVC_COLORS[0]:SVC_COLORS[1]}"><span class="dot"></span><div class="info"><b>${esc(p.name)}</b><div class="muted small">${p.own?'Your own clients, home visits: you keep 100%':`Keeps ${+p.cut}% of your clients · pays you ${money(p.fee)} per clinic client`}</div></div>${p.own?'':`<button class="btn sm ghost icon" data-act="editPlace" data-id="${esc(p.id)}" aria-label="Edit ${esc(p.name)}">${ic('edit',16)}</button>`}</div>`).join('')}</div></section>
   <section class="card"><div class="card-head"><div><h2 class="h2">Services & prices</h2><div class="muted small">Picking a service fills in its price and length</div></div><button class="btn sm soft" data-act="newService">${ic('plus',14)} Add</button></div>
-    <div>${S.services.map(v=>`<div class="svc-row" style="--svc:${v.color}"><span class="dot"></span><div class="info"><b>${esc(v.name)}</b><div class="muted small">${v.duration} min</div></div><b class="num">${money(v.price)}</b><button class="btn sm ghost icon" data-act="editService" data-id="${v.id}" aria-label="Edit ${esc(v.name)}">${ic('edit',16)}</button></div>`).join('')}</div></section>
+    <div>${S.services.map(v=>`<div class="svc-row" style="--svc:${okColor(v.color)}"><span class="dot"></span><div class="info"><b>${esc(v.name)}</b><div class="muted small">${+v.duration||0} min</div></div><b class="num">${money(v.price)}</b><button class="btn sm ghost icon" data-act="editService" data-id="${esc(v.id)}" aria-label="Edit ${esc(v.name)}">${ic('edit',16)}</button></div>`).join('')}</div></section>
   <div class="grid2">
   <section class="card set-list"><h2 class="h2">Client reminders</h2>
     ${autoRemindSettings()}
@@ -1198,7 +1211,7 @@ function viewSettings(){
     <div class="r2">${fld('docName','Name on documents','text',`placeholder="${esc(s.therapist||'e.g. Karim Haddad')}"`)}${fld('docTitle','Title','text','placeholder="Physiotherapist"')}</div>
     <div class="r2">${fld('docReg','Registration number','text','placeholder="Order of Physiotherapists no."')}${fld('docPhone','Phone','tel')}</div>
     <div class="r2">${fld('docEmail','Email','email')}${fld('docAddress','Address','text')}</div>
-    <div class="svc-row" style="border:0;padding:0"><span class="info"><b>Your signature</b><div class="muted small">${s.sig?'Saved. It is added to invoices and letters.':'Not set yet'}</div></span>${s.sig?`<img src="${s.sig}" alt="Your signature" style="height:34px;background:#fff;border-radius:6px;padding:2px">`:''}<button class="btn sm" data-act="mySig">${s.sig?'Change':'Sign'}</button></div>
+    <div class="svc-row" style="border:0;padding:0"><span class="info"><b>Your signature</b><div class="muted small">${s.sig?'Saved. It is added to invoices and letters.':'Not set yet'}</div></span>${s.sig?`<img src="${okSig(s.sig)}" alt="Your signature" style="height:34px;background:#fff;border-radius:6px;padding:2px">`:''}<button class="btn sm" data-act="mySig">${s.sig?'Change':'Sign'}</button></div>
     <label class="fld"><span>Consent text clients sign</span><textarea id="set-consent" rows="4" data-change="setting" data-k="consent">${esc(s.consent||CONSENT_DEFAULT)}</textarea></label>
     <label class="fld" style="max-width:220px"><span>Next invoice number</span><input id="set-invNext" type="number" min="1" value="${+s.invNext||1}" data-change="setting" data-k="invNext" data-num></label></section>
   <section class="card set-list"><h2 class="h2">Privacy & look</h2>
@@ -1257,30 +1270,30 @@ function apptDetail(a){
   const profit=earn(a)-(+a.cost||0);const pl=getPlace(a.placeId);
   const seriesN=a.seriesId?S.appts.filter(x=>x.seriesId===a.seriesId).sort(byTime):[];
   return`<div class="form">
-  <div class="detail-top" style="--svc:${s.color}"><span class="stripe"></span><div style="flex:1;min-width:0">
+  <div class="detail-top" style="--svc:${okColor(s.color)}"><span class="stripe"></span><div style="flex:1;min-width:0">
     <div class="eyebrow">${esc(s.name)}</div>
-    <h2 class="h1" style="font-size:23px"><a href="#client-${c?.id}" data-act="toClient" data-id="${c?.id||''}" style="color:inherit;text-decoration:none">${esc(c?.name||'Unknown client')}</a></h2>
+    <h2 class="h1" style="font-size:23px"><a href="#client-${esc(c?.id)}" data-act="toClient" data-id="${esc(c?.id||'')}" style="color:inherit;text-decoration:none">${esc(c?.name||'Unknown client')}</a></h2>
     <div class="muted">${esc(fmtD(a.date,{weekday:'long',day:'numeric',month:'long'}))} · ${fmtT(a.time)}–${fmtT(end)}</div>
     <div class="btn-row" style="margin-top:8px">${statusBadge(a)}${payBadge(a)}${a.seriesId?`<span class="badge b-cancel">${ic('repeat',12)} ${seriesN.indexOf(a)+1} of ${seriesN.length}</span>`:''}${(()=>{const n=sessionNo(a),c=getClient(a.clientId);return n?`<span class="badge b-sched">Session ${n}${c.plan.total?' of '+c.plan.total:''}</span>`:''})()}${a.pkg?`<span class="badge b-paid">Package</span>`:''}</div></div>
     <button class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
-  ${a.status==='scheduled'?`<div class="r2"><button class="btn ok" data-act="apptStatus" data-id="${a.id}" data-v="done" data-paid="1">${ic('check',16)} Done & paid</button><button class="btn soft" data-act="apptStatus" data-id="${a.id}" data-v="done">Done, pay later</button></div>
-   <div class="r2"><button class="btn bad" data-act="apptStatus" data-id="${a.id}" data-v="noshow">No-show</button><button class="btn" data-act="apptStatus" data-id="${a.id}" data-v="cancelled">Cancelled</button></div>`
-   :`<div class="btn-row"><button class="btn sm" data-act="apptStatus" data-id="${a.id}" data-v="scheduled">Back to booked</button>${countsIncome(a)?`<button class="btn sm ${a.paid?'':'ok'}" data-act="apptPaid" data-id="${a.id}">${a.paid?'Mark as unpaid':ic('check',14)+(a.kind==='clinic'?' Clinic paid me':' Mark as paid')}</button>`:a.status==='noshow'?`<button class="btn sm" data-act="apptPaid" data-id="${a.id}">Charged a no-show fee</button>`:''}</div>`}
-  ${countsIncome(a)&&a.paid&&a.kind!=='clinic'?`<div><div class="eyebrow" style="margin-bottom:6px">Paid by</div><div class="chips">${METHODS.map(m=>`<button data-act="apptMethod" data-id="${a.id}" data-v="${m}" class="${(a.method||'Cash')===m?'on':''}">${m}</button>`).join('')}</div></div>`:''}
+  ${a.status==='scheduled'?`<div class="r2"><button class="btn ok" data-act="apptStatus" data-id="${esc(a.id)}" data-v="done" data-paid="1">${ic('check',16)} Done & paid</button><button class="btn soft" data-act="apptStatus" data-id="${esc(a.id)}" data-v="done">Done, pay later</button></div>
+   <div class="r2"><button class="btn bad" data-act="apptStatus" data-id="${esc(a.id)}" data-v="noshow">No-show</button><button class="btn" data-act="apptStatus" data-id="${esc(a.id)}" data-v="cancelled">Cancelled</button></div>`
+   :`<div class="btn-row"><button class="btn sm" data-act="apptStatus" data-id="${esc(a.id)}" data-v="scheduled">Back to booked</button>${countsIncome(a)?`<button class="btn sm ${a.paid?'':'ok'}" data-act="apptPaid" data-id="${esc(a.id)}">${a.paid?'Mark as unpaid':ic('check',14)+(a.kind==='clinic'?' Clinic paid me':' Mark as paid')}</button>`:a.status==='noshow'?`<button class="btn sm" data-act="apptPaid" data-id="${esc(a.id)}">Charged a no-show fee</button>`:''}</div>`}
+  ${countsIncome(a)&&a.paid&&a.kind!=='clinic'?`<div><div class="eyebrow" style="margin-bottom:6px">Paid by</div><div class="chips">${METHODS.map(m=>`<button data-act="apptMethod" data-id="${esc(a.id)}" data-v="${m}" class="${(a.method||'Cash')===m?'on':''}">${m}</button>`).join('')}</div></div>`:''}
   ${waitOffer(a)}
   <dl class="kv"><dt>Where</dt><dd>${esc(pl.name)}${pl.own?'':a.kind==='clinic'?' · clinic’s client':' · your client'}</dd>
-    ${a.kind==='clinic'&&!pl.own?`<dt>Clinic pays you</dt><dd>${money(a.price)}</dd>`:`<dt>Client pays</dt><dd>${money(a.price)}</dd>${+a.cut?`<dt>Clinic keeps</dt><dd>−${money(a.cut)}${a.cutPct?` (${a.cutPct}%)`:''}</dd><dt>You get</dt><dd>${money(earn(a))}</dd>`:''}`}
+    ${a.kind==='clinic'&&!pl.own?`<dt>Clinic pays you</dt><dd>${money(a.price)}</dd>`:`<dt>Client pays</dt><dd>${money(a.price)}</dd>${+a.cut?`<dt>Clinic keeps</dt><dd>−${money(a.cut)}${+a.cutPct?` (${+a.cutPct}%)`:''}</dd><dt>You get</dt><dd>${money(earn(a))}</dd>`:''}`}
     ${+a.cost?`<dt>Session cost</dt><dd>−${money(a.cost)}</dd>`:''}<dt>Your profit</dt><dd>${money(profit)}</dd>
     ${a.sms?'':remStatusDt(a)}
-    ${a.sms?`<dt>Reminder</dt><dd style="color:${a.sms.ok?'var(--ok)':'var(--bad)'}">${a.sms.ok?'SMS sent':'SMS not sent'} ${esc(/^(Today|Yesterday|Tomorrow)$/.test(relDay(ymd(new Date(a.sms.at))))?relDay(ymd(new Date(a.sms.at))).toLowerCase():'on '+relDay(ymd(new Date(a.sms.at))))} at ${fmtT(pad(new Date(a.sms.at).getHours())+':'+pad(new Date(a.sms.at).getMinutes()))}${a.sms.ok?'':' · '+esc(a.sms.error)}</dd>`:''}<dt>Length</dt><dd>${a.duration} min</dd>${c?.phone?`<dt>Phone</dt><dd>${esc(c.phone)}</dd>`:''}${a.notes?`<dt>Notes</dt><dd style="font-weight:500;white-space:pre-wrap">${esc(a.notes)}</dd>`:''}</dl>
+    ${a.sms?`<dt>Reminder</dt><dd style="color:${a.sms.ok?'var(--ok)':'var(--bad)'}">${a.sms.ok?'SMS sent':'SMS not sent'} ${esc(/^(Today|Yesterday|Tomorrow)$/.test(relDay(ymd(new Date(a.sms.at))))?relDay(ymd(new Date(a.sms.at))).toLowerCase():'on '+relDay(ymd(new Date(a.sms.at))))} at ${fmtT(pad(new Date(a.sms.at).getHours())+':'+pad(new Date(a.sms.at).getMinutes()))}${a.sms.ok?'':' · '+esc(a.sms.error)}</dd>`:''}<dt>Length</dt><dd>${+a.duration||0} min</dd>${c?.phone?`<dt>Phone</dt><dd>${esc(c.phone)}</dd>`:''}${a.notes?`<dt>Notes</dt><dd style="font-weight:500;white-space:pre-wrap">${esc(a.notes)}</dd>`:''}</dl>
   <div class="btn-row">
     ${c?.phone?`<a class="btn soft" href="${waHref(c.phone,reminderText(a))}" data-ext target="_blank" rel="noopener">${ic('chat',16)} Remind</a><a class="btn soft" href="${telHref(c.phone)}" data-ext>${ic('phone',16)} Call</a>`:''}
     ${c?.phone&&countsIncome(a)&&a.paid&&a.kind!=='clinic'?`<a class="btn soft" href="${waHref(c.phone,receiptText(a))}" data-ext target="_blank" rel="noopener">${ic('wallet',16)} Receipt</a>`:''}
-    ${countsIncome(a)?`<button class="btn soft" data-act="invoiceAppt" data-id="${a.id}">${ic('wallet',16)} ${a.paid?'Receipt':'Invoice'}</button>`:''}
-    <button class="btn soft" data-act="newNote" data-client="${a.clientId}" data-appt="${a.id}">${ic('note',16)} Note</button>
-    <button class="btn" data-act="rebook" data-id="${a.id}">${ic('repeat',16)} Book again</button>
-    <button class="btn" data-act="apptEdit" data-id="${a.id}">${ic('edit',16)} Edit</button>
-    <button class="btn bad icon" data-act="apptDelete" data-id="${a.id}" aria-label="Delete">${ic('trash',16)}</button></div>
+    ${countsIncome(a)?`<button class="btn soft" data-act="invoiceAppt" data-id="${esc(a.id)}">${ic('wallet',16)} ${a.paid?'Receipt':'Invoice'}</button>`:''}
+    <button class="btn soft" data-act="newNote" data-client="${esc(a.clientId)}" data-appt="${esc(a.id)}">${ic('note',16)} Note</button>
+    <button class="btn" data-act="rebook" data-id="${esc(a.id)}">${ic('repeat',16)} Book again</button>
+    <button class="btn" data-act="apptEdit" data-id="${esc(a.id)}">${ic('edit',16)} Edit</button>
+    <button class="btn bad icon" data-act="apptDelete" data-id="${esc(a.id)}" aria-label="Delete">${ic('trash',16)}</button></div>
   </div>`;
 }
 function reminderText(a,at){const c=getClient(a.clientId),p=getPlace(a.placeId),rd=relDay(a.date,at);
@@ -1298,7 +1311,7 @@ const telHref=p=>'tel:'+String(p).replace(/[^\d+]/g,'');
 function apptForm(a,isNew){
   const c=a.clientId?getClient(a.clientId):null;
   const conf=conflictsFor(a.date,a.time,a.duration,a.id);
-  return`<form class="form" data-form="appt" data-id="${a.id||''}" autocomplete="off">
+  return`<form class="form" data-form="appt" data-id="${esc(a.id||'')}" autocomplete="off">
   <div class="card-head" style="margin:0"><h2 class="h2">${isNew?'New appointment':'Edit appointment'}</h2><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   <div class="fld"><span>Client</span><div class="ac">
     <input id="f-client" name="clientName" required value="${esc(c?.name||'')}" placeholder="Search or type a new name" data-input="clientAc" class="inp" autocomplete="off">
@@ -1309,8 +1322,8 @@ function apptForm(a,isNew){
     <label class="fld" id="f-kind-wrap" ${getPlace(a.placeId).own?'hidden':''}><span>Whose client</span><select id="f-kind" name="kind" data-change="kindPick"><option value="private" ${a.kind!=='clinic'?'selected':''}>Mine (clinic takes %)</option><option value="clinic" ${a.kind==='clinic'?'selected':''}>Clinic’s (fixed fee)</option></select></label></div>
   <div class="r2"><label class="fld"><span>Date</span><input id="f-date" type="date" name="date" required value="${a.date}" data-change="conflict"></label>
     <label class="fld"><span>Time</span><input id="f-time" type="time" name="time" step="300" required value="${a.time}" data-change="conflict"></label></div>
-  <div class="r3"><label class="fld"><span>Minutes</span><input id="f-dur" type="number" name="duration" min="5" max="600" step="5" inputmode="numeric" value="${a.duration}" data-change="conflict"></label>
-    <label class="fld"><span id="f-price-lbl">Price</span><input id="f-price" type="number" name="price" min="0" step="any" inputmode="decimal" value="${a.price}" data-input="split"></label>
+  <div class="r3"><label class="fld"><span>Minutes</span><input id="f-dur" type="number" name="duration" min="5" max="600" step="5" inputmode="numeric" value="${+a.duration||0}" data-change="conflict"></label>
+    <label class="fld"><span id="f-price-lbl">Price</span><input id="f-price" type="number" name="price" min="0" step="any" inputmode="decimal" value="${+a.price||0}" data-input="split"></label>
     <label class="fld"><span>Cost <i>opt.</i></span><input id="f-cost" type="number" name="cost" min="0" step="any" inputmode="decimal" value="${+a.cost||''}" placeholder="0" data-input="split"></label></div>
   <p class="hint" id="f-split"></p>
   ${!isNew?`<label class="fld"><span>Status</span><select id="f-status" name="status">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}" ${a.status===k?'selected':''}>${v[0]}</option>`).join('')}</select></label>`:''}
@@ -1343,7 +1356,7 @@ function acRender(q){
   const list=$('#ac-list');q=q.trim().toLowerCase();
   const m=S.clients.filter(c=>!q||c.name.toLowerCase().includes(q)||String(c.phone||'').replace(/\D/g,'').includes(q.replace(/\D/g,'')||'§')).slice(0,7);
   const exact=S.clients.some(c=>c.name.toLowerCase()===q);
-  let h=m.map(c=>`<button type="button" data-act="acPick" data-id="${c.id}">${avatar(c)}<span><b>${esc(c.name)}</b><br><span class="muted small">${esc(c.phone||c.condition||'')}</span></span></button>`).join('');
+  let h=m.map(c=>`<button type="button" data-act="acPick" data-id="${esc(c.id)}">${avatar(c)}<span><b>${esc(c.name)}</b><br><span class="muted small">${esc(c.phone||c.condition||'')}</span></span></button>`).join('');
   if(q&&!exact)h+=`<button type="button" data-act="acNew">${ic('plus',18)}<span>New client: <b>${esc(q.replace(/\b\w/g,x=>x.toUpperCase()))}</b></span></button>`;
   list.innerHTML=h;list.hidden=!h;
 }
@@ -1366,7 +1379,7 @@ function newApptDefaults(o={}){
 /* ---------- client form ---------- */
 function clientForm(c){
   const f=(k,l,t='text',x='')=>`<label class="fld"><span>${l}</span><input id="c-${k}" name="${k}" type="${t}" value="${esc(c[k]||'')}" ${x}></label>`;
-  return`<form class="form" data-form="client" data-id="${c.id||''}" autocomplete="off">
+  return`<form class="form" data-form="client" data-id="${esc(c.id||'')}" autocomplete="off">
   <div class="card-head" style="margin:0"><h2 class="h2">${c.id?'Edit client':'New client'}</h2><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   ${f('name','Full name','text','required')}
   <div class="r2">${f('phone','Phone','tel','inputmode="tel"')}${f('email','Email','email')}</div>
@@ -1378,41 +1391,41 @@ function clientForm(c){
   <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('check',16)} Save</button></div></form>`;
 }
 function noteForm(n){
-  return`<form class="form" data-form="note" data-id="${n.id||''}" data-client="${n.clientId}" data-appt="${n.apptId||''}">
+  return`<form class="form" data-form="note" data-id="${esc(n.id||'')}" data-client="${esc(n.clientId)}" data-appt="${esc(n.apptId||'')}">
   <div class="card-head" style="margin:0"><div><h2 class="h2">${n.id?'Edit note':'Treatment note'}</h2><div class="muted small">${esc(getClient(n.clientId)?.name||'')}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   <label class="fld"><span>Date</span><input id="n-date" type="date" name="date" value="${n.date}" required></label>
   <div class="fld"><span>Pain score (0 = none, 10 = worst)</span><div class="pain"><input id="n-pain" type="range" name="pain" min="0" max="10" step="1" value="${n.pain===''||n.pain==null?5:n.pain}" data-input="painOut" ${n.pain===''||n.pain==null?'data-unset="1"':''}><output id="n-pain-out">${n.pain===''||n.pain==null?'–':n.pain+'/10'}</output></div>
     <label class="chk small" style="font-weight:500"><input type="checkbox" id="n-nopain" name="nopain" ${n.pain===''||n.pain==null?'checked':''}> Not recorded</label></div>
   <label class="fld"><span>Note <button type="button" class="btn sm ghost" data-act="soap" style="padding:0 4px;font-size:12px">Insert S/O/A/P headings</button></span><textarea id="n-text" name="text" rows="7" required placeholder="What the client reported, what you found, what you did, the plan and home exercises">${esc(n.text||'')}</textarea></label>
-  <div class="sheet-actions">${n.id?`<button type="button" class="btn bad icon" data-act="deleteNote" data-id="${n.id}" aria-label="Delete note">${ic('trash',16)}</button><span style="flex:1"></span>`:''}<button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('check',16)} Save</button></div></form>`;
+  <div class="sheet-actions">${n.id?`<button type="button" class="btn bad icon" data-act="deleteNote" data-id="${esc(n.id)}" aria-label="Delete note">${ic('trash',16)}</button><span style="flex:1"></span>`:''}<button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('check',16)} Save</button></div></form>`;
 }
 function expenseForm(e){
-  return`<form class="form" data-form="expense" data-id="${e.id||''}">
+  return`<form class="form" data-form="expense" data-id="${esc(e.id||'')}">
   <div class="card-head" style="margin:0"><h2 class="h2">${e.id?'Edit expense':'New expense'}</h2><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   <div class="r2"><label class="fld"><span>Date</span><input id="e-date" type="date" name="date" value="${e.date}" required></label>
   <label class="fld"><span>Amount</span><input id="e-amount" type="number" name="amount" min="0" step="any" inputmode="decimal" value="${e.amount??''}" required></label></div>
   <label class="fld"><span>Type</span><select id="e-cat" name="category">${EXP_CATS.map(c=>`<option ${e.category===c?'selected':''}>${c}</option>`).join('')}</select></label>
   <label class="fld"><span>Note</span><input id="e-note" name="note" value="${esc(e.note||'')}" placeholder="e.g. TENS machine, clinic rent"></label>
   ${e.id?'':`<label class="fld"><span>Repeat</span><select id="e-rep" name="rep"><option value="1">Just this once</option>${[3,6,12].map(n=>`<option value="${n}">Every month for ${n} months</option>`).join('')}</select></label>`}
-  <div class="sheet-actions">${e.id?`<button type="button" class="btn bad icon" data-act="deleteExpense" data-id="${e.id}" aria-label="Delete expense">${ic('trash',16)}</button><span style="flex:1"></span>`:''}<button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('check',16)} Save</button></div></form>`;
+  <div class="sheet-actions">${e.id?`<button type="button" class="btn bad icon" data-act="deleteExpense" data-id="${esc(e.id)}" aria-label="Delete expense">${ic('trash',16)}</button><span style="flex:1"></span>`:''}<button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('check',16)} Save</button></div></form>`;
 }
 function placeForm(p){
-  return`<form class="form" data-form="place" data-id="${p.id||''}">
+  return`<form class="form" data-form="place" data-id="${esc(p.id||'')}">
   <div class="card-head" style="margin:0"><h2 class="h2">${p.id?'Edit clinic':'New clinic'}</h2><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   <label class="fld"><span>Clinic name</span><input id="pl-name" name="name" value="${esc(p.name||'')}" required placeholder="e.g. Hamra Physio Center"></label>
   <div class="r2"><label class="fld"><span>% it keeps from your clients</span><input id="pl-cut" type="number" name="cut" min="0" max="100" step="any" inputmode="decimal" value="${p.cut??30}" required></label>
   <label class="fld"><span>It pays you per clinic client</span><input id="pl-fee" type="number" name="fee" min="0" step="any" inputmode="decimal" value="${p.fee??15}" required></label></div>
   <p class="hint">Your clients: the client pays the session price and the clinic keeps this %. Clinic’s clients: you get the fixed amount. Changing these numbers only affects new bookings.</p>
-  <div class="sheet-actions">${p.id?`<button type="button" class="btn bad icon" data-act="deletePlace" data-id="${p.id}" aria-label="Delete clinic">${ic('trash',16)}</button><span style="flex:1"></span>`:''}<button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('check',16)} Save</button></div></form>`;
+  <div class="sheet-actions">${p.id?`<button type="button" class="btn bad icon" data-act="deletePlace" data-id="${esc(p.id)}" aria-label="Delete clinic">${ic('trash',16)}</button><span style="flex:1"></span>`:''}<button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('check',16)} Save</button></div></form>`;
 }
 function serviceForm(v){
-  return`<form class="form" data-form="service" data-id="${v.id||''}">
+  return`<form class="form" data-form="service" data-id="${esc(v.id||'')}">
   <div class="card-head" style="margin:0"><h2 class="h2">${v.id?'Edit service':'New service'}</h2><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   <label class="fld"><span>Name</span><input id="v-name" name="name" value="${esc(v.name||'')}" required placeholder="e.g. Dry needling"></label>
   <div class="r2"><label class="fld"><span>Price</span><input id="v-price" type="number" name="price" min="0" step="any" inputmode="decimal" value="${v.price??''}" required></label>
   <label class="fld"><span>Minutes</span><input id="v-dur" type="number" name="duration" min="5" step="5" inputmode="numeric" value="${v.duration||45}" required></label></div>
   <div class="fld"><span>Colour on the calendar</span><div class="swatches">${SVC_COLORS.map(c=>`<label style="--svc:${c}"><input type="radio" name="color" value="${c}" ${(v.color||SVC_COLORS[0])===c?'checked':''}><span></span></label>`).join('')}</div></div>
-  <div class="sheet-actions">${v.id&&S.services.length>1?`<button type="button" class="btn bad icon" data-act="deleteService" data-id="${v.id}" aria-label="Delete service">${ic('trash',16)}</button><span style="flex:1"></span>`:''}<button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('check',16)} Save</button></div></form>`;
+  <div class="sheet-actions">${v.id&&S.services.length>1?`<button type="button" class="btn bad icon" data-act="deleteService" data-id="${esc(v.id)}" aria-label="Delete service">${ic('trash',16)}</button><span style="flex:1"></span>`:''}<button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('check',16)} Save</button></div></form>`;
 }
 
 /* ================= actions ================= */
@@ -1781,7 +1794,7 @@ const impItems=()=>IMP.filter(i=>!IMPF||i.cal===IMPF);
 function impRefresh(){
   const L=impItems(),t=today(),past=L.filter(i=>i.date<t).length,people=new Set(L.map(i=>cleanName(i.title).toLowerCase())).size;
   $('#i-sum').innerHTML=`<p style="margin:0">Found <b>${L.length}</b> appointments for about <b>${people}</b> people: ${past} in the past year and ${L.length-past} coming up.</p>`;
-  $('#i-list').innerHTML=L.slice(0,40).map(i=>`<div class="row"><div class="t">${esc(fmtD(i.date,{day:'numeric',month:'short'}))}<small>${fmtT(i.time)}</small></div><div class="info"><b>${esc(cleanName(i.title))}</b><span>${i.dur} min${i.cal?' · '+esc(i.cal):''}</span></div></div>`).join('')+(L.length>40?`<div class="hint" style="padding:8px 0">and ${L.length-40} more</div>`:'');
+  $('#i-list').innerHTML=L.slice(0,40).map(i=>`<div class="row"><div class="t">${esc(fmtD(i.date,{day:'numeric',month:'short'}))}<small>${fmtT(i.time)}</small></div><div class="info"><b>${esc(cleanName(i.title))}</b><span>${+i.dur||0} min${i.cal?' · '+esc(i.cal):''}</span></div></div>`).join('')+(L.length>40?`<div class="hint" style="padding:8px 0">and ${L.length-40} more</div>`:'');
   const g=$('#i-go');g.innerHTML=`${ic('down',16)} Import ${L.length}`;g.disabled=!L.length;
 }
 CHANGE.impFilter=el=>{IMPF=el.value;impRefresh()};
@@ -1834,8 +1847,8 @@ function followUps(){
   if(!L.length)return'';
   return`<section class="card"><div class="card-head"><div><h2 class="h2">Reach out</h2><div class="muted small">Reviews due, birthdays and clients to check on</div></div></div>
     <div class="list">${L.slice(0,5).map(({c,kind,sub})=>`<div class="row">${avatar(c)}<div class="info"><b>${esc(c.name)}</b><span>${kind==='bday'?ic('gift',13).replace('class="ic"','class="ic" style="display:inline;vertical-align:-2px;color:var(--accent)"')+' ':''}${esc(sub)}</span></div>
-      <div class="btn-row" style="flex-wrap:nowrap;gap:6px">${kind!=='review'&&c.phone?`<a class="btn sm soft" href="${waHref(c.phone,followText(c,kind))}" data-ext target="_blank" rel="noopener">${ic('chat',15)} ${kind==='bday'?'Wish':'Check in'}</a>`:`<a class="btn sm" href="#client-${c.id}">Open</a>`}
-      ${kind==='lapsed'?`<button class="btn sm ghost icon" data-act="snooze" data-id="${c.id}" aria-label="Hide for a month">${ic('x',15)}</button>`:''}</div></div>`).join('')}</div></section>`;
+      <div class="btn-row" style="flex-wrap:nowrap;gap:6px">${kind!=='review'&&c.phone?`<a class="btn sm soft" href="${waHref(c.phone,followText(c,kind))}" data-ext target="_blank" rel="noopener">${ic('chat',15)} ${kind==='bday'?'Wish':'Check in'}</a>`:`<a class="btn sm" href="#client-${esc(c.id)}">Open</a>`}
+      ${kind==='lapsed'?`<button class="btn sm ghost icon" data-act="snooze" data-id="${esc(c.id)}" aria-label="Hide for a month">${ic('x',15)}</button>`:''}</div></div>`).join('')}</div></section>`;
 }
 ACT.snooze=el=>{const c=getClient(el.dataset.id);c.followSnooze=addDays(today(),30);save();render();toast(`${c.name} is hidden from Reach out for a month`)};
 ACT.setGoal=()=>openModal(`<form class="form" data-form="goal"><div class="card-head" style="margin:0"><h2 class="h2">Monthly income goal</h2><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
@@ -1872,7 +1885,7 @@ function mapRegions(v){
 const MAP_NAMES={};['f','b'].forEach(v=>mapRegions(v).forEach(r=>MAP_NAMES[r.id]=r.name));
 function bodySvg(map,v){
   let g='';
-  for(const r of mapRegions(v)){const col=`var(--map-${map[r.id]||0})`,a=`class="rg" data-act="mapTap" data-r="${r.id}"`,t=`<title>${esc(r.name)}</title>`,q=r.g;
+  for(const r of mapRegions(v)){const col=`var(--map-${map[r.id]||0})`,a=`class="rg" data-act="mapTap" data-r="${esc(r.id)}"`,t=`<title>${esc(r.name)}</title>`,q=r.g;
     if(r.t==='l')g+=`<line ${a} x1="${q.x1}" y1="${q.y1}" x2="${q.x2}" y2="${q.y2}" stroke="${col}" stroke-width="${q.w}" stroke-linecap="round">${t}</line>`;
     else if(r.t==='r')g+=`<rect ${a} x="${q.x}" y="${q.y}" width="${q.w}" height="${q.h}" rx="${q.rx}" fill="${col}" stroke="var(--surface)" stroke-width="2">${t}</rect>`;
     else if(r.t==='e')g+=`<ellipse ${a} cx="${q.cx}" cy="${q.cy}" rx="${q.rx}" ry="${q.ry}" fill="${col}" stroke="var(--surface)" stroke-width="2">${t}</ellipse>`;
@@ -1918,12 +1931,12 @@ ACT.exInfo=el=>openModal(exDetail(+el.dataset.n,!!el.dataset.add),m=>{const f=m.
 ACT.exAddDetail=el=>{const r=EXN[+el.dataset.n];PROG.items.push({n:r[0],name:r[2],dose:EX_DOSE});closeModal(()=>{progRefresh();toast(r[2]+' added')})};
 function programCard(c){
   const p=c.program;
-  if(!p||!p.items.length)return`<section class="card"><div class="card-head"><div><h2 class="h2">Home exercises</h2><div class="muted small">Build a program from ${EXA.length} animated exercises and send it on WhatsApp</div></div><button class="btn sm soft" data-act="editProg" data-id="${c.id}">${ic('plus',14)} Create</button></div></section>`;
-  return`<section class="card"><div class="card-head"><div><h2 class="h2">Home exercises</h2><div class="muted small">${esc(p.freq||'Every day')} · updated ${esc(fmtD(p.at||today(),{day:'numeric',month:'short'}))}</div></div><button class="btn sm" data-act="editProg" data-id="${c.id}">${ic('edit',14)} Edit</button></div>
+  if(!p||!p.items.length)return`<section class="card"><div class="card-head"><div><h2 class="h2">Home exercises</h2><div class="muted small">Build a program from ${EXA.length} animated exercises and send it on WhatsApp</div></div><button class="btn sm soft" data-act="editProg" data-id="${esc(c.id)}">${ic('plus',14)} Create</button></div></section>`;
+  return`<section class="card"><div class="card-head"><div><h2 class="h2">Home exercises</h2><div class="muted small">${esc(p.freq||'Every day')} · updated ${esc(fmtD(p.at||today(),{day:'numeric',month:'short'}))}</div></div><button class="btn sm" data-act="editProg" data-id="${esc(c.id)}">${ic('edit',14)} Edit</button></div>
     <div class="prog">${p.items.map((x,i)=>`<div class="ex"><button type="button" class="exthumb-btn" ${x.n?`data-act="exInfo" data-n="${x.n}"`:''} aria-label="Show ${esc(x.name)}">${thumb(x.n)}</button><div class="info"><b>${i+1}. ${esc(x.name)}</b><span>${esc(x.dose||EX_DOSE)}${EXN[x.n]?' · '+esc(EXN[x.n][3]):''}</span></div></div>`).join('')}</div>
     ${p.note?`<p class="hint" style="margin-top:8px;white-space:pre-wrap">${esc(p.note)}</p>`:''}
-    ${p.token?`<div class="adh" id="adh-${p.token}"><span class="muted">Checking what ${esc((c.name||'').split(' ')[0])} has done…</span></div>`:''}
-    <div class="btn-row" style="margin-top:12px">${c.phone?`<button class="btn primary" style="flex:1" data-act="progSend" data-id="${c.id}">${ic('chat',16)} Send to ${esc((c.name||'').split(' ')[0])}</button>`:''}<button class="btn soft" ${c.phone?'':'style="flex:1"'} data-act="progShare" data-id="${c.id}">${ic('share',16)} ${c.phone?'Link':'Share the link'}</button><button class="btn soft icon" data-act="progPreview" data-id="${c.id}" aria-label="See what ${esc((c.name||'').split(' ')[0])} sees">${ic('eye',16)}</button></div>
+    ${p.token?`<div class="adh" id="adh-${esc(p.token)}"><span class="muted">Checking what ${esc((c.name||'').split(' ')[0])} has done…</span></div>`:''}
+    <div class="btn-row" style="margin-top:12px">${c.phone?`<button class="btn primary" style="flex:1" data-act="progSend" data-id="${esc(c.id)}">${ic('chat',16)} Send to ${esc((c.name||'').split(' ')[0])}</button>`:''}<button class="btn soft" ${c.phone?'':'style="flex:1"'} data-act="progShare" data-id="${esc(c.id)}">${ic('share',16)} ${c.phone?'Link':'Share the link'}</button><button class="btn soft icon" data-act="progPreview" data-id="${esc(c.id)}" aria-label="See what ${esc((c.name||'').split(' ')[0])} sees">${ic('eye',16)}</button></div>
     <p class="hint" style="margin:8px 0 0">${esc((c.name||'').split(' ')[0])} gets a page with each exercise animated step by step, a guided session that counts the reps, and a tick for each day it’s done.</p></section>`;
 }
 function progItemsHtml(){return PROG.items.length?PROG.items.map((x,i)=>`<div class="ex">${thumb(x.n)}<div class="info"><b>${esc(x.name)}</b>${x.n?`<span>#${x.n}</span>`:''}</div><input value="${esc(x.dose||EX_DOSE)}" data-input="progDose" data-i="${i}" aria-label="Sets and reps for ${esc(x.name)}"><button type="button" class="btn sm ghost icon" data-act="progDel" data-i="${i}" aria-label="Remove ${esc(x.name)}">${ic('x',15)}</button></div>`).join(''):`<p class="muted small" style="margin:0">No exercises yet. Pick a body area or search below.</p>`}
@@ -2047,21 +2060,21 @@ function sessionNo(a){
 function reviewDue(c){const p=c.plan;if(!p||p.status==='discharged'||!+p.every)return false;const d=planSessions(c).done;return d>0&&d-(p.reviewed||0)>=+p.every}
 function planCard(c){
   const p=c.plan;
-  if(!p)return`<section class="card"><div class="card-head"><div><h2 class="h2">Plan of care</h2><div class="muted small">Diagnosis, number of sessions, goals and red-flag screening</div></div><button class="btn sm soft" data-act="editPlan" data-id="${c.id}">${ic('plus',14)} Start a plan</button></div>${planHistoryHtml(c)}</section>`;
+  if(!p)return`<section class="card"><div class="card-head"><div><h2 class="h2">Plan of care</h2><div class="muted small">Diagnosis, number of sessions, goals and red-flag screening</div></div><button class="btn sm soft" data-act="editPlan" data-id="${esc(c.id)}">${ic('plus',14)} Start a plan</button></div>${planHistoryHtml(c)}</section>`;
   const{done}=planSessions(c),total=+p.total||0,pct=total?Math.min(100,done/total*100):0;
   const flags=(p.flags||[]).length;
   const goals=p.goals||[];const met=goals.filter(g=>g.done).length;
   const dis=p.status==='discharged';
   return`<section class="card"><div class="card-head"><div><div class="eyebrow">Plan of care${dis?' · discharged '+esc(fmtD(p.dischargedAt||today(),{day:'numeric',month:'short',year:'numeric'})):' · since '+esc(fmtD(p.start||today(),{day:'numeric',month:'short'}))}</div><h2 class="h2">${esc(p.diag||'No diagnosis entered')}</h2></div>
-    <button class="btn sm" data-act="${dis?'editDischarge':'editPlan'}" data-id="${c.id}">${ic('edit',14)} ${dis?'Edit summary':'Edit'}</button></div>
+    <button class="btn sm" data-act="${dis?'editDischarge':'editPlan'}" data-id="${esc(c.id)}">${ic('edit',14)} ${dis?'Edit summary':'Edit'}</button></div>
     ${flags?`<div class="banner" style="background:var(--bad-soft);margin-bottom:12px">${ic('alert')}<div><b>${flags} red flag${flags>1?'s':''} noted</b><span class="small">${esc(p.flags.join(', '))}</span></div></div>`:''}
     <div class="pbar-wrap"><div class="pbar"><i style="width:${pct.toFixed(0)}%"></i></div><span class="small"><b>${done}</b>${total?' of '+total:''} session${(total||done)===1?'':'s'}</span></div>
-    ${reviewDue(c)?`<div class="banner" style="margin-top:12px">${ic('clock')}<div style="flex:1"><b>Progress review due</b><span class="small">${done} sessions done. Re-measure, check the goals and update the plan.</span></div><button class="btn sm" data-act="planReviewed" data-id="${c.id}">Reviewed</button></div>`:''}
-    ${goals.length?`<div class="eyebrow" style="margin:14px 0 6px">Goals · ${met} of ${goals.length} met</div><div class="goals">${goals.map(g=>`<button class="goal-row ${g.done?'on':''}" data-act="toggleGoal" data-id="${c.id}" data-g="${g.id}"><span class="gchk">${g.done?ic('check',14):''}</span><span>${esc(g.t)}</span></button>`).join('')}</div>`:''}
+    ${reviewDue(c)?`<div class="banner" style="margin-top:12px">${ic('clock')}<div style="flex:1"><b>Progress review due</b><span class="small">${done} sessions done. Re-measure, check the goals and update the plan.</span></div><button class="btn sm" data-act="planReviewed" data-id="${esc(c.id)}">Reviewed</button></div>`:''}
+    ${goals.length?`<div class="eyebrow" style="margin:14px 0 6px">Goals · ${met} of ${goals.length} met</div><div class="goals">${goals.map(g=>`<button class="goal-row ${g.done?'on':''}" data-act="toggleGoal" data-id="${esc(c.id)}" data-g="${esc(g.id)}"><span class="gchk">${g.done?ic('check',14):''}</span><span>${esc(g.t)}</span></button>`).join('')}</div>`:''}
     ${p.summary&&dis?`<p class="hint" style="margin-top:10px;white-space:pre-wrap">${esc(p.summary)}</p>`:''}
     <div class="btn-row" style="margin-top:14px">
-      <button class="btn sm soft" data-act="letter" data-id="${c.id}" data-kind="${dis?'discharge':'progress'}">${ic('note',14)} ${dis?'Discharge letter':'Progress report'}</button>
-      ${dis?`<button class="btn sm" data-act="newPlan" data-id="${c.id}">New plan</button>`:`<button class="btn sm" data-act="discharge" data-id="${c.id}">Discharge</button>`}</div>${planHistoryHtml(c)}</section>`;
+      <button class="btn sm soft" data-act="letter" data-id="${esc(c.id)}" data-kind="${dis?'discharge':'progress'}">${ic('note',14)} ${dis?'Discharge letter':'Progress report'}</button>
+      ${dis?`<button class="btn sm" data-act="newPlan" data-id="${esc(c.id)}">New plan</button>`:`<button class="btn sm" data-act="discharge" data-id="${esc(c.id)}">Discharge</button>`}</div>${planHistoryHtml(c)}</section>`;
 }
 // Earlier plans of care of this client (closed episodes), newest first. They are records: shown, never edited.
 function planHistoryHtml(c){
@@ -2077,12 +2090,12 @@ function planForm(c){
   // a discharged plan is a closed record: the form then starts the next plan, and saving it files the old one under Previous episodes
   const next=!!c.plan&&c.plan.status==='discharged';
   const p=c.plan&&!next?c.plan:{start:today(),total:8,every:6,goals:[],flags:[]};
-  return`<form class="form" data-form="plan" data-id="${c.id}">
+  return`<form class="form" data-form="plan" data-id="${esc(c.id)}">
   <div class="card-head" style="margin:0"><div><h2 class="h2">${next?'New plan of care':'Plan of care'}</h2><div class="muted small">${esc(c.name)}${next?' · the discharged plan is kept under Previous episodes':''}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   <label class="fld"><span>Diagnosis / working impression</span><input id="pl-diag" name="diag" value="${esc(p.diag||c.condition||'')}" placeholder="e.g. Right patellofemoral pain"></label>
   <div class="r3"><label class="fld"><span>Start</span><input id="pl-start" type="date" name="start" value="${p.start||today()}"></label>
-  <label class="fld"><span>Sessions</span><input id="pl-total" type="number" min="1" name="total" value="${p.total||8}" inputmode="numeric"></label>
-  <label class="fld"><span>Review every</span><input id="pl-every" type="number" min="0" name="every" value="${p.every??6}" inputmode="numeric"></label></div>
+  <label class="fld"><span>Sessions</span><input id="pl-total" type="number" min="1" name="total" value="${+p.total||8}" inputmode="numeric"></label>
+  <label class="fld"><span>Review every</span><input id="pl-every" type="number" min="0" name="every" value="${+(p.every??6)||0}" inputmode="numeric"></label></div>
   <label class="fld"><span>Goals <i>(one per line)</i></span><textarea id="pl-goals" name="goals" rows="4" placeholder="Climb stairs without pain in 4 weeks&#10;Return to 5 km running by March">${esc((p.goals||[]).map(g=>g.t).join('\n'))}</textarea></label>
   <div class="fld"><span>Red-flag screening <i>(tick any that apply)</i></span><div class="flags">${RED_FLAGS.map((f,i)=>`<label class="chk small" style="font-weight:500"><input type="checkbox" name="flag" value="${esc(f)}" ${(p.flags||[]).includes(f)?'checked':''}> ${esc(f)}</label>`).join('')}</div></div>
   <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('check',16)} Save plan</button></div></form>`;
@@ -2107,7 +2120,7 @@ ACT.editDischarge=el=>{const c=getClient(el.dataset.id);if(!c.plan||c.plan.statu
 FORMS.dischargeEdit=(f,fd)=>{const c=getClient(f.dataset.id);if(!c||!c.plan||c.plan.status!=='discharged')return;c.plan.summary=String(fd.get('summary')||'').trim();save();closeModal();render();toast('Summary saved')};
 ACT.toggleGoal=el=>{const c=getClient(el.dataset.id);const g=c.plan.goals.find(x=>x.id===el.dataset.g);g.done=!g.done;g.doneAt=g.done?today():'';save();render();if(g.done)toast('Goal met')};
 ACT.planReviewed=el=>{const c=getClient(el.dataset.id);c.plan.reviewed=planSessions(c).done;save();render();toast('Review recorded')};
-ACT.discharge=el=>{const c=getClient(el.dataset.id);openModal(`<form class="form" data-form="discharge" data-id="${c.id}"><div class="card-head" style="margin:0"><div><h2 class="h2">Discharge ${esc(c.name)}</h2><div class="muted small">${planSessions(c).done} sessions in this plan</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
+ACT.discharge=el=>{const c=getClient(el.dataset.id);openModal(`<form class="form" data-form="discharge" data-id="${esc(c.id)}"><div class="card-head" style="margin:0"><div><h2 class="h2">Discharge ${esc(c.name)}</h2><div class="muted small">${planSessions(c).done} sessions in this plan</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   <label class="fld"><span>Discharge summary</span><textarea id="dc-sum" name="summary" rows="5" placeholder="Outcome, goals met, advice and home program to continue">${esc(c.plan.summary||'')}</textarea></label>
   <label class="chk"><input type="checkbox" id="dc-letter" name="letter" checked> Make a discharge letter now</label>
   <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('check',16)} Discharge</button></div></form>`)};
@@ -2131,14 +2144,14 @@ function spark(pts,max,lower){
 }
 function outcomesCard(c){
   const ser=measureSeries(c.id);
-  return`<section class="card"><div class="card-head"><div><h2 class="h2">Outcome measures</h2><div class="muted small">Pain, range of motion, strength and function over time</div></div><button class="btn sm soft" data-act="addMeasure" data-id="${c.id}">${ic('plus',14)} Measure</button></div>
+  return`<section class="card"><div class="card-head"><div><h2 class="h2">Outcome measures</h2><div class="muted small">Pain, range of motion, strength and function over time</div></div><button class="btn sm soft" data-act="addMeasure" data-id="${esc(c.id)}">${ic('plus',14)} Measure</button></div>
   ${ser.length?`<div class="list">${ser.map(s=>{const d=mDef(s.kind),f=s.pts[0],l=s.pts[s.pts.length-1],ch=+l.value-+f.value;const good=d.lower?ch<0:ch>0;
     return`<div class="row" style="cursor:default"><div class="info"><b>${esc(s.name)}</b><span>${esc(d.label)} · ${s.pts.length} reading${s.pts.length>1?'s':''} · last ${esc(fmtD(l.date,{day:'numeric',month:'short'}))}</span></div>${spark(s.pts,d.max,d.lower)}<div class="end"><span class="amt">${fmtNum(l.value)}${d.unit}</span>${s.pts.length>1&&ch?`<span class="small" style="color:${good?'var(--ok)':'var(--bad)'};font-weight:700">${ch>0?'+':''}${fmtNum(ch)}${d.unit==='/10'||d.unit==='/5'?'':d.unit}</span>`:'<span class="small muted">first</span>'}</div></div>`}).join('')}</div>`
   :`<p class="muted" style="margin:0">Record a baseline at the first session, then re-measure at each review to show progress.</p>`}</section>`;
 }
 const fmtNum=v=>(Math.round(+v*10)/10).toLocaleString('en-US');
 const fx=n=>(+n).toFixed(1);
-ACT.addMeasure=el=>{const c=getClient(el.dataset.id);openModal(`<form class="form" data-form="measure" data-id="${c.id}"><div class="card-head" style="margin:0"><div><h2 class="h2">New measurement</h2><div class="muted small">${esc(c.name)}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
+ACT.addMeasure=el=>{const c=getClient(el.dataset.id);openModal(`<form class="form" data-form="measure" data-id="${esc(c.id)}"><div class="card-head" style="margin:0"><div><h2 class="h2">New measurement</h2><div class="muted small">${esc(c.name)}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   <div class="r2"><label class="fld"><span>Type</span><select id="ms-kind" name="kind" data-change="msKind">${MEASURES.map(m=>`<option value="${m.k}">${m.label}</option>`).join('')}</select></label>
   <label class="fld"><span>Date</span><input id="ms-date" type="date" name="date" value="${today()}"></label></div>
   <label class="fld"><span id="ms-name-lbl">What</span><input id="ms-name" name="name" list="ms-list" value="Pain" placeholder="e.g. Right knee flexion" autocomplete="off"><datalist id="ms-list"></datalist></label>
@@ -2169,12 +2182,12 @@ function applyPackages(){
 }
 function packagesCard(c){
   const L=c.packages||[];
-  return`<section class="card"><div class="card-head"><div><h2 class="h2">Session packages</h2><div class="muted small">Prepaid bundles. Done sessions are taken from them automatically.</div></div><button class="btn sm soft" data-act="addPkg" data-id="${c.id}">${ic('plus',14)} Package</button></div>
+  return`<section class="card"><div class="card-head"><div><h2 class="h2">Session packages</h2><div class="muted small">Prepaid bundles. Done sessions are taken from them automatically.</div></div><button class="btn sm soft" data-act="addPkg" data-id="${esc(c.id)}">${ic('plus',14)} Package</button></div>
   ${L.length?L.map(pk=>{const u=pkgUsed(pk),left=+pk.sessions-u;return`<div class="pkg"><div class="info"><b>${esc(pk.name)}</b><span>${money(pk.price)} · bought ${esc(fmtD(pk.bought,{day:'numeric',month:'short'}))}${pk.paid?' · paid':''}</span></div>
     <div class="pbar-wrap"><div class="pbar"><i style="width:${(u/(+pk.sessions)*100).toFixed(0)}%"></i></div><span class="small"><b>${left}</b> left of ${pk.sessions}</span></div>
-    <div class="btn-row">${pk.paid?'':`<button class="btn sm ok" data-act="pkgPaid" data-id="${c.id}" data-p="${pk.id}">${ic('check',14)} Mark paid</button>`}<button class="btn sm ghost" data-act="pkgDel" data-id="${c.id}" data-p="${pk.id}">Remove</button></div></div>`}).join(''):`<p class="muted" style="margin:0">Sell a course like 10 sessions for a set price. Each done session is counted off.</p>`}</section>`;
+    <div class="btn-row">${pk.paid?'':`<button class="btn sm ok" data-act="pkgPaid" data-id="${esc(c.id)}" data-p="${esc(pk.id)}">${ic('check',14)} Mark paid</button>`}<button class="btn sm ghost" data-act="pkgDel" data-id="${esc(c.id)}" data-p="${esc(pk.id)}">Remove</button></div></div>`}).join(''):`<p class="muted" style="margin:0">Sell a course like 10 sessions for a set price. Each done session is counted off.</p>`}</section>`;
 }
-ACT.addPkg=el=>{const c=getClient(el.dataset.id);const sv=S.services[0]||{price:30};openModal(`<form class="form" data-form="pkg" data-id="${c.id}"><div class="card-head" style="margin:0"><div><h2 class="h2">New package</h2><div class="muted small">${esc(c.name)}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
+ACT.addPkg=el=>{const c=getClient(el.dataset.id);const sv=S.services[0]||{price:30};openModal(`<form class="form" data-form="pkg" data-id="${esc(c.id)}"><div class="card-head" style="margin:0"><div><h2 class="h2">New package</h2><div class="muted small">${esc(c.name)}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   <div class="r2"><label class="fld"><span>Sessions</span><input id="pk-n" type="number" min="1" name="sessions" value="10" inputmode="numeric" data-input="pkName"></label><label class="fld"><span>Price</span><input id="pk-price" type="number" min="0" step="any" name="price" value="${+sv.price*9}" inputmode="decimal"></label></div>
   <label class="fld"><span>Name</span><input id="pk-name" name="name" value="10 sessions"></label>
   <div class="r2" style="align-items:center"><label class="chk"><input type="checkbox" id="pk-paid" name="paid" checked> Paid now</label><label class="fld"><select id="pk-method" name="method" aria-label="Payment method">${METHODS.map(m=>`<option>${m}</option>`).join('')}</select></label></div>
@@ -2192,7 +2205,7 @@ async function renderDoc(d){
   const W=1240,M=84,st=S.settings,INK='#14151b',MUT='#5a5d70',LINE='#dcdee8',ACC='#5b4bff';
   const c=document.createElement('canvas'),x=c.getContext('2d');
   const F=(s,w=500,fam='Manrope')=>`${w} ${s}px ${fam}, system-ui, sans-serif`;
-  let sig=null;if(st.sig){sig=new Image();sig.src=st.sig;await new Promise(r=>{sig.onload=r;sig.onerror=r})}
+  let sig=null;if(okSig(st.sig)){sig=new Image();sig.src=okSig(st.sig);await new Promise(r=>{sig.onload=r;sig.onerror=r})}
   const draw=on=>{let y=0;
     const T=(t,X,Y,font,col=INK,al='left')=>{if(on){x.font=font;x.fillStyle=col;x.textAlign=al;x.fillText(t,X,Y)}};
     x.font=F(24);
@@ -2258,14 +2271,14 @@ ACT.invoiceAppt=el=>{if(!needPro('docs'))return;const a=S.appts.find(x=>x.id===e
 ACT.invoiceClient=el=>{if(!needPro('docs'))return;const c=getClient(el.dataset.id);const st=clientStats(c.id);const m=today().slice(0,7);
   const unpaid=st.A.filter(a=>countsIncome(a)&&!a.paid),month=st.A.filter(a=>countsIncome(a)&&a.date.startsWith(m)),last=st.A.filter(countsIncome).slice(-1);
   openModal(`<div class="form"><div class="card-head" style="margin:0"><div><h2 class="h2">Invoice or receipt</h2><div class="muted small">${esc(c.name)}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
-    <div class="list">${[['unpaid','Unpaid sessions',unpaid],['month','This month’s sessions',month],['last','Last session',last]].map(([k,l,L])=>`<button class="row" data-act="invPick" data-id="${c.id}" data-k="${k}" ${L.length?'':'disabled'}><div class="info"><b>${l}</b><span>${L.length} session${L.length===1?'':'s'} · ${money(sum(L,a=>+a.price))}</span></div>${ic('right',18)}</button>`).join('')}</div></div>`)};
+    <div class="list">${[['unpaid','Unpaid sessions',unpaid],['month','This month’s sessions',month],['last','Last session',last]].map(([k,l,L])=>`<button class="row" data-act="invPick" data-id="${esc(c.id)}" data-k="${k}" ${L.length?'':'disabled'}><div class="info"><b>${l}</b><span>${L.length} session${L.length===1?'':'s'} · ${money(sum(L,a=>+a.price))}</span></div>${ic('right',18)}</button>`).join('')}</div></div>`)};
 ACT.invPick=el=>{const c=getClient(el.dataset.id),st=clientStats(c.id),m=today().slice(0,7),k=el.dataset.k;
   const L=k==='unpaid'?st.A.filter(a=>countsIncome(a)&&!a.paid):k==='month'?st.A.filter(a=>countsIncome(a)&&a.date.startsWith(m)):st.A.filter(countsIncome).slice(-1);
   closeModal(()=>makeInvoice(c,L))};
 // ep: position of a past episode in c.planHistory; without it the letter is about the current plan
 function letterModal(c,kind,ep){
   const pl=ep!=null&&ep!==''?(c.planHistory||[])[+ep]:c.plan;
-  openModal(`<form class="form" data-form="letter" data-id="${c.id}" data-kind="${kind}" data-ep="${ep!=null&&ep!==''?+ep:''}"><div class="card-head" style="margin:0"><div><h2 class="h2">${kind==='discharge'?'Discharge letter':'Progress report'}</h2><div class="muted small">${esc(c.name)}${pl&&ep!=null&&ep!==''?' · episode from '+esc(fmtD(pl.start,{day:'numeric',month:'short',year:'numeric'})):''}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
+  openModal(`<form class="form" data-form="letter" data-id="${esc(c.id)}" data-kind="${kind}" data-ep="${ep!=null&&ep!==''?+ep:''}"><div class="card-head" style="margin:0"><div><h2 class="h2">${kind==='discharge'?'Discharge letter':'Progress report'}</h2><div class="muted small">${esc(c.name)}${pl&&ep!=null&&ep!==''?' · episode from '+esc(fmtD(pl.start,{day:'numeric',month:'short',year:'numeric'})):''}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
     <label class="fld"><span>To</span><input id="lt-to" name="to" value="${esc(c.referral?(/^dr/i.test(c.referral)?c.referral:c.referral):'')}" placeholder="e.g. Dr. Sami Khoury, orthopaedics"></label>
     <label class="fld"><span>${kind==='discharge'?'Summary and advice':'Assessment and plan'}</span><textarea id="lt-body" name="body" rows="5">${esc(kind==='discharge'?(pl&&pl.summary)||'':'')}</textarea></label>
     <p class="hint">The letter adds the diagnosis, sessions attended, outcome measures, goals and home program by itself.</p>
@@ -2306,12 +2319,12 @@ const SIG_MAX_W=450;
 ACT.sigClear=el=>{const cv=$('#'+el.dataset.c);cv.getContext('2d').clearRect(0,0,cv.width,cv.height);cv.dataset.empty='1';cv.parentNode.classList.remove('signed')};
 ACT.consent=el=>{const c=getClient(el.dataset.id);openModal(`<div class="form"><div class="card-head" style="margin:0"><div><h2 class="h2">Consent to treatment</h2><div class="muted small">${esc(c.name)} · ${esc(fmtD(today(),{day:'numeric',month:'long',year:'numeric'}))}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   <p style="margin:0;white-space:pre-wrap">${esc(S.settings.consent||CONSENT_DEFAULT)}</p>${sigPad('sig-c')}
-  <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button type="button" class="btn primary" data-act="consentSave" data-id="${c.id}">${ic('check',16)} I agree and sign</button></div></div>`,m=>mountSig(m,'sig-c'))};
+  <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button type="button" class="btn primary" data-act="consentSave" data-id="${esc(c.id)}">${ic('check',16)} I agree and sign</button></div></div>`,m=>mountSig(m,'sig-c'))};
 ACT.consentSave=el=>{const s=sigData($('#sig-c'));if(!s){toast('Please sign in the box first');return}const c=getClient(el.dataset.id);c.consent={at:today(),sig:s,text:S.settings.consent||CONSENT_DEFAULT};save();closeModal();render();toast('Consent signed')};
 ACT.consentView=el=>{const c=getClient(el.dataset.id);openModal(`<div class="form"><div class="card-head" style="margin:0"><div><h2 class="h2">Signed consent</h2><div class="muted small">${esc(c.name)} · ${esc(fmtD(c.consent.at,{day:'numeric',month:'long',year:'numeric'}))}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
-  <p style="margin:0;white-space:pre-wrap">${esc(c.consent.text||'')}</p><div class="sigbox signed"><img src="${c.consent.sig}" alt="Signature of ${esc(c.name)}" style="max-width:100%;max-height:120px"></div>
-  <div class="sheet-actions"><button type="button" class="btn bad" data-act="consentRedo" data-id="${c.id}">Sign again</button><button type="button" class="btn" data-act="close">Close</button></div></div>`)};
-ACT.consentRedo=el=>{const c=getClient(el.dataset.id);replaceModal(`<div class="form"><h2 class="h2">Consent to treatment</h2><p style="margin:0;white-space:pre-wrap">${esc(S.settings.consent||CONSENT_DEFAULT)}</p>${sigPad('sig-c')}<div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button type="button" class="btn primary" data-act="consentSave" data-id="${c.id}">${ic('check',16)} I agree and sign</button></div></div>`,m=>mountSig(m,'sig-c'))};
+  <p style="margin:0;white-space:pre-wrap">${esc(c.consent.text||'')}</p><div class="sigbox signed"><img src="${okSig(c.consent.sig)}" alt="Signature of ${esc(c.name)}" style="max-width:100%;max-height:120px"></div>
+  <div class="sheet-actions"><button type="button" class="btn bad" data-act="consentRedo" data-id="${esc(c.id)}">Sign again</button><button type="button" class="btn" data-act="close">Close</button></div></div>`)};
+ACT.consentRedo=el=>{const c=getClient(el.dataset.id);replaceModal(`<div class="form"><h2 class="h2">Consent to treatment</h2><p style="margin:0;white-space:pre-wrap">${esc(S.settings.consent||CONSENT_DEFAULT)}</p>${sigPad('sig-c')}<div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button type="button" class="btn primary" data-act="consentSave" data-id="${esc(c.id)}">${ic('check',16)} I agree and sign</button></div></div>`,m=>mountSig(m,'sig-c'))};
 ACT.mySig=()=>openModal(`<div class="form"><div class="card-head" style="margin:0"><h2 class="h2">Your signature</h2><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div><p class="hint">It goes at the bottom of invoices, receipts and letters.</p>${sigPad('sig-me')}<div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button type="button" class="btn primary" data-act="mySigSave">${ic('check',16)} Save</button></div></div>`,m=>mountSig(m,'sig-me'));
 ACT.mySigSave=()=>{const s=sigData($('#sig-me'));if(!s){toast('Sign in the box first');return}S.settings.sig=s;save();closeModal();render();toast('Signature saved')};
 
@@ -2320,7 +2333,7 @@ function waitText(w,a){const first=String(w.name||'').split(' ')[0];return`Hello
 function waitlistCard(){
   const L=S.waitlist||[];
   return`<section class="card"><div class="card-head"><div><h2 class="h2">Waitlist</h2><div class="muted small">Clients who want an earlier or extra session</div></div><button class="btn sm soft" data-act="addWait">${ic('plus',14)} Add</button></div>
-  ${L.length?`<div class="list">${L.map(w=>`<div class="row" style="cursor:default">${avatar({name:w.name})}<div class="info"><b>${esc(w.name)}</b><span>${esc([w.pref,w.note].filter(Boolean).join(' · ')||'Any time')} · added ${esc(fmtD(w.added,{day:'numeric',month:'short'}))}</span></div><div class="btn-row" style="flex-wrap:nowrap;gap:6px"><button class="btn sm soft" data-act="waitBook" data-w="${w.id}">Book</button><button class="btn sm ghost icon" data-act="waitDel" data-w="${w.id}" aria-label="Remove ${esc(w.name)}">${ic('x',15)}</button></div></div>`).join('')}</div>`:`<p class="muted" style="margin:0">When a session is cancelled, Junctura suggests who to offer the slot to.</p>`}</section>`;
+  ${L.length?`<div class="list">${L.map(w=>`<div class="row" style="cursor:default">${avatar({name:w.name})}<div class="info"><b>${esc(w.name)}</b><span>${esc([w.pref,w.note].filter(Boolean).join(' · ')||'Any time')} · added ${esc(fmtD(w.added,{day:'numeric',month:'short'}))}</span></div><div class="btn-row" style="flex-wrap:nowrap;gap:6px"><button class="btn sm soft" data-act="waitBook" data-w="${esc(w.id)}">Book</button><button class="btn sm ghost icon" data-act="waitDel" data-w="${esc(w.id)}" aria-label="Remove ${esc(w.name)}">${ic('x',15)}</button></div></div>`).join('')}</div>`:`<p class="muted" style="margin:0">When a session is cancelled, Junctura suggests who to offer the slot to.</p>`}</section>`;
 }
 ACT.addWait=()=>openModal(`<form class="form" data-form="wait" autocomplete="off"><div class="card-head" style="margin:0"><h2 class="h2">Add to waitlist</h2><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   <label class="fld"><span>Client</span><input id="wt-name" name="name" list="wt-clients" required placeholder="Name"><datalist id="wt-clients">${S.clients.map(c=>`<option value="${esc(c.name)}">`).join('')}</datalist></label>
@@ -2334,7 +2347,7 @@ ACT.waitBook=el=>{const w=S.waitlist.find(x=>x.id===el.dataset.w);let c=w.client
   S.waitlist=S.waitlist.filter(x=>x.id!==w.id);save();openModal(apptForm(newApptDefaults({clientId:c.id,date:el.dataset.date,time:el.dataset.time}),true),mountApptForm)};
 function waitOffer(a){const L=S.waitlist||[];if(!L.length||a.status!=='cancelled'||a.date<today())return'';
   return`<div class="banner" style="background:var(--primary-soft)">${ic('users')}<div style="flex:1;min-width:0"><b>Offer this slot</b><span class="small">${L.length} on the waitlist</span>
-    <div class="list" style="margin-top:6px">${L.slice(0,4).map(w=>`<div class="row" style="padding:6px 0;cursor:default"><div class="info"><b>${esc(w.name)}</b><span>${esc(w.pref||'Any time')}</span></div>${w.phone?`<a class="btn sm soft" href="${waHref(w.phone,waitText(w,a))}" data-ext target="_blank" rel="noopener">${ic('chat',14)} Offer</a>`:''}<button class="btn sm" data-act="waitBook" data-w="${w.id}" data-date="${a.date}" data-time="${a.time}">Book</button></div>`).join('')}</div></div></div>`}
+    <div class="list" style="margin-top:6px">${L.slice(0,4).map(w=>`<div class="row" style="padding:6px 0;cursor:default"><div class="info"><b>${esc(w.name)}</b><span>${esc(w.pref||'Any time')}</span></div>${w.phone?`<a class="btn sm soft" href="${waHref(w.phone,waitText(w,a))}" data-ext target="_blank" rel="noopener">${ic('chat',14)} Offer</a>`:''}<button class="btn sm" data-act="waitBook" data-w="${esc(w.id)}" data-date="${a.date}" data-time="${a.time}">Book</button></div>`).join('')}</div></div></div>`}
 
 /* ================= cloud account and sync ================= */
 /* Every record (client, session, note…) is stored per account in Supabase and copied on each device.
@@ -2630,7 +2643,7 @@ function remindersCard(){
   const L=remindersDue();if(!L.length)return'';
   const shown=UI.remAll?L:L.slice(0,3);
   return`<section class="card" id="rem-card"><div class="card-head"><div><h2 class="h2">Reminders to send</h2><div class="muted small">${L.length} session${L.length>1?'s':''} tomorrow · one tap each on WhatsApp</div></div></div>
-    <div class="list">${shown.map(a=>apptRow(a,{right:`<div class="btn-row" style="flex-wrap:nowrap"><button class="btn sm primary" data-act="remSend" data-id="${a.id}">${ic('chat',15)} Send</button><button class="btn sm ghost icon" data-act="remSkip" data-id="${a.id}" aria-label="Already reminded">${ic('check',15)}</button></div>`})).join('')}</div>
+    <div class="list">${shown.map(a=>apptRow(a,{right:`<div class="btn-row" style="flex-wrap:nowrap"><button class="btn sm primary" data-act="remSend" data-id="${esc(a.id)}">${ic('chat',15)} Send</button><button class="btn sm ghost icon" data-act="remSkip" data-id="${esc(a.id)}" aria-label="Already reminded">${ic('check',15)}</button></div>`})).join('')}</div>
     ${L.length>shown.length?`<button class="btn sm ghost block" style="margin-top:6px" data-act="remAll">Show all ${L.length}</button>`:''}
     ${cloudOn()&&autoRemindLive()?`<p class="hint" style="margin:10px 0 0">${isPro()?'Junctura can send these for you.':'With Junctura Pro these go out by themselves.'} <a href="#setup" data-act="autoRemindInfo">Automatic reminders</a></p>`:''}</section>`;
 }
