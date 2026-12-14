@@ -343,6 +343,10 @@ test('store webhook: late, repeated and incomplete events never set the wrong pl
   assert.equal(w.calls.at(-1).p_type, 'REFUND');
   assert.equal(w.profiles[U].plan, 'trial');
   assert.ok(Date.parse(w.profiles[U].pro_until) <= Date.now());
+  // the expiry notice that follows a refund carries the refund's time, not the paid date: it ends access too
+  await send(rcEvent('RENEWAL', { expiration_at_ms: paid, event_timestamp_ms: t0 + 7100 }));
+  await send(rcEvent('EXPIRATION', { expiration_at_ms: t0 + 7200, event_timestamp_ms: t0 + 7300, expiration_reason: 'CUSTOMER_SUPPORT' }));
+  assert.equal(w.profiles[U].plan, 'trial');
   // when the trial is over, expiry means the free plan
   await send(rcEvent('EXPIRATION', { app_user_id: V, aliases: [V], expiration_at_ms: t0 + 5000 + DAY, event_timestamp_ms: t0 + 8000, store: 'APP_STORE' }));
   assert.equal(w.profiles[V].plan, 'free');

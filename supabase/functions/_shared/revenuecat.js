@@ -118,7 +118,10 @@ export async function handleWebhook({ env, fetch, authorization, payload }) {
       }
       for (const user of uuids(ev.transferred_to)) await apply(user, 'TRANSFER', handed > Date.now() ? iso(handed) : null);
     } else {
-      const type = ev.type === 'CANCELLATION' && ev.cancel_reason === 'CUSTOMER_SUPPORT' ? 'REFUND' : ev.type;   // refunded: access ends now
+      // refunded, or taken back by the store or the developer: access ends now, whatever was paid for
+      const takenBack = (ev.type === 'CANCELLATION' && ev.cancel_reason === 'CUSTOMER_SUPPORT')
+        || (ev.type === 'EXPIRATION' && ['CUSTOMER_SUPPORT', 'DEVELOPER_INITIATED'].includes(ev.expiration_reason));
+      const type = takenBack ? 'REFUND' : ev.type;
       for (const user of uuids([ev.app_user_id, ev.original_app_user_id, ...(ev.aliases || [])])) await apply(user, type, paidUntil(ev));
     }
   } catch (e) {
