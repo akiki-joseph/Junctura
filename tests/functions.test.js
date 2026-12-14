@@ -9,20 +9,22 @@ const load = f => import(pathToFileURL(path.join(__dirname, '..', 'supabase', 'f
 const ROW = { user_id: 'u1', appt_id: 'a1', appt_key: '2026-12-10 10:00', phone: '71 222 333', cc: '961', client_name: 'Maya', therapist: 'Karim Haddad',
   therapist_phone: '70 123 456', appt_date: '2026-12-10', appt_time: '10:00', place: 'Hamra Physio Center', tz: 'Asia/Beirut', clock: '12', today_local: '2026-12-09' };
 
-// a tiny stand-in for PostgREST (due_reminders + reminder_log) and for graph.facebook.com
-function fakeWorld(rows, whatsapp) {
+// a tiny stand-in for PostgREST (due_reminders, claim_reminder, reminder_log) and for graph.facebook.com
+function fakeWorld(rows, whatsapp, secrets = {}) {
   const logTable = [], sentTo = [];
-  const env = k => ({ SUPABASE_URL: 'https://db', SUPABASE_SERVICE_ROLE_KEY: 'svc', WHATSAPP_TOKEN: 'tok', WHATSAPP_PHONE_NUMBER_ID: '123' })[k] || '';
+  const env = k => ({ SUPABASE_URL: 'https://db', SUPABASE_SERVICE_ROLE_KEY: 'svc', WHATSAPP_TOKEN: 'tok', WHATSAPP_PHONE_NUMBER_ID: '123', AUTO_REMIND_LIVE: 'on', CRON_SECRET: 'timer-password', ...secrets })[k] || '';
   const reply = (status, body) => ({ ok: status < 300, status, json: async () => body, text: async () => JSON.stringify(body) });
   const match = (u, r) => { const q = new URL(u).searchParams; return ['user_id', 'appt_id', 'appt_key'].every(k => q.get(k) === 'eq.' + r[k]) && (!q.get('status') || q.get('status') === 'eq.' + r.status); };
   const fetch = async (u, o) => {
     if (u.startsWith('https://graph.facebook.com/')) { const b = JSON.parse(o.body); sentTo.push(b); return whatsapp(b); }
     assert.equal(o.headers.apikey, 'svc');
     if (u.endsWith('/rpc/due_reminders')) return reply(200, rows.filter(r => !logTable.some(l => l.user_id === r.user_id && l.appt_id === r.appt_id && l.appt_key === r.appt_key)));
-    if (u.endsWith('/rest/v1/reminder_log') && o.method === 'POST') {
-      const b = JSON.parse(o.body);
-      if (logTable.some(l => l.user_id === b.user_id && l.appt_id === b.appt_id && l.appt_key === b.appt_key)) return reply(201, []);
-      logTable.push(b); return reply(201, [b]);
+    if (u.endsWith('/rpc/claim_reminder')) {
+      // as in supabase/schema.sql: one claim per reminder, and at most 3 a day to one number
+      const b = JSON.parse(o.body), row = { user_id: b.p_user, appt_id: b.p_appt, appt_key: b.p_key, to: b.p_to };
+      if (logTable.some(l => l.user_id === row.user_id && l.appt_id === row.appt_id && l.appt_key === row.appt_key)) return reply(200, 'taken');
+      if (logTable.filter(l => l.to === row.to && l.status !== 'failed').length >= 3) { logTable.push({ ...row, status: 'failed', error: 'This number already received 3 reminders today' }); return reply(200, 'limit'); }
+      logTable.push({ ...row, status: 'sending' }); return reply(200, 'ok');
     }
     if (u.includes('/rest/v1/reminder_log?') && o.method === 'PATCH') { for (const l of logTable) if (match(u, l)) Object.assign(l, JSON.parse(o.body)); return reply(204, null); }
     if (u.includes('/rest/v1/reminder_log?') && o.method === 'DELETE') { for (let i = logTable.length - 1; i >= 0; i--) if (match(u, logTable[i])) logTable.splice(i, 1); return reply(204, null); }
@@ -32,18 +34,92 @@ function fakeWorld(rows, whatsapp) {
 }
 
 test('reminder message: WhatsApp template with the client, day, time, place and how to reach the therapist', async () => {
-  const { whatsappMessage, waNumber, dayText, timeText } = await load('reminders.js');
+  const { whatsappMessage, dayText, timeText } = await load('reminders.js');
   const m = whatsappMessage(ROW);
   assert.equal(m.to, '96171222333');
   assert.equal(m.template.name, 'session_reminder');
+  assert.equal(m.template.language.code, 'en');
   assert.deepEqual(m.template.components[0].parameters.map(p => p.text),
-    ['Maya', 'tomorrow, Thursday 10 December', '10:00 AM at Hamra Physio Center', 'Karim Haddad', 'Karim Haddad on 70 123 456']);
-  assert.equal(waNumber('+961 3 444 555', '961'), '9613444555');
-  assert.equal(waNumber('03 444 555', '961'), '9613444555');
+    ['Maya', 'tomorrow, Thursday 10 December', '10:00 AM, Hamra Physio Center', 'Karim Haddad', 'Karim Haddad (70 123 456)']);
   assert.equal(dayText('2026-12-09', '2026-12-09'), 'today');
   assert.equal(dayText('2026-12-12', '2026-12-09'), 'on Saturday 12 December');
+  assert.equal(dayText('2026-12-12', '2026-12-09', 'en', 'US'), 'on Saturday, December 12', 'month first where that is the habit');
   assert.equal(timeText('14:05', '12'), '2:05 PM');
+  assert.equal(timeText('00:30', '12'), '12:30 AM');
   assert.equal(timeText('09:30', '24'), '09:30');
+  // no place (own practice), no phone, no names: still a complete sentence
+  const bare = whatsappMessage({ ...ROW, place: '', therapist: '', therapist_phone: '', client_name: '' });
+  assert.deepEqual(bare.template.components[0].parameters.map(p => p.text), ['there', 'tomorrow, Thursday 10 December', '10:00 AM', 'your therapist', 'your therapist']);
+});
+
+test('phone numbers: every country gets its own rule, and Lebanese numbers work as they always did', async () => {
+  const { waNumber } = await load('reminders.js');
+  // settings saved before country rules existed (no nsn, no trunk): today's behaviour, unchanged
+  assert.equal(waNumber('71 222 333', '961'), '96171222333');
+  assert.equal(waNumber('03 444 555', '961'), '9613444555');
+  assert.equal(waNumber('+961 3 444 555', '961'), '9613444555');
+  assert.equal(waNumber('00961 3 444 555', '961'), '9613444555');
+  assert.equal(waNumber('961 71 222 333', '961'), '96171222333', 'already has the country code');
+  // France: 9 digits after a 0
+  assert.equal(waNumber('06 12 34 56 78', '33', 9, '0'), '33612345678');
+  assert.equal(waNumber('6 12 34 56 78', '33', 9, '0'), '33612345678');
+  // USA: 10 digits, no trunk prefix
+  assert.equal(waNumber('(212) 555-0100', '1', 10, ''), '12125550100');
+  assert.equal(waNumber('+1 212 555 0100', '1', 10, ''), '12125550100');
+  assert.equal(waNumber('1 212 555 0100', '1', 10, ''), '12125550100', 'already has the country code');
+  // Italy keeps its leading 0; Hungary's prefix is 06
+  assert.equal(waNumber('02 1234 5678', '39', 11, ''), '390212345678');
+  assert.equal(waNumber('06 30 123 4567', '36', 9, '06'), '36301234567');
+  // a client abroad, written in full, never gets the practice's code; and no code means no guessing
+  assert.equal(waNumber('+44 20 7946 0000', '33', 9, '0'), '442079460000');
+  assert.equal(waNumber('0044 20 7946 0000', '', 9, '0'), '442079460000');
+  assert.equal(waNumber('555 0100', '', 10, ''), '5550100');
+});
+
+test('reminder message: written in the language the practice uses with clients', async () => {
+  const { whatsappMessage, templateLanguages, templateParams } = await load('reminders.js');
+  const langs = templateLanguages(k => ({ WHATSAPP_LANGS: 'en, fr ,ar,pt:pt_PT,xx' })[k] || '');
+  assert.deepEqual(langs, { en: 'en', fr: 'fr', ar: 'ar', pt: 'pt_PT' });
+  assert.deepEqual(templateLanguages(() => ''), { en: 'en' }, 'English only until translations are approved');
+  const text = m => m.template.components[0].parameters.map(p => p.text);
+
+  const fr = whatsappMessage({ ...ROW, lang: 'fr', country: 'FR', clock: '24', phone: '06 12 34 56 78', cc: '33', nsn: 9, trunk: '0' }, { langs });
+  assert.equal(fr.to, '33612345678');
+  assert.equal(fr.template.language.code, 'fr');
+  assert.deepEqual(text(fr), ['Maya', 'demain, jeudi 10 décembre', '10:00, Hamra Physio Center', 'Karim Haddad', 'Karim Haddad (70 123 456)']);
+
+  const ar = whatsappMessage({ ...ROW, lang: 'ar', country: 'LB', appt_date: '2026-12-12', appt_time: '14:05', therapist: '', therapist_phone: '' }, { langs });
+  assert.equal(ar.template.language.code, 'ar');
+  assert.deepEqual(text(ar), ['Maya', 'يوم السبت، 12 كانون الأول', '2:05 م، Hamra Physio Center', 'معالجك', 'معالجك']);
+  assert.deepEqual(text(whatsappMessage({ ...ROW, lang: 'ar', country: 'EG', today_local: '2026-12-10' }, { langs })).slice(1, 2), ['اليوم']);
+
+  assert.equal(whatsappMessage({ ...ROW, lang: 'pt', country: 'PT' }, { langs }).template.language.code, 'pt_PT');
+  assert.equal(templateParams({ ...ROW, appt_date: '2026-12-12' }, 'pt')[1], 'no sábado, 12 de dezembro');
+  assert.equal(templateParams({ ...ROW, appt_date: '2026-12-14' }, 'pt')[1], 'na segunda-feira, 14 de dezembro');
+  assert.equal(templateParams(ROW, 'es')[1], 'mañana, jueves, 10 de diciembre');
+  assert.equal(templateParams(ROW, 'de')[1], 'morgen, Donnerstag, 10. Dezember');
+
+  // German is not approved yet: the whole message, words included, falls back to English
+  const de = whatsappMessage({ ...ROW, lang: 'de', country: 'DE' }, { langs });
+  assert.equal(de.template.language.code, 'en');
+  assert.deepEqual(text(de), text(whatsappMessage(ROW)));
+  // every language gives five non-empty values (WhatsApp refuses empty ones), even with nothing filled in
+  for (const lang of ['en', 'ar', 'fr', 'es', 'de', 'pt']) {
+    const p = templateParams({ ...ROW, client_name: '', therapist: '', therapist_phone: '', place: '' }, lang);
+    assert.equal(p.length, 5); assert.ok(p.every(t => t.length > 0), lang);
+  }
+});
+
+test('reminder message: names stay short and links are never passed on', async () => {
+  const { templateParams } = await load('reminders.js');
+  const p = templateParams({ ...ROW, client_name: 'WIN A PRIZE at http://evil.example now', therapist: 'Free money: bit.ly/x9', place: 'www.evil.example', therapist_phone: 'call evil.example/now' });
+  assert.deepEqual(p, ['there', 'tomorrow, Thursday 10 December', '10:00 AM', 'your therapist', 'your therapist']);
+  for (const link of ['evil.example/win', 'wa.me/96170000000', 'HTTPS://X.Y', 'see t.me/prize', 'shop.com']) assert.equal(templateParams({ ...ROW, place: link })[2], '10:00 AM', link);
+  const long = templateParams({ ...ROW, therapist: 'Dr. Karim Haddad, PT, DPT, OCS — ' + 'x'.repeat(200), place: 'St. Joseph Medical Center, Building B, 3rd floor, Achrafieh', therapist_phone: '+961 70 123 456 ext. 12345678901234567890' });
+  assert.ok(long[3].length <= 40 && long[3].startsWith('Dr. Karim Haddad, PT'), 'ordinary names with dots are kept, cut to 40 characters');
+  assert.equal(long[2], '10:00 AM, St. Joseph Medical Center, Building B, 3');
+  assert.ok(long[4].length <= 40 + 3 + 20);
+  assert.ok(long.every(t => !/\s{2,}|\n/.test(t)));
 });
 
 test('sending: sent, refused and retried reminders are each recorded the right way', async () => {
@@ -56,13 +132,26 @@ test('sending: sent, refused and retried reminders are each recorded the right w
   });
   const now = new Date('2026-12-09T18:01:00Z');
   let r = await sendDue({ env: w.env, fetch: w.fetch, now });
-  assert.deepEqual(r, { due: 3, sent: 1, failed: 1, retry: 1, skipped: 0 });
+  assert.deepEqual(r, { due: 3, sent: 1, failed: 1, retry: 1, skipped: 0, limited: 0 });
   assert.deepEqual(w.logTable.map(l => [l.appt_id, l.status, l.message_id || l.error]), [['a1', 'sent', 'wamid.1'], ['a2', 'failed', 'This number is not on WhatsApp']]);
   // next run: only the one WhatsApp could not take is tried again
   w.sentTo.length = 0;
   r = await sendDue({ env: w.env, fetch: w.fetch, now });
   assert.equal(r.due, 1);
   assert.deepEqual(w.sentTo.map(b => b.to), ['96171999999']);
+});
+
+test('sending: each account in its language, and one number never gets more than three a day', async () => {
+  const { sendDue } = await load('reminders.js');
+  const rows = [{ ...ROW, lang: 'fr', country: 'FR' }, { ...ROW, user_id: 'u2', lang: 'ar', country: 'LB' }, { ...ROW, user_id: 'u3', lang: 'es' },
+    { ...ROW, user_id: 'u4' }, { ...ROW, user_id: 'u5', phone: '+33 6 12 34 56 78', cc: '' }];
+  const w = fakeWorld(rows, () => w.reply(200, { messages: [{ id: 'wamid.x' }] }), { WHATSAPP_LANGS: 'en,fr,ar' });
+  const r = await sendDue({ env: w.env, fetch: w.fetch });
+  assert.deepEqual(r, { due: 5, sent: 4, failed: 0, retry: 0, skipped: 0, limited: 1 });
+  assert.deepEqual(w.sentTo.map(b => [b.to, b.template.language.code]), [['96171222333', 'fr'], ['96171222333', 'ar'], ['96171222333', 'en'], ['33612345678', 'en']]);
+  assert.equal(w.sentTo[0].template.components[0].parameters[1].text, 'demain, jeudi 10 décembre');
+  assert.equal(w.sentTo[2].template.components[0].parameters[1].text, 'tomorrow, Thursday 10 December', 'Spanish is not approved yet: English');
+  assert.deepEqual(w.logTable.filter(l => l.status === 'failed').map(l => [l.user_id, l.error]), [['u4', 'This number already received 3 reminders today']]);
 });
 
 test('two runs at once send each reminder only once', async () => {
@@ -80,6 +169,30 @@ test('nothing is claimed while WhatsApp is not set up', async () => {
   const r = await sendDue({ env: k => (k.startsWith('WHATSAPP') ? '' : w.env(k)), fetch: w.fetch });
   assert.match(r.error, /not set up/);
   assert.equal(w.logTable.length, 0);
+});
+
+test('send-reminders answers only to the timer\'s password, and only when sending is switched on', async () => {
+  const { runReminders } = await load('reminders.js');
+  const never = () => { throw new Error('nothing should be asked or sent'); };
+  // no CRON_SECRET set: nobody can start a run (not even with an empty password)
+  const open = fakeWorld([ROW], never, { CRON_SECRET: '' });
+  for (const cronSecret of ['', 'anything', undefined]) assert.equal((await runReminders({ env: open.env, fetch: never, cronSecret })).status, 503);
+  // wrong or missing password
+  const w = fakeWorld([ROW], b => w.reply(200, { messages: [{ id: 'wamid.x' }] }));
+  for (const cronSecret of ['', 'wrong', 'timer-password ', undefined]) assert.equal((await runReminders({ env: w.env, fetch: never, cronSecret })).status, 403);
+  assert.equal(w.logTable.length, 0);
+  // the right password, but the owner has not switched sending on
+  for (const live of ['', 'off', 'true']) {
+    const off = fakeWorld([ROW], never, { AUTO_REMIND_LIVE: live });
+    const r = await runReminders({ env: off.env, fetch: never, cronSecret: 'timer-password' });
+    assert.equal(r.status, 200); assert.match(r.body.off, /switched off/);
+  }
+  // the right password and switched on
+  const r = await runReminders({ env: w.env, fetch: w.fetch, cronSecret: 'timer-password' });
+  assert.deepEqual(r, { status: 200, body: { due: 1, sent: 1, failed: 0, retry: 0, skipped: 0, limited: 0 } });
+  // the timer sends the password from Supabase Vault; it is not written in the file
+  const cron = require('node:fs').readFileSync(path.join(__dirname, '..', 'supabase', 'reminders-cron.sql'), 'utf8');
+  assert.match(cron, /'x-cron-secret', coalesce\(\(select decrypted_secret from vault\.decrypted_secrets where name = 'cron_secret'/);
 });
 
 // ---- plans: the store webhook and the app's "check my subscription" -------------------------------

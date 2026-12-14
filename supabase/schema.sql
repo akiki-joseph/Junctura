@@ -341,8 +341,11 @@ end $$;
 
 -- ---------------------------------------------------------------------------------------------
 -- Automatic WhatsApp reminders (Pro). Every few minutes the send-reminders function asks
--- due_reminders() what is due, claims each one in reminder_log, sends it, and records the result.
--- The app reads reminder_log to show "WhatsApp sent by Junctura".
+-- due_reminders() what is due, claims each one in reminder_log (claim_reminder), sends it, and
+-- records the result. The app reads reminder_log to show "WhatsApp sent by Junctura".
+-- Limits, so one account can never use Junctura's WhatsApp number to flood people:
+--   per account   300 reminders in 30 days and 60 in 24 hours (trial: 20 and 10); every attempt counts
+--   per recipient 3 reminders in 24 hours, whichever accounts they come from
 create table if not exists public.reminder_log (
   user_id uuid not null references auth.users on delete cascade,
   appt_id text not null,
@@ -353,6 +356,9 @@ create table if not exists public.reminder_log (
   sent_at timestamptz not null default now(),
   primary key (user_id, appt_id, appt_key)
 );
+-- who it went to, as a salted hash of the number (never the number itself), for the per-recipient limit
+alter table public.reminder_log add column if not exists recipient text;
+create index if not exists reminder_log_by_recipient on public.reminder_log (recipient, sent_at);
 alter table public.reminder_log enable row level security;
 drop policy if exists "read own reminders" on public.reminder_log;
 create policy "read own reminders" on public.reminder_log for select to authenticated using (auth.uid() = user_id);
@@ -366,22 +372,40 @@ begin
   return (p_date || ' ' || p_time)::timestamp at time zone p_tz;
 exception when others then return null;
 end $$;
+-- 8 pm local time on the evening before a session, or null when the date is unreadable
+create or replace function public.evening_before(p_date text, p_tz text) returns timestamptz
+language plpgsql immutable as $$
+begin
+  return ((p_date::date - 1)::text || ' 20:00')::timestamp at time zone p_tz;
+exception when others then return null;
+end $$;
 
-create or replace function public.due_reminders(p_now timestamptz default now(), p_limit int default 200)
+-- What is due now. Everything read from an account's settings is checked before it is used, so
+-- one account's odd values can never stop the reminders of the others.
+--   tz       the practice's time zone (settings.tz). Accounts from before the setting existed have
+--            none and are timed for Beirut, as before; a zone the database does not know is skipped.
+--   cc       the country calling code; without one only numbers written with + or 00 can be sent
+--   nsn, trunk  how local numbers are written in that country (see waNumber in _shared/reminders.js)
+--   lang, country  the language of messages to clients (settings.msgLang) and the practice's country
+drop function if exists public.due_reminders(timestamptz, int);
+create function public.due_reminders(p_now timestamptz default now(), p_limit int default 200)
 returns table (user_id uuid, appt_id text, appt_key text, phone text, cc text, client_name text,
                therapist text, therapist_phone text, appt_date text, appt_time text, place text,
-               tz text, clock text, today_local text)
+               tz text, clock text, today_local text, nsn int, trunk text, lang text, country text)
 language sql stable security definer set search_path = public as $$
   with s as (
-    select r.user_id, r.data as st,
-      coalesce((select name from pg_timezone_names where name = r.data->>'tz' limit 1), 'Asia/Beirut') as tz
+    select r.user_id, r.data as st, z.name as tz,
+      case when p.plan = 'trial' then 20 else 300 end as month_cap,
+      case when p.plan = 'trial' then 10 else 60 end as day_cap,
+      (select count(*) from public.reminder_log l where l.user_id = r.user_id and l.sent_at > p_now - interval '30 days') as month_used,
+      (select count(*) from public.reminder_log l where l.user_id = r.user_id and l.sent_at > p_now - interval '24 hours') as day_used
     from public.records r
+    join public.profiles p on p.id = r.user_id
+    join pg_timezone_names z on z.name = coalesce(nullif(trim(r.data->>'tz'), ''), 'Asia/Beirut')
     where r.kind = 'settings' and r.id = 'main' and not r.deleted
       and r.data->>'autoRemind' = 'true' and public.has_pro(r.user_id)
-      and (select count(*) from public.reminder_log l
-           where l.user_id = r.user_id and l.status = 'sent' and l.sent_at > p_now - interval '30 days') < 300
   ), a as (
-    select a.user_id, a.id as appt_id, a.data as ad, s.st, s.tz,
+    select a.user_id, a.id as appt_id, a.data as ad, s.st, s.tz, s.month_cap, s.day_cap, s.month_used, s.day_used,
       public.session_start(a.data->>'date', a.data->>'time', s.tz) as starts
     from public.records a join s on s.user_id = a.user_id
     where a.kind = 'appts' and not a.deleted and a.data->>'status' = 'scheduled'
@@ -389,35 +413,76 @@ language sql stable security definer set search_path = public as $$
                               and to_char((p_now at time zone s.tz)::date + 2, 'YYYY-MM-DD')
   ), t as (
     select a.*,
-      case when coalesce(a.st->>'autoBefore', 'eve') = 'eve'
-        then public.session_start(to_char((a.ad->>'date')::date - 1, 'YYYY-MM-DD'), '20:00', a.tz)
-        else a.starts - make_interval(mins => least(2880, greatest(30, coalesce(nullif(regexp_replace(a.st->>'autoBefore', '\D', '', 'g'), '')::int, 1440))))
+      case when a.st->>'autoBefore' ~ '^[0-9]{1,4}$'                                    -- minutes before, 30 to 2880
+             then a.starts - make_interval(mins => least(2880, greatest(30, (a.st->>'autoBefore')::int)))
+           when coalesce(nullif(a.st->>'autoBefore', ''), 'eve') = 'eve' then public.evening_before(a.ad->>'date', a.tz)
+           else a.starts - interval '24 hours'                                          -- anything unreadable: the day before
       end as remind_at
     from a where a.starts is not null
+  ), d as (
+    select t.*, c.data as cd, pl.data as pd,
+      regexp_replace(coalesce(t.st->>'cc', ''), '[^0-9]', '', 'g') as cc,
+      row_number() over (partition by t.user_id order by t.remind_at, t.appt_id) as n
+    from t
+    join public.records c on c.user_id = t.user_id and c.kind = 'clients' and c.id = t.ad->>'clientId' and not c.deleted
+    left join public.records pl on pl.user_id = t.user_id and pl.kind = 'places' and pl.id = t.ad->>'placeId' and not pl.deleted
+    where t.remind_at <= p_now and t.remind_at > p_now - interval '12 hours'
+      and t.starts > p_now + interval '30 minutes'
+      and length(regexp_replace(coalesce(c.data->>'phone', ''), '[^0-9]', '', 'g')) >= 6
+      and (regexp_replace(coalesce(t.st->>'cc', ''), '[^0-9]', '', 'g') <> '' or trim(c.data->>'phone') ~ '^(\+|00)')
+      and not exists (select 1 from public.reminder_log l
+                      where l.user_id = t.user_id and l.appt_id = t.appt_id and l.appt_key = (t.ad->>'date') || ' ' || (t.ad->>'time'))
   )
-  select t.user_id, t.appt_id, (t.ad->>'date') || ' ' || (t.ad->>'time'), c.data->>'phone',
-    coalesce(nullif(t.st->>'cc', ''), '961'), split_part(trim(c.data->>'name'), ' ', 1),
-    coalesce(nullif(trim(t.st->>'docName'), ''), nullif(trim(t.st->>'therapist'), ''), 'your physiotherapist'),
-    coalesce(t.st->>'docPhone', ''), t.ad->>'date', t.ad->>'time',
-    case when coalesce(pl.data->>'own', 'false') = 'true' then '' else coalesce(pl.data->>'name', '') end,
-    t.tz, coalesce(t.st->>'clock', '12'), to_char((p_now at time zone t.tz)::date, 'YYYY-MM-DD')
-  from t
-  join public.records c on c.user_id = t.user_id and c.kind = 'clients' and c.id = t.ad->>'clientId' and not c.deleted
-  left join public.records pl on pl.user_id = t.user_id and pl.kind = 'places' and pl.id = t.ad->>'placeId' and not pl.deleted
-  where t.remind_at <= p_now and t.remind_at > p_now - interval '12 hours'
-    and t.starts > p_now + interval '30 minutes'
-    and length(regexp_replace(coalesce(c.data->>'phone', ''), '\D', '', 'g')) >= 6
-    and not exists (select 1 from public.reminder_log l
-                    where l.user_id = t.user_id and l.appt_id = t.appt_id and l.appt_key = (t.ad->>'date') || ' ' || (t.ad->>'time'))
-  order by t.remind_at
+  select d.user_id, d.appt_id, (d.ad->>'date') || ' ' || (d.ad->>'time'), d.cd->>'phone',
+    d.cc, split_part(trim(d.cd->>'name'), ' ', 1),
+    coalesce(nullif(trim(d.st->>'docName'), ''), nullif(trim(d.st->>'therapist'), ''), ''),
+    coalesce(d.st->>'docPhone', ''), d.ad->>'date', d.ad->>'time',
+    case when coalesce(d.pd->>'own', 'false') = 'true' then '' else coalesce(d.pd->>'name', '') end,
+    d.tz, coalesce(d.st->>'clock', '12'), to_char((p_now at time zone d.tz)::date, 'YYYY-MM-DD'),
+    case when d.st->>'nsn' ~ '^[0-9]{1,2}$' then (d.st->>'nsn')::int end,
+    case when d.st->>'trunk' ~ '^[0-9]{0,3}$' then d.st->>'trunk' end,
+    case when d.st->>'msgLang' in ('en', 'ar', 'fr', 'es', 'de', 'pt') then d.st->>'msgLang' else 'en' end,
+    case when d.st->>'country' ~ '^[A-Za-z]{2}$' then upper(d.st->>'country') else '' end
+  from d
+  where d.n <= least(d.month_cap - d.month_used, d.day_cap - d.day_used)
+  order by d.remind_at, d.user_id, d.appt_id
   limit p_limit
 $$;
+
+-- Claims one reminder for sending, so two runs never send the same one. p_to is the full number
+-- it will go to. Returns 'ok' (send it), 'taken' (another run has it) or 'limit' (this number has
+-- had its reminders for today: recorded as not sent, with the reason, and not tried again).
+create or replace function public.claim_reminder(p_user uuid, p_appt text, p_key text, p_to text) returns text
+language plpgsql security definer set search_path = public as $$
+declare
+  v_who text := public.private_hash('wa:' || regexp_replace(coalesce(p_to, ''), '[^0-9]', '', 'g'));
+  n int;
+begin
+  perform pg_advisory_xact_lock(hashtext(v_who));
+  if (select count(*) from public.reminder_log l
+       where l.recipient = v_who and l.status in ('sending', 'sent') and l.sent_at > now() - interval '24 hours') >= 3 then
+    insert into public.reminder_log (user_id, appt_id, appt_key, status, error, recipient)
+    values (p_user, p_appt, p_key, 'failed', 'This number already received 3 reminders today', v_who)
+    on conflict do nothing;
+    get diagnostics n = row_count;
+    return case when n = 1 then 'limit' else 'taken' end;
+  end if;
+  insert into public.reminder_log (user_id, appt_id, appt_key, status, recipient)
+  values (p_user, p_appt, p_key, 'sending', v_who)
+  on conflict do nothing;
+  get diagnostics n = row_count;
+  return case when n = 1 then 'ok' else 'taken' end;
+end $$;
+
 revoke all on function public.due_reminders(timestamptz, int) from public, anon, authenticated;
+revoke all on function public.claim_reminder(uuid, text, text, text) from public, anon, authenticated;
 revoke all on function public.has_pro(uuid) from public, anon, authenticated;
 revoke all on function public.session_start(text, text, text) from public, anon, authenticated;
+revoke all on function public.evening_before(text, text) from public, anon, authenticated;
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'service_role') then
     grant execute on function public.due_reminders(timestamptz, int) to service_role;
+    grant execute on function public.claim_reminder(uuid, text, text, text) to service_role;
     grant execute on function public.has_pro(uuid) to service_role;
     grant execute on function public.apply_store_event(uuid, text, timestamptz, bigint, text) to service_role;
     grant select, insert, update, delete on public.reminder_log to service_role;

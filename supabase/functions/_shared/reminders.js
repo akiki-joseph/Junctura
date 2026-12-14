@@ -1,52 +1,113 @@
 // Automatic WhatsApp reminders: the sending loop, kept free of Deno APIs so tests run it in Node.
-// Each run: ask the database what is due (due_reminders), claim each reminder in reminder_log so two
-// runs never send the same one, send it through the WhatsApp Cloud API as the approved template,
-// then record "sent" or "failed". Network trouble releases the claim, so the next run tries again.
+// Each run: ask the database what is due (due_reminders), claim each reminder (claim_reminder) so two
+// runs never send the same one and nobody receives too many, send it through the WhatsApp Cloud API
+// as the approved template in the account's language, then record "sent" or "failed". Network
+// trouble releases the claim, so the next run tries again.
+import { sameSecret } from './secret.js';
 
-// Same rules as the app's waNum(): local numbers get the country code.
-export function waNumber(phone, cc) {
-  let d = String(phone || '').replace(/[^\d+]/g, '');
+// A client's number as WhatsApp wants it (country code first, digits only). The same rules as the
+// app's waNum(): cc is the practice's calling code, nsn the longest local number in that country
+// (missing = 8) and trunk the prefix local numbers are dialled with (missing = '0', '' = none).
+export function waNumber(phone, cc, nsn, trunk) {
+  const raw = String(phone || '').replace(/[^\d+]/g, '');
+  const d = (raw.startsWith('+') ? '+' : '') + raw.replace(/\D/g, '');
   cc = String(cc || '').replace(/\D/g, '');
   if (d.startsWith('+')) return d.slice(1);
   if (d.startsWith('00')) return d.slice(2);
-  if (d.startsWith('0')) return cc + d.slice(1);
-  if (cc && d.length <= 8) return cc + d;
+  const t = trunk === undefined || trunk === null ? '0' : String(trunk);
+  const n = Number(nsn) || 8;
+  if (t && d.startsWith(t)) return cc + d.slice(t.length);
+  if (cc && d.length <= n) return cc + d;
   return d;
 }
 
+// The words around the day, and what to say when a name is missing, in each language clients can be
+// written to (settings.msgLang). Dates and times themselves come from Intl.
+// `code` is the template's language code in WhatsApp Manager.
+const TEXT = {
+  en: { code: 'en', today: 'today', tomorrow: d => 'tomorrow, ' + d, on: d => 'on ' + d, client: 'there', therapist: 'your therapist', sep: ', ' },
+  fr: { code: 'fr', today: "aujourd'hui", tomorrow: d => 'demain, ' + d, on: d => 'le ' + d, client: 'à vous', therapist: 'votre thérapeute', sep: ', ' },
+  es: { code: 'es', today: 'hoy', tomorrow: d => 'mañana, ' + d, on: d => 'el ' + d, client: 'estimado/a paciente', therapist: 'su terapeuta', sep: ', ' },
+  de: { code: 'de', today: 'heute', tomorrow: d => 'morgen, ' + d, on: d => 'am ' + d, client: 'und guten Tag', therapist: 'Ihrer Praxis', sep: ', ' },
+  pt: { code: 'pt_BR', today: 'hoje', tomorrow: d => 'amanhã, ' + d, on: d => (/^(s[áa]bado|domingo)/i.test(d) ? 'no ' : 'na ') + d, client: 'prezado(a) paciente', therapist: 'seu terapeuta', sep: ', ' },
+  ar: { code: 'ar', today: 'اليوم', tomorrow: d => 'غدًا، ' + d, on: d => 'يوم ' + d, client: 'بك', therapist: 'معالجك', sep: '، ' },
+};
+export const LANGS = Object.keys(TEXT);
+const langOf = l => (TEXT[l] ? l : 'en');
+
+// How dates are written where the practice is: the language plus the country (fr + CA, ar + LB…).
+// English is written day-first ("Thursday 10 December") except where month-first is the habit.
+// Always the Gregorian calendar and Western digits, to match the time and the phone number.
+function locale(lang, country) {
+  const c = /^[A-Za-z]{2}$/.test(country || '') ? country.toUpperCase() : '';
+  const region = lang === 'en' ? (['US', 'CA', 'PH'].includes(c) ? c : 'GB') : c;
+  return lang + (region ? '-' + region : '') + '-u-ca-gregory-nu-latn';
+}
+function format(lang, country, options, date) {
+  try { return new Intl.DateTimeFormat(locale(lang, country), { ...options, timeZone: 'UTC' }).format(date); }
+  catch (e) { return new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' }).format(date); }
+}
 const nextDay = d => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
-const longDate = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
 
-// "today", "tomorrow, Thursday 10 December" or "on Thursday 10 December"
-export function dayText(date, todayLocal) {
-  if (date === todayLocal) return 'today';
-  if (date === nextDay(todayLocal)) return 'tomorrow, ' + longDate(date);
-  return 'on ' + longDate(date);
+// "today", "tomorrow, Thursday 10 December" or "on Thursday 10 December", in the client's language
+export function dayText(date, todayLocal, lang = 'en', country = '') {
+  const T = TEXT[langOf(lang)];
+  if (date === todayLocal) return T.today;
+  const long = format(langOf(lang), country, { weekday: 'long', day: 'numeric', month: 'long' }, new Date(date + 'T12:00:00Z'));
+  return date === nextDay(todayLocal) ? T.tomorrow(long) : T.on(long);
 }
 
-export function timeText(time, clock) {
+// "10:00 AM" or "10:00", following the therapist's clock setting
+export function timeText(time, clock, lang = 'en', country = '') {
   const [h, m] = String(time).split(':').map(Number);
+  if (!(h >= 0 && h < 24 && m >= 0 && m < 60)) return String(time);
   if (String(clock) === '24') return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
-  return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' AM' : ' PM');
+  // English always as "2:05 PM" (British formatting would write "pm")
+  return format(langOf(lang), langOf(lang) === 'en' ? 'US' : country, { hour: 'numeric', minute: '2-digit', hour12: true }, new Date(Date.UTC(2000, 0, 1, h, m)));
 }
 
-// Template body (registered in WhatsApp Manager as utility template "session_reminder"):
-// Hello {{1}}, this is a reminder of your physiotherapy session {{2}} at {{3}} with {{4}}. To change it, please contact {{5}}. Thank you.
-export function templateParams(r) {
-  const contact = r.therapist_phone ? `${r.therapist} on ${r.therapist_phone}` : r.therapist;
-  return [r.client_name || 'there', dayText(r.appt_date, r.today_local), timeText(r.appt_time, r.clock) + (r.place ? ' at ' + r.place : ''), r.therapist, contact]
+// Names and places are typed by the account, and the message goes out from Junctura's own WhatsApp
+// number: keep them short, and drop anything that looks like a link.
+const LINK = /:\/\/|www\.|\.[a-z]{2,}\/|\b[\w-]+\.(com|net|org|info|biz|io|co|me|ly|app|xyz|link|site|online|top|shop|club|live|ru|cn|tk|gl|gg|to|cc)\b/i;
+const short = (v, max = 40) => { const t = String(v ?? '').replace(/\s+/g, ' ').trim(); return LINK.test(t) ? '' : t.slice(0, max).trim(); };
+const phoneText = v => { const t = String(v ?? '').replace(/[^\d+ ()-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20); return t.replace(/\D/g, '').length >= 6 ? t : ''; };
+
+// The template registered in WhatsApp Manager as utility template "session_reminder", once per language.
+// English body:
+// Hello {{1}}, this is a reminder of your appointment {{2}} at {{3}} with {{4}}. To change it, please contact {{5}}. Thank you.
+// {{1}} client's first name · {{2}} the day · {{3}} the time, then the place if there is one ·
+// {{4}} the therapist · {{5}} the therapist with their phone number
+export function templateParams(r, lang = 'en') {
+  lang = langOf(lang);
+  const T = TEXT[lang];
+  const who = short(r.therapist) || T.therapist, place = short(r.place), tel = phoneText(r.therapist_phone);
+  return [short(r.client_name) || T.client, dayText(r.appt_date, r.today_local, lang, r.country),
+    timeText(r.appt_time, r.clock, lang, r.country) + (place ? T.sep + place : ''), who, tel ? `${who} (${tel})` : who]
     .map(t => String(t).replace(/\s+/g, ' ').trim().slice(0, 200));   // WhatsApp refuses new lines and long runs of spaces
 }
 
-export function whatsappMessage(r, { template = 'session_reminder', lang = 'en' } = {}) {
+// Which languages the template is approved in, from the secret WHATSAPP_LANGS ("en,fr,ar"; a
+// different code in WhatsApp Manager is written "pt:pt_PT"). English is always there: an account
+// whose language has no approved translation yet gets the English message.
+export function templateLanguages(env) {
+  const codes = { en: env('WHATSAPP_LANG') || TEXT.en.code };
+  for (const part of String(env('WHATSAPP_LANGS') || '').split(',')) {
+    const [lang, code] = part.trim().split(':').map(x => x.trim());
+    if (TEXT[lang]) codes[lang] = code || (lang === 'en' ? codes.en : TEXT[lang].code);
+  }
+  return codes;
+}
+
+export function whatsappMessage(r, { template = 'session_reminder', langs = { en: 'en' } } = {}) {
+  const lang = langs[r.lang] ? r.lang : 'en';
   return {
     messaging_product: 'whatsapp',
-    to: waNumber(r.phone, r.cc),
+    to: waNumber(r.phone, r.cc, r.nsn, r.trunk),
     type: 'template',
     template: {
       name: template,
-      language: { code: lang },
-      components: [{ type: 'body', parameters: templateParams(r).map(text => ({ type: 'text', text })) }],
+      language: { code: langs[lang] || 'en' },
+      components: [{ type: 'body', parameters: templateParams(r, lang).map(text => ({ type: 'text', text })) }],
     },
   };
 }
@@ -62,32 +123,34 @@ function humanError(status, body) {
 }
 
 export async function sendDue({ env, fetch, now = new Date(), limit = 200 }) {
+  // the server's own switch: nothing is sent until the owner turns it on
+  if (env('AUTO_REMIND_LIVE') !== 'on') return { off: 'Automatic reminders are switched off (the secret AUTO_REMIND_LIVE is not "on")' };
   const url = env('SUPABASE_URL'), key = env('SUPABASE_SERVICE_ROLE_KEY');
   const token = env('WHATSAPP_TOKEN'), phoneId = env('WHATSAPP_PHONE_NUMBER_ID');
   if (!url || !key) return { error: 'SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is missing' };
   if (!token || !phoneId) return { error: 'WhatsApp is not set up yet (WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID)' };
   const db = { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' };
-  const opts = { template: env('WHATSAPP_TEMPLATE') || 'session_reminder', lang: env('WHATSAPP_LANG') || 'en' };
+  const opts = { template: env('WHATSAPP_TEMPLATE') || 'session_reminder', langs: templateLanguages(env) };
   const graph = `https://graph.facebook.com/${env('WHATSAPP_API_VERSION') || 'v23.0'}/${phoneId}/messages`;
 
   const due = await fetch(`${url}/rest/v1/rpc/due_reminders`, { method: 'POST', headers: db, body: JSON.stringify({ p_now: now.toISOString(), p_limit: limit }) });
   if (!due.ok) return { error: 'due_reminders failed: ' + due.status + ' ' + (await due.text()).slice(0, 200) };
   const rows = await due.json();
-  const out = { due: rows.length, sent: 0, failed: 0, retry: 0, skipped: 0 };
+  const out = { due: rows.length, sent: 0, failed: 0, retry: 0, skipped: 0, limited: 0 };
   const where = r => `user_id=eq.${r.user_id}&appt_id=eq.${encodeURIComponent(r.appt_id)}&appt_key=eq.${encodeURIComponent(r.appt_key)}`;
   const log = (r, body) => fetch(`${url}/rest/v1/reminder_log?${where(r)}`, { method: 'PATCH', headers: db, body: JSON.stringify(body) });
 
   for (const r of rows) {
-    // claim it: only one run gets the row
-    const claim = await fetch(`${url}/rest/v1/reminder_log`, {
-      method: 'POST', headers: { ...db, Prefer: 'resolution=ignore-duplicates,return=representation' },
-      body: JSON.stringify({ user_id: r.user_id, appt_id: r.appt_id, appt_key: r.appt_key, status: 'sending' }),
-    });
-    const claimed = claim.ok ? await claim.json() : [];
-    if (!claimed.length) { out.skipped++; continue; }
+    const message = whatsappMessage(r, opts);
+    // claim it: only one run gets the reminder, and one number gets only so many a day
+    const claim = await fetch(`${url}/rest/v1/rpc/claim_reminder`, { method: 'POST', headers: db,
+      body: JSON.stringify({ p_user: r.user_id, p_appt: r.appt_id, p_key: r.appt_key, p_to: message.to }) });
+    const claimed = claim.ok ? await claim.json().catch(() => '') : '';
+    if (claimed === 'limit') { out.limited++; continue; }
+    if (claimed !== 'ok') { out.skipped++; continue; }
     let res, body = null;
     try {
-      res = await fetch(graph, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify(whatsappMessage(r, opts)) });
+      res = await fetch(graph, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify(message) });
       body = await res.json().catch(() => null);
     } catch (e) { res = null; }
     if (res && res.ok) {
@@ -103,4 +166,14 @@ export async function sendDue({ env, fetch, now = new Date(), limit = 200 }) {
     }
   }
   return out;
+}
+
+// The HTTP side of send-reminders: only the database's timer, which knows CRON_SECRET, may start a
+// run. Without the secret set nobody can. Returns { status, body }.
+export async function runReminders({ env, fetch, cronSecret = '', now = new Date() }) {
+  const secret = env('CRON_SECRET');
+  if (!secret) return { status: 503, body: { error: 'CRON_SECRET is not set' } };
+  if (!(await sameSecret(cronSecret, secret))) return { status: 403, body: { error: 'Forbidden' } };
+  const result = await sendDue({ env, fetch, now });
+  return { status: 'error' in result ? 503 : 200, body: result };
 }

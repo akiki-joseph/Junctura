@@ -71,10 +71,139 @@ begin
   if got <> '24' then raise exception 'clock setting not passed: %', got; end if;
 end $$;
 
+-- ---- settings from anywhere in the world, and odd values that must never stop the others ----------
+-- These accounts have sessions on 2027-03-10 only, so the checks above are not affected.
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-0000000000c5', 'paris@example.com'),
+  ('00000000-0000-0000-0000-0000000000c6', 'oddvalues@example.com'),
+  ('00000000-0000-0000-0000-0000000000c7', 'nozone@example.com'),
+  ('00000000-0000-0000-0000-0000000000c8', 'badzone@example.com'),
+  ('00000000-0000-0000-0000-0000000000c9', 'nocode@example.com');
+update public.profiles set plan = 'pro' where id::text like '%-0000000000c5' or id::text like '%-0000000000c6' or id::text like '%-0000000000c7'
+  or id::text like '%-0000000000c8' or id::text like '%-0000000000c9';
+insert into public.records (user_id, kind, id, data) values
+  -- C5: a practice in Paris writing to clients in French, two hours before
+  ('00000000-0000-0000-0000-0000000000c5', 'settings', 'main', '{"autoRemind":true,"autoBefore":120,"tz":"Europe/Paris","docName":"Claire Martin","cc":"33","nsn":9,"trunk":"0","msgLang":"fr","country":"fr","clock":"24"}'),
+  ('00000000-0000-0000-0000-0000000000c5', 'clients', 'k1', '{"name":"Luc Bernard","phone":"06 12 34 56 78"}'),
+  ('00000000-0000-0000-0000-0000000000c5', 'clients', 'k2', '{"name":"Email Only","email":"client@example.com","phone":""}'),
+  ('00000000-0000-0000-0000-0000000000c5', 'appts', 'a1', '{"clientId":"k1","date":"2027-03-10","time":"10:00","status":"scheduled"}'),
+  ('00000000-0000-0000-0000-0000000000c5', 'appts', 'a2', '{"clientId":"k2","date":"2027-03-10","time":"10:00","status":"scheduled"}'),
+  -- C6: values no app version writes: a huge number, text in number fields, a link as language
+  ('00000000-0000-0000-0000-0000000000c6', 'settings', 'main', '{"autoRemind":true,"autoBefore":"99999999999","tz":"Asia/Beirut","cc":"+961 (x)","nsn":"99999999999","trunk":"http://x","msgLang":"xx","country":"Lebanon","clock":{"a":1}}'),
+  ('00000000-0000-0000-0000-0000000000c6', 'clients', 'k1', '{"name":"Rami","phone":"71 555 666"}'),
+  ('00000000-0000-0000-0000-0000000000c6', 'appts', 'a1', '{"clientId":"k1","date":"2027-03-10","time":"19:00","status":"scheduled"}'),
+  ('00000000-0000-0000-0000-0000000000c6', 'appts', 'a2', '{"clientId":"k1","date":"99999-99-99","time":"19:00","status":"scheduled"}'),
+  ('00000000-0000-0000-0000-0000000000c6', 'appts', 'a3', '{"clientId":"k1","date":"2027-03-10","time":"25:99","status":"scheduled"}'),
+  -- C7: an account from before the time zone setting existed: timed for Beirut, as it always was
+  ('00000000-0000-0000-0000-0000000000c7', 'settings', 'main', '{"autoRemind":true,"autoBefore":"eve","cc":"961"}'),
+  ('00000000-0000-0000-0000-0000000000c7', 'clients', 'k1', '{"name":"Nour","phone":"03 111 222"}'),
+  ('00000000-0000-0000-0000-0000000000c7', 'appts', 'a1', '{"clientId":"k1","date":"2027-03-10","time":"09:00","status":"scheduled"}'),
+  -- C8: a time zone the database does not know: no reminder is better than one at the wrong hour
+  ('00000000-0000-0000-0000-0000000000c8', 'settings', 'main', '{"autoRemind":true,"autoBefore":"eve","tz":"Mars/Olympus","cc":"961"}'),
+  ('00000000-0000-0000-0000-0000000000c8', 'clients', 'k1', '{"name":"Zed","phone":"03 111 333"}'),
+  ('00000000-0000-0000-0000-0000000000c8', 'appts', 'a1', '{"clientId":"k1","date":"2027-03-10","time":"09:00","status":"scheduled"}'),
+  -- C9: no country code set: only numbers written in full (+ or 00) can be sent, no country is guessed
+  ('00000000-0000-0000-0000-0000000000c9', 'settings', 'main', '{"autoRemind":true,"autoBefore":"eve","tz":"America/New_York","cc":""}'),
+  ('00000000-0000-0000-0000-0000000000c9', 'clients', 'k1', '{"name":"Local Number","phone":"(212) 555-0100"}'),
+  ('00000000-0000-0000-0000-0000000000c9', 'clients', 'k2', '{"name":"Full Number","phone":"+1 212 555 0101"}'),
+  ('00000000-0000-0000-0000-0000000000c9', 'clients', 'k3', '{"name":"Double Zero","phone":"0044 20 7946 0000"}'),
+  ('00000000-0000-0000-0000-0000000000c9', 'appts', 'a1', '{"clientId":"k1","date":"2027-03-10","time":"09:00","status":"scheduled"}'),
+  ('00000000-0000-0000-0000-0000000000c9', 'appts', 'a2', '{"clientId":"k2","date":"2027-03-10","time":"09:00","status":"scheduled"}'),
+  ('00000000-0000-0000-0000-0000000000c9', 'appts', 'a3', '{"clientId":"k3","date":"2027-03-10","time":"09:00","status":"scheduled"}');
+
+do $$
+declare got text;
+begin
+  -- Paris, 08:01 local on the day (two hours before 10:00): due, with everything the message needs in French
+  select phone || '|' || cc || '|' || nsn || '|' || trunk || '|' || lang || '|' || country || '|' || tz || '|' || today_local || '|' || clock || '|' || therapist into got
+    from public.due_reminders('2027-03-10 08:01:00+01') where user_id::text like '%c5';
+  if got is distinct from '06 12 34 56 78|33|9|0|fr|FR|Europe/Paris|2027-03-10|24|Claire Martin' then raise exception 'Paris reminder details wrong: %', got; end if;
+  -- a client with an email and no phone is simply not reminded by WhatsApp
+  if exists (select 1 from public.due_reminders('2027-03-10 08:01:00+01') where user_id::text like '%c5' and appt_id = 'a2') then raise exception 'a client without a phone was due'; end if;
+  -- an hour earlier in Paris nothing is due there; "today" follows the practice, not the server
+  if exists (select 1 from public.due_reminders('2027-03-10 07:01:00+01') where user_id::text like '%c5') then raise exception 'Paris was due an hour early'; end if;
+
+  -- odd settings: the call still works for everyone, and the odd account gets safe defaults (the day before, English)
+  select string_agg(right(user_id::text, 2) || '/' || appt_id, ',' order by user_id, appt_id) into got from public.due_reminders('2027-03-09 20:01:00+02');
+  if got is distinct from 'c6/a1,c7/a1' then raise exception 'the evening before 2027-03-10 in Beirut expected c6/a1 and c7/a1, got %', got; end if;
+  select cc || '|' || coalesce(nsn::text, '-') || '|' || coalesce(trunk, '-') || '|' || lang || '|' || country || '|' || therapist || '|' into got
+    from public.due_reminders('2027-03-09 20:01:00+02') where user_id::text like '%c6';
+  if got is distinct from '961|-|-|en|||' then raise exception 'odd settings were not made safe: %', got; end if;
+  if exists (select 1 from public.due_reminders('2027-03-09 18:59:00+02') where user_id::text like '%c6') then raise exception 'unreadable autoBefore: due before the day before'; end if;
+  -- no time zone saved: Beirut. Unknown time zone: skipped. (c7 and c8 above.)
+  select tz into got from public.due_reminders('2027-03-09 20:01:00+02') where user_id::text like '%c7';
+  if got is distinct from 'Asia/Beirut' then raise exception 'an account without a time zone was not timed for Beirut: %', got; end if;
+  -- New York's evening comes seven hours later. No country code: the local number is skipped, the full ones go out with an empty code
+  select string_agg(phone || '>' || cc, ',' order by appt_id) into got from public.due_reminders('2027-03-09 20:01:00-05') where user_id::text like '%c9';
+  if got is distinct from '+1 212 555 0101>,0044 20 7946 0000>' then raise exception 'numbers without a country code: %', got; end if;
+end $$;
+
+-- ---- limits: one account, or many accounts together, cannot flood people ---------------------------
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-0000000000ca', 'busytrial@example.com'),
+  ('00000000-0000-0000-0000-0000000000cb', 'busypro@example.com');
+update public.profiles set plan = 'pro' where id::text like '%-0000000000cb';
+insert into public.records (user_id, kind, id, data)
+  select u.id, 'settings', 'main', '{"autoRemind":true,"autoBefore":"eve","tz":"Asia/Beirut","cc":"961"}'::jsonb from auth.users u where u.id::text ~ '-0000000000c[ab]$'
+  union all select u.id, 'clients', 'k1', '{"name":"Client","phone":"70 000 001"}'::jsonb from auth.users u where u.id::text ~ '-0000000000c[ab]$'
+  union all select u.id, 'appts', 'b' || lpad(g::text, 3, '0'), jsonb_build_object('clientId', 'k1', 'date', '2027-05-10', 'time', '10:00', 'status', 'scheduled')
+    from auth.users u, generate_series(1, 400) g where u.id::text ~ '-0000000000c[ab]$';
+do $$
+declare n int; t timestamptz := '2027-05-09 20:01:00+03';
+begin
+  -- a trial account has a small allowance: 10 a day, 20 in 30 days. Pro: 60 a day, 300 in 30 days. One run never hands out more.
+  select count(*) into n from public.due_reminders(t) where user_id::text like '%ca';
+  if n <> 10 then raise exception 'a trial account with 400 sessions was handed % reminders in one run, expected 10', n; end if;
+  select count(*) into n from public.due_reminders(t) where user_id::text like '%cb';
+  if n <> 60 then raise exception 'a Pro account with 400 sessions was handed % reminders in one run, expected 60', n; end if;
+  select count(*) into n from public.due_reminders(t, 25);
+  if n <> 25 then raise exception 'the limit of one run was not kept: %', n; end if;
+  -- every attempt counts, whatever became of it: 4 refused and 3 still being sent leave 3 of the day's 10
+  insert into public.reminder_log (user_id, appt_id, appt_key, status, sent_at)
+    select '00000000-0000-0000-0000-0000000000ca', 'old' || g, 'k', case when g <= 4 then 'failed' else 'sending' end, t - interval '1 hour' from generate_series(1, 7) g;
+  select count(*) into n from public.due_reminders(t) where user_id::text like '%ca';
+  if n <> 3 then raise exception 'refused and unfinished reminders were not counted: % handed out, expected 3', n; end if;
+  -- the 30-day allowance: 17 used earlier this month plus today's 7 leaves nothing of the trial's 20
+  insert into public.reminder_log (user_id, appt_id, appt_key, status, sent_at)
+    select '00000000-0000-0000-0000-0000000000ca', 'month' || g, 'k', 'sent', t - interval '10 days' from generate_series(1, 17) g;
+  if exists (select 1 from public.due_reminders(t) where user_id::text like '%ca') then raise exception 'the trial allowance of 20 in 30 days was passed'; end if;
+  insert into public.reminder_log (user_id, appt_id, appt_key, status, sent_at)
+    select '00000000-0000-0000-0000-0000000000cb', 'month' || g, 'k', 'sent', t - interval '10 days' from generate_series(1, 290) g;
+  select count(*) into n from public.due_reminders(t) where user_id::text like '%cb';
+  if n <> 10 then raise exception 'Pro: 290 used in 30 days should leave 10, got %', n; end if;
+  delete from public.reminder_log where user_id::text ~ '-0000000000c[ab]$';
+end $$;
+
+-- claiming: one run gets each reminder, and one number gets at most 3 a day whoever sends them
+set role service_role;
+do $$
+declare ca uuid := '00000000-0000-0000-0000-0000000000ca'; cb uuid := '00000000-0000-0000-0000-0000000000cb'; got text;
+begin
+  if public.claim_reminder(ca, 'b001', '2027-05-10 10:00', '96170000001') <> 'ok' then raise exception 'first claim refused'; end if;
+  if public.claim_reminder(ca, 'b001', '2027-05-10 10:00', '96170000001') <> 'taken' then raise exception 'the same reminder was claimed twice'; end if;
+  if public.claim_reminder(cb, 'b001', '2027-05-10 10:00', '+961 70 000 001') <> 'ok' then raise exception 'second account refused'; end if;
+  if public.claim_reminder(cb, 'b002', '2027-05-10 10:00', '96170000001') <> 'ok' then raise exception 'third reminder to the number refused'; end if;
+  -- the fourth to the same number within a day, from any account, is not sent, and says why
+  if public.claim_reminder(ca, 'b002', '2027-05-10 10:00', '96170000001') <> 'limit' then raise exception 'a fourth reminder to one number in a day was allowed'; end if;
+  select status || ': ' || error into got from public.reminder_log where user_id = ca and appt_id = 'b002';
+  if got is distinct from 'failed: This number already received 3 reminders today' then raise exception 'the limit was not recorded: %', got; end if;
+  if public.claim_reminder(ca, 'b002', '2027-05-10 10:00', '96170000001') <> 'taken' then raise exception 'a limited reminder was tried again'; end if;
+  -- another number is not affected, and yesterday's reminders no longer count
+  if public.claim_reminder(ca, 'b003', '2027-05-10 10:00', '96170000002') <> 'ok' then raise exception 'another number was refused'; end if;
+  update public.reminder_log set sent_at = now() - interval '25 hours' where user_id = cb;
+  if public.claim_reminder(ca, 'b004', '2027-05-10 10:00', '96170000001') <> 'ok' then raise exception 'the daily limit did not lift after a day'; end if;
+  -- the log never holds the number itself
+  if exists (select 1 from public.reminder_log where recipient is not null and (recipient !~ '^[0-9a-f]{64}$' or recipient like '%70000001%')) then raise exception 'the log holds a phone number'; end if;
+end $$;
+reset role;
+delete from auth.users where id::text ~ '-0000000000c[5-9ab]$';
+
 -- only the server may ask; therapists and visitors cannot
 set role authenticated; set request.uid = '00000000-0000-0000-0000-0000000000c1';
 do $$ begin
   begin perform public.due_reminders(); raise exception 'a therapist could list due reminders';
+  exception when insufficient_privilege then null; end;
+  begin perform public.claim_reminder(auth.uid(), 'a1', '2026-12-10 10:00', '96171222333'); raise exception 'a therapist could claim a reminder';
   exception when insufficient_privilege then null; end;
   if (select count(*) from public.reminder_log) <> 2 then raise exception 'C1 should see its own 2 log rows'; end if;
   begin insert into public.reminder_log (user_id, appt_id, appt_key, status) values (auth.uid(), 'x', 'y', 'sent'); raise exception 'a therapist could write the log';
