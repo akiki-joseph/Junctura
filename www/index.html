@@ -675,7 +675,7 @@ function defaults(){return{
     {id:'s2',name:'Initial assessment',price:40,duration:60,color:SVC_COLORS[1]},
     {id:'s3',name:'Home visit',price:50,duration:60,color:SVC_COLORS[2]},
     {id:'s4',name:'Sports massage',price:35,duration:45,color:SVC_COLORS[3]}],
-  clients:[],appts:[],expenses:[],notes:[],measures:[],waitlist:[]
+  clients:[],appts:[],expenses:[],notes:[],measures:[],waitlist:[],invoices:[]
 }}
 // What a NEW install starts with. defaults() above is not for new installs: it fills in whatever is missing in data saved
 // by earlier versions, so its values stay what they always were (Lebanese calling code, "$", 12-hour clock, Monday).
@@ -754,6 +754,12 @@ function tidy(kind,r){
     if(r.void!=null){if(!isObj(r.void))delete r.void;else tStr(r.void,'at','by','reason')}}
   else if(kind==='measures'){tNeedDate(r,'date');tId(r,'clientId');tStr(r,'kind','name','at');if(typeof r.name!=='string')r.name='';if(typeof r.kind!=='string')r.kind='custom';if(typeof r.value!=='number'||!isFinite(r.value))r.value=+r.value||0;tStr(r,'unit','updatedAt');tBool(r,'lower');if(r.mdc!=null&&!(typeof r.mdc==='number'&&r.mdc>0))delete r.mdc;if(typeof r.unit==='string'&&(r.unit.length>12||/[<>&"'`]/.test(r.unit)))r.unit=r.unit.replace(/[<>&"'`]/g,'').slice(0,12)}
   else if(kind==='waitlist'){if(typeof r.name!=='string')r.name=r.name==null||typeof r.name==='object'?'':String(r.name);tStr(r,'phone','pref','note');tId(r,'clientId');tNeedDate(r,'added')}
+  else if(kind==='invoices'){tStr(r,'no','name','phone','address','cur','at','by','taxName','was');for(const k of['no','name'])if(typeof r[k]!=='string')r[k]='';
+    tNeedDate(r,'date');tDate(r,'paidAt');tId(r,'clientId');tNum(r,'total','paidAmt','rate');tBool(r,'paid');
+    if(!Array.isArray(r.apptIds))r.apptIds=[];tList(r,'apptIds',x=>typeof x==='string'&&SAFE_ID.test(x));
+    if(!Array.isArray(r.lines))r.lines=[];tList(r,'lines',l=>{if(!isObj(l))return false;tStr(l,'a','text');tDate(l,'date');tNum(l,'amount');return true});
+    tList(r,'methods',x=>typeof x==='string');
+    if(r.void!=null){if(!isObj(r.void))delete r.void;else tStr(r.void,'at','by','reason')}}
   else if(kind==='services'){if(typeof r.name!=='string')r.name=r.name==null||typeof r.name==='object'?'Session':String(r.name);tNum(r,'price','duration');if(typeof r.color!=='string'||!IS_COLOR.test(r.color))r.color=SVC_COLORS[0]}
   else if(kind==='places'){if(typeof r.name!=='string')r.name=r.name==null||typeof r.name==='object'?'Clinic':String(r.name);tNum(r,'cut','fee');tBool(r,'own')}
   return r;
@@ -766,8 +772,10 @@ function tidySettings(s){
     else if(typeof def[k]==='boolean')s[k]=s[k]==null?def[k]:!!s[k];
     else s[k]=s[k]==null?def[k]:String(s[k]);
   }
-  tNum(s,'invNext','nsn','taxRate','ww','consentVer');tStr(s,'docName','docTitle','docReg','docPhone','docEmail','docAddress','consent','country','trunk','msgLang','currencyCode','dateFmt','docTaxLabel','docTaxId','lang','tzSeen','noteMode','phrases');tBool(s,'curAuto','countryAsked','noteAsk');
+  tNum(s,'invNext','nsn','taxRate','ww','consentVer');tStr(s,'docName','docTitle','docReg','docPhone','docEmail','docAddress','consent','country','trunk','msgLang','currencyCode','dateFmt','docTaxLabel','docTaxId','lang','tzSeen','noteMode','phrases','paper','docRegLabel','docFooter');tBool(s,'curAuto','countryAsked','noteAsk');
   if(s.noteMode!=null&&s.noteMode!=='soap'&&s.noteMode!=='free')delete s.noteMode;
+  if(s.paper!=null&&s.paper!=='a4'&&s.paper!=='letter')delete s.paper;
+  if(s.docFooter!=null&&s.docFooter.length>300)s.docFooter=s.docFooter.slice(0,300);
   if(s.phrases!=null&&s.phrases.length>8000)s.phrases=s.phrases.slice(0,8000);
   if(s.country!=null&&s.country!==''&&!REGIONS[s.country])s.country=REGIONS[String(s.country).toUpperCase()]?String(s.country).toUpperCase():'';
   if(s.trunk!=null&&!/^\d{0,3}$/.test(s.trunk))s.trunk=String(s.trunk).replace(/\D/g,'').slice(0,3);
@@ -785,7 +793,8 @@ function tidySettings(s){
   if(s.sig!=null&&okSig(s.sig)!==s.sig)s.sig='';
   return s;
 }
-const DATA_KINDS=['clients','appts','expenses','notes','measures','waitlist','services','places'];
+// 'invoices' came later: data and backups from before it simply have none (migrate() gives them an empty list)
+const DATA_KINDS=['clients','appts','expenses','notes','measures','waitlist','invoices','services','places'];
 function migrate(d){
   if(!isObj(d))d={};
   const def=defaults();d={...def,...d,settings:tidySettings({...def.settings,...(isObj(d.settings)?d.settings:{})})};
@@ -826,7 +835,7 @@ function saveQuiet(){
   if(saveFailed===ok){saveFailed=!ok;refreshAlerts()}    // the warning stays on screen until a save works again
   scheduleMirror();
 }
-function save(){try{applyPackages()}catch(e){}saveQuiet();scheduleSync();scheduleCloud()}
+function save(){try{applyPackages()}catch(e){}try{applyInvoices()}catch(e){}saveQuiet();scheduleSync();scheduleCloud()}
 
 /* ================= helpers ================= */
 /* ================= words on screen (ready for more languages) =================
@@ -931,11 +940,12 @@ const statusBadge=a=>`<span class="badge ${STATUS[a.status][1]}">${STATUS[a.stat
 // A session taken from a package is marked paid the moment it is counted off. The money is only in once the package itself
 // is paid: until then the package is a debt of the client, and its sessions are not "collected".
 const pkgOf=a=>{if(!a.pkg)return null;const c=getClient(a.clientId);return(c&&(c.packages||[]).find(p=>p.id===a.pkg))||null};
-const pkgOwing=a=>{const pk=pkgOf(a);return!!pk&&!pk.paid};
+// only a package that says it is not paid; one that says nothing (odd or imported data) counts as before
+const pkgOwing=a=>{const pk=pkgOf(a);return!!pk&&pk.paid===false};
 const isPaid=a=>!!a.paid&&!pkgOwing(a);
 // what a client still owes for a package that is not paid: its price, less what clinics keep of the sessions already taken from it
 const pkgDebt=pk=>Math.max(0,rMoney((+pk.price||0)-sum(S.appts.filter(a=>a.pkg===pk.id),a=>+a.cut||0)));
-const owedPkgs=cid=>{const out=[];for(const c of S.clients)if((!cid||c.id===cid)&&c.packages)for(const pk of c.packages)if(!pk.paid){const owed=pkgDebt(pk);if(owed>0)out.push({c,pk,owed})}return out};
+const owedPkgs=cid=>{const out=[];for(const c of S.clients)if((!cid||c.id===cid)&&c.packages)for(const pk of c.packages)if(pk.paid===false){const owed=pkgDebt(pk);if(owed>0)out.push({c,pk,owed})}return out};
 const payBadge=a=>countsIncome(a)?(isPaid(a)?`<span class="badge b-paid">Paid</span>`:a.paid?`<span class="badge b-unpaid">Package unpaid</span>`:`<span class="badge b-unpaid">Unpaid</span>`):'';
 const isNative=()=>!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
 // The version people see in the stores. Keep it the same as "version" in package.json (tests/local.test.js checks).
@@ -1378,6 +1388,7 @@ function viewClient(id){
   <section class="card" id="bodymap">${bodyMapInner(c)}</section>
   ${programCard(c)}
   ${packagesCard(c)}
+  ${invoicesCard(c)}
   <div class="grid2">
   <section class="card"><div class="card-head"><h2 class="h2">Coming up</h2></div>
     ${st.upcoming.length?`<div class="list">${st.upcoming.map(a=>apptRow(a,{showDate:true,noName:true})).join('')}</div>`:`<p class="muted" style="margin:0">No sessions booked.</p>`}</section>
@@ -1390,7 +1401,7 @@ function viewClient(id){
   <section class="card"><div class="card-head"><h2 class="h2">Details</h2></div>
     ${details.length?`<dl class="kv">${details.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`:`<p class="muted" style="margin:0">Add a phone number, date of birth and medical notes with Edit.</p>`}
     ${c.consent?`<button class="btn sm soft" style="margin-top:12px" data-act="consentView" data-id="${esc(c.id)}">${ic('check',14)} Consent signed ${esc(fmtD(c.consent.at,{day:'numeric',month:'short',year:'numeric'}))}</button>`:''}
-    <div class="btn-row" style="margin-top:14px"><button class="btn sm bad" data-act="deleteClient" data-id="${esc(c.id)}">${ic('trash',15)} Delete client</button></div></section>`;
+    <div class="btn-row" style="margin-top:14px"><button class="btn sm" data-act="exportClient" data-id="${esc(c.id)}">${ic('down',15)} Export record</button><button class="btn sm bad" data-act="deleteClient" data-id="${esc(c.id)}">${ic('trash',15)} Delete client</button></div></section>`;
 }
 function painSpark(p){
   const W=320,H=70,L=6,R=30,T=10,B=16;const n=p.length;
@@ -1441,6 +1452,7 @@ function viewMoney(){
   <section class="card"><div class="card-head"><div><h2 class="h2">Owed to you</h2><div class="muted small">All months · ${money(sum(unpaid,earn)+sum(owedP,x=>x.owed))} in total</div></div></div>
     ${unpaid.length||owedP.length?`<div class="list">${owedP.map(({c,pk,owed})=>`<div class="row" role="button" tabindex="0" data-act="toClient" data-id="${esc(c.id)}"><div class="t">${esc(fmtD(pk.bought,{day:'numeric',month:'short'}))}<small>package</small></div><span class="stripe"></span>
       <div class="info"><b>${esc(c.name)}</b><span>${esc(pk.name)} · ${money(owed)} · ${pkgUsed(pk)} of ${+pk.sessions} used</span></div><div class="end"><button class="btn sm ok" data-act="pkgPaid" data-id="${esc(c.id)}" data-p="${esc(pk.id)}">${ic('check',14)} Paid</button></div></div>`).join('')}${unpaid.slice(0,40).map(a=>apptRow(a,{showDate:true,right:`<button class="btn sm ok" data-act="quickPaid" data-id="${esc(a.id)}">${ic('check',14)} Paid</button>`})).join('')}</div>`:`<p class="muted" style="margin:0">Nobody owes you anything.</p>`}</section>
+  ${invoicesMoney(m)}
   <section class="card"><div class="card-head"><h2 class="h2">Expenses</h2><button class="btn sm soft" data-act="newExpense">${ic('plus',14)} Add expense</button></div>
     ${exps.length?`<div class="list">${exps.map(e=>`<button class="row" data-act="editExpense" data-id="${esc(e.id)}"><div class="t">${esc(fmtD(e.date,{day:'numeric',month:'short'}))}</div><div class="info"><b>${esc(e.category)}</b><span>${esc(e.note||'')}</span></div><div class="end"><span class="amt neg">−${money(e.amount)}</span></div></button>`).join('')}</div>`:`<p class="muted" style="margin:0">Add rent, equipment and supplies so your profit is real.</p>`}</section>
   <section class="card"><div class="card-head"><h2 class="h2">Sessions this month</h2><span class="muted small">profit per session after its own cost</span></div>
@@ -1492,16 +1504,21 @@ function viewSettings(){
     ${reminderOwn()||(String(s.reminder||'').trim()===OLD_REMINDER&&reminderTpl()!==MSG[msgLang()].reminder)?`<div><button type="button" class="btn sm ghost" data-act="remStd" style="padding-left:0">Use the standard wording in ${esc(MSG[msgLang()].label)}</button></div>`:''}`}</section>
   <section class="card set-list"><div><h2 class="h2">Invoices, letters and consent</h2><div class="muted small">Printed at the top of receipts, invoices and letters to doctors</div></div>
     <div class="r2">${fld('docName','Name on documents','text',`placeholder="${esc(s.therapist||'e.g. Alex Martin')}"`)}${fld('docTitle','Title','text','placeholder="e.g. Physiotherapist"')}</div>
-    <div class="r2">${fld('docReg','Registration number','text','placeholder="Licence or registration no."')}${fld('docPhone','Phone','tel','data-input="phonePrev"')}</div>
+    <div class="r2">${fld('docReg','Registration number','text','placeholder="Licence or registration no."')}${fld('docRegLabel','Printed before it','text','placeholder="Reg." maxlength="24"')}</div>
+    ${fld('docPhone','Phone','tel','data-input="phonePrev"')}
     ${phonePrev('set-docPhone',s.docPhone)}
     ${fld('docEmail','Email','email')}
     <label class="fld"><span>Business address</span><textarea id="set-docAddress" rows="2" data-change="setting" data-k="docAddress" placeholder="Street and number&#10;Postcode and city">${esc(s.docAddress||'')}</textarea></label>
     <div class="r3">${fld('docTaxLabel','Tax name','text','placeholder="e.g. VAT" maxlength="12"')}${fld('docTaxId','Tax number','text','maxlength="40"')}<label class="fld"><span>Tax rate %</span><input id="set-taxRate" type="number" min="0" max="99" step="any" inputmode="decimal" value="${+s.taxRate||''}" placeholder="0" data-change="setting" data-k="taxRate" data-num></label></div>
     <p class="hint">Leave the tax fields empty if your sessions carry no tax. With a rate, invoices and receipts show the amount before tax, the tax and the total; your prices are taken as including the tax.</p>
+    <label class="fld"><span>Line at the foot of every document <i>opt.</i></span><input id="set-docFooter" type="text" maxlength="300" value="${esc(s.docFooter||'')}" placeholder="e.g. a legal mention your country asks for, or your bank details" data-change="setting" data-k="docFooter"></label>
+    <label class="fld" style="max-width:220px"><span>Paper size</span><select id="set-paper" data-change="setting" data-k="paper">${Object.entries(PAPERS).map(([k,v])=>`<option value="${k}" ${paperKey()===k?'selected':''}>${v.name}</option>`).join('')}</select></label>
+    <p class="hint">Documents are made as PDF files on this paper, with your details at the top of the first page and the page number at the foot of each.</p>
     <div class="svc-row" style="border:0;padding:0"><span class="info"><b>Your signature</b><div class="muted small">${s.sig?'Saved. It is added to invoices and letters.':'Not set yet'}</div></span>${s.sig?`<img src="${okSig(s.sig)}" alt="Your signature" style="height:34px;background:#fff;border-radius:6px;padding:2px">`:''}<button class="btn sm" data-act="mySig">${s.sig?'Change':'Sign'}</button></div>
     <label class="fld"><span>Consent text clients sign</span><textarea id="set-consent" rows="4" data-change="setting" data-k="consent">${esc(s.consent||consentDefault())}</textarea></label>
     <p class="hint">This wording is a starting point: adapt it to the rules where you practise. Every signed consent is kept with the wording it was signed under${consentVer()>1?' (this is version '+consentVer()+')':''}.</p>
-    <label class="fld" style="max-width:220px"><span>Next invoice number</span><input id="set-invNext" type="number" min="1" value="${+s.invNext||1}" data-change="setting" data-k="invNext" data-num></label></section>
+    <label class="fld" style="max-width:220px"><span>Next invoice number</span><input id="set-invNext" type="number" min="1" value="${nextInvNo()}" data-change="setting" data-k="invNext" data-num></label>
+    <p class="hint">An invoice takes its number when you save it, and keeps it. A number that an invoice already has is skipped.</p></section>
   ${notesSettings()}
   <section class="card set-list"><h2 class="h2">Privacy & look</h2>
     <div class="svc-row" style="border:0;padding:0"><span class="info"><b>PIN lock</b><div class="muted small">${s.pinHash?'On: the app asks for your PIN when opened':'Off: anyone holding the phone can open client files'}</div></span>
@@ -1581,7 +1598,7 @@ function apptDetail(a){
   <div class="btn-row">
     ${c?.phone?`<a class="btn soft" href="${waHref(c.phone,reminderText(a))}" data-ext target="_blank" rel="noopener">${ic('chat',16)} Remind</a><a class="btn soft" href="${telHref(c.phone)}" data-ext>${ic('phone',16)} Call</a>`:''}
     ${c?.phone&&countsIncome(a)&&isPaid(a)&&a.kind!=='clinic'?`<a class="btn soft" href="${waHref(c.phone,receiptText(a))}" data-ext target="_blank" rel="noopener">${ic('wallet',16)} Receipt</a>`:''}
-    ${billable(a)?`<button class="btn soft" data-act="invoiceAppt" data-id="${esc(a.id)}">${ic('wallet',16)} ${isPaid(a)?'Receipt':'Invoice'}</button>`:''}
+    ${billable(a)?`<button class="btn soft" data-act="invoiceAppt" data-id="${esc(a.id)}">${ic('wallet',16)} ${invOf(a)?esc(invOf(a).no):isPaid(a)?'Receipt':'Invoice'}</button>`:''}
     <button class="btn soft" data-act="newNote" data-client="${esc(a.clientId)}" data-appt="${esc(a.id)}">${ic('note',16)} Note</button>
     <button class="btn" data-act="rebook" data-id="${esc(a.id)}">${ic('repeat',16)} Book again</button>
     <button class="btn" data-act="apptEdit" data-id="${esc(a.id)}">${ic('edit',16)} Edit</button>
@@ -1880,9 +1897,9 @@ const ACT={
   monthStep:el=>{UI.moneyMonth=addMonths(UI.moneyMonth,+el.dataset.v);render()},
   newClient:()=>openModal(clientForm({}),el=>setTimeout(()=>el.querySelector('#c-name').focus(),250)),
   editClient:el=>openModal(clientForm(getClient(el.dataset.id))),
-  deleteClient:el=>{const c=getClient(el.dataset.id);const n=S.appts.filter(a=>a.clientId===c.id).length,sg=S.notes.filter(x=>x.clientId===c.id&&x.signedAt).length;
-    ask(`Delete ${c.name}?`,`This also deletes their ${n} session${n===1?'':'s'}, treatment notes${sg?` (${sg} of them signed)`:''}, measurements and waitlist entry, and removes that income from your totals.${signedIn()?' They are removed from your account on all your devices.':''}${sg?' Signed notes are part of the clinical record: check how long you have to keep records, and make a backup first if you may still need them.':''}`,[...(sg?[{label:'Back up first',cls:'soft',run:()=>{exportBackup();return'keep'}}]:[]),{label:'Delete client',cls:'bad',run:()=>{if(c.program&&c.program.token)progUnpublish(c.program.token);S.clients=S.clients.filter(x=>x.id!==c.id);trashCal(S.appts.filter(a=>a.clientId===c.id));S.appts=S.appts.filter(a=>a.clientId!==c.id);S.notes=S.notes.filter(x=>x.clientId!==c.id);
-      S.measures=(S.measures||[]).filter(x=>x.clientId!==c.id);S.waitlist=(S.waitlist||[]).filter(x=>x.clientId!==c.id);MASS_OK=true;save();toast('Client deleted');return()=>go('clients')}}])},
+  deleteClient:el=>{const c=getClient(el.dataset.id);const n=S.appts.filter(a=>a.clientId===c.id).length,sg=S.notes.filter(x=>x.clientId===c.id&&x.signedAt).length,iv=(S.invoices||[]).filter(v=>v.clientId===c.id&&!v.demo).length;
+    ask(`Delete ${c.name}?`,`This also deletes their ${n} session${n===1?'':'s'}, treatment notes${sg?` (${sg} of them signed)`:''}, measurements and waitlist entry, and removes that income from your totals.${iv?` Their ${iv} invoice${iv===1?' stays':'s stay'} under Money → Invoices with the name on ${iv===1?'it':'them'}, because issued invoices usually have to be kept for your accounts; open one there to take the name off.`:''}${signedIn()?' They are removed from your account on all your devices.':''}${sg?' Signed notes are part of the clinical record: check how long you have to keep records, and make a backup first if you may still need them.':''}`,[...(sg?[{label:'Back up first',cls:'soft',run:()=>{exportBackup();return'keep'}}]:[]),{label:'Delete client',cls:'bad',run:()=>{if(c.program&&c.program.token)progUnpublish(c.program.token);S.clients=S.clients.filter(x=>x.id!==c.id);trashCal(S.appts.filter(a=>a.clientId===c.id));S.appts=S.appts.filter(a=>a.clientId!==c.id);S.notes=S.notes.filter(x=>x.clientId!==c.id);
+      S.measures=(S.measures||[]).filter(x=>x.clientId!==c.id);S.waitlist=(S.waitlist||[]).filter(x=>x.clientId!==c.id);S.invoices=(S.invoices||[]).filter(v=>!(v.clientId===c.id&&v.demo));MASS_OK=true;save();toast('Client deleted');return()=>go('clients')}}])},
   acPick:el=>{const c=getClient(el.dataset.id);$('#f-client').value=c.name;$('#f-clientId').value=c.id;$('#ac-list').hidden=true;$('#f-phone-wrap').hidden=true;$('#f-alerts').innerHTML=clinAlerts(c);
     const last=S.appts.filter(a=>a.clientId===c.id).sort(byTime).pop();
     if(last&&!$('form[data-form=appt]').dataset.id){$('#f-service').value=last.serviceId;$('#f-dur').value=last.duration;$('#f-price').value=last.price;
@@ -1912,11 +1929,11 @@ const ACT={
   exportBackup:()=>exportBackup(),
   restoreBackup:()=>pickFile('backup'),
   importIcs:()=>pickFile('ics'),
-  exportCsv:()=>exportCsv(),
+  exportCsv:()=>ask('Export a spreadsheet','<b>Money only</b> lists the sessions, payments, expenses and invoice numbers: what an accountant needs.<br><br><b>With clinical columns</b> adds the diagnosis, treatment notes, pain scores, measurements and consent dates. That one holds health information: keep it to yourself.',[{label:'With clinical columns',cls:'soft',run:()=>{exportCsv(true)}},{label:'Money only',run:()=>{exportCsv(false)}}]),
   loadDemo:()=>{loadDemo();save();render();toast('Sample data loaded')},
   clearDemo:()=>ask('Remove the sample data?','Only the made-up clients, sessions and expenses are removed.',[{label:'Remove',cls:'bad',run:()=>{clearDemo();save();toast('Sample data removed')}}]),
   eraseAll:()=>{const acct=signedIn(),own=x=>!x.demo,n=S.clients.filter(own).length,m=S.appts.filter(own).length,k=S.notes.filter(own).length;
-    ask('Erase everything?',(acct?`You are signed in, so this is not only about this phone: all ${n} client${n===1?'':'s'}, ${m} session${m===1?'':'s'}, ${k} note${k===1?'':'s'}, the measurements and the expenses are deleted from your account <b>${esc(SESSION.user.email)}</b>, on all your devices. It can’t be undone. `:'All clients, sessions, notes, measurements and expenses on this phone are deleted. ')+'The sessions Junctura added to your calendar are removed from it. Your settings, services and clinics stay. Back up first if you might need the data.',
+    ask('Erase everything?',(acct?`You are signed in, so this is not only about this phone: all ${n} client${n===1?'':'s'}, ${m} session${m===1?'':'s'}, ${k} note${k===1?'':'s'}, the measurements, the invoices and the expenses are deleted from your account <b>${esc(SESSION.user.email)}</b>, on all your devices. It can’t be undone. `:'All clients, sessions, notes, measurements, invoices and expenses on this phone are deleted. ')+'The sessions Junctura added to your calendar are removed from it. Your settings, services and clinics stay. Back up first if you might need the data.',
       [{label:acct?'Erase from my account':'Erase everything',cls:'bad',run:()=>{trashCal(S.appts);const keep=S.settings,places=S.places,services=S.services,trash=S.calTrash,rev=S.rev;S=defaults();S.settings={...keep,lastBackup:''};S.places=places;S.services=services;S.calTrash=trash;S.rev=rev;MASS_OK=true;mirrorDelete();save();toast('Everything erased')}}])},
   onbStart:el=>{const f=el.closest('.sheet-body'),q=x=>f.querySelector(x),s=S.settings,fresh=!!s.ww&&!s.onboarded;
     s.therapist=q('#o-name').value.trim();
@@ -1951,7 +1968,9 @@ const CHANGE={
     if(k==='tz'){v=String(v).trim();try{new Intl.DateTimeFormat('en',{timeZone:v})}catch(e){toast('That time zone is not known. Write it like Europe/Paris.');render();return}S.settings.tzSeen=''}
     S.settings[k]=v;
     if(k==='taxRate')S.settings[k]=v>0&&v<100?v:0;
-    if(['docName','docTitle','docReg','docPhone','docEmail','docAddress','consent','invNext','docTaxLabel','docTaxId','taxRate'].includes(k)){save();toast('Saved');return}
+    if(k==='paper'&&!PAPERS[v]){delete S.settings.paper}
+    if(k==='invNext')S.settings[k]=Math.max(1,Math.floor(v)||1);
+    if(['docName','docTitle','docReg','docPhone','docEmail','docAddress','consent','invNext','docTaxLabel','docTaxId','taxRate','docRegLabel','docFooter','paper'].includes(k)){save();toast('Saved');return}
     if(k==='startHour'&&S.settings.endHour<=v)S.settings.endHour=Math.min(24,v+1);if(k==='endHour'&&S.settings.startHour>=v)S.settings.startHour=Math.max(0,v-1);
     save();if(k==='theme')applyTheme();if(k!=='reminder'&&k!=='therapist'&&k!=='cc')render();
     if(k==='remindMode'&&v==='sms'&&isNative()){smsAsk().then(ok=>{render();toast(ok?'Saved. Reminders go out by SMS automatically':'SMS not allowed. You get the WhatsApp notification instead')})}
@@ -2093,10 +2112,21 @@ let hiddenAt=0;
 document.addEventListener('visibilitychange',()=>{if(document.hidden)hiddenAt=Date.now();else if(S.settings.pinHash&&hiddenAt&&Date.now()-hiddenAt>3*60*1000)lockNow()});
 
 /* ================= files: backup, csv, ics ================= */
+// Files handed to the share menu (documents, exports, backups) are first written to the app's temporary folder. They hold
+// patient data, so they do not stay there: each is deleted at the first start a day or more later, and all of them when
+// the account is signed out or the phone's data is removed.
+const TMP_KEY='physiodesk.tmp';
+function tmpNote(name){try{let L=JSON.parse(localStorage.getItem(TMP_KEY)||'[]');if(!Array.isArray(L))L=[];L=L.filter(x=>x&&x.n!==name);L.push({n:name,at:Date.now()});localStorage.setItem(TMP_KEY,JSON.stringify(L.slice(-200)))}catch(e){}}
+function tmpClean(all){
+  const F=isNative()&&window.Capacitor.Plugins&&window.Capacitor.Plugins.Filesystem;if(!F)return;
+  let L=[];try{L=JSON.parse(localStorage.getItem(TMP_KEY)||'[]')}catch(e){}if(!Array.isArray(L))L=[];
+  const keep=[];for(const x of L){if(!x||typeof x.n!=='string')continue;if(all||Date.now()-(+x.at||0)>864e5)Promise.resolve(F.deleteFile({path:x.n,directory:'CACHE'})).catch(()=>{});else keep.push(x)}
+  try{if(keep.length)localStorage.setItem(TMP_KEY,JSON.stringify(keep));else localStorage.removeItem(TMP_KEY)}catch(e){}
+}
 async function saveFile(name,text,mime){
   const Cap=window.Capacitor;
   if(isNative()&&Cap.Plugins&&Cap.Plugins.Filesystem&&Cap.Plugins.Share){
-    try{const r=await Cap.Plugins.Filesystem.writeFile({path:name,data:text,directory:'CACHE',encoding:'utf8'});
+    try{const r=await Cap.Plugins.Filesystem.writeFile({path:name,data:text,directory:'CACHE',encoding:'utf8'});tmpNote(name);
       await Cap.Plugins.Share.share({title:name,files:[r.uri],dialogTitle:'Save or send '+name});return true}
     catch(e){const m=String(e&&e.message||e);if(/cancel/i.test(m))return false;toast('Could not share the file: '+m);return false}}
   try{const u=URL.createObjectURL(new Blob([text],{type:mime}));const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);return true}
@@ -2111,15 +2141,30 @@ async function exportBackup(){
 // by semicolons. So the export follows the phone: "12,5" and ";" there, "12.5" and "," elsewhere.
 const csvComma=()=>{try{return(1.1).toLocaleString().includes(',')}catch(e){return false}};
 function csvCell(v,comma){const num=typeof v==='number'&&comma;if(num)v=String(v).replace('.',',');v=String(v??'');return!num&&/[",\n\r;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
-function csvText(comma=csvComma()){
-  const rows=[['Type','Date','Time','Client','Phone','Service / category','Place','Client of','Status','Minutes','Price','Clinic share','Your income','Session cost','Profit','Paid','Payment method','Notes']];
+// Two spreadsheets. "Money only" is what an accountant needs: sessions, payments, expenses and the invoice each session
+// is on. "With clinical columns" adds diagnosis, treatment notes, pain scores, measurements and consent dates, and is
+// for the therapist's own use. The first 18 columns are the same in both and have not changed.
+function csvText(comma=csvComma(),clin=false){
+  const head=['Type','Date','Time','Client','Phone','Service / category','Place','Client of','Status','Minutes','Price','Clinic share','Your income','Session cost','Profit','Paid','Payment method','Notes','Invoice'];
+  const CL=['Diagnosis','Session no.','Pain (0-10)','Treatment note','Note signed','Measure','Value','Consent signed'];
+  const rows=[clin?head.concat(CL):head],used=new Set();
+  const planAt=(c,d)=>{const P=[...(c.plan?[c.plan]:[]),...(c.planHistory||[])].find(p=>(p.start||'0')<=d&&(p.status!=='discharged'||!p.dischargedAt||d<=p.dischargedAt));return(P&&P.diag)||c.condition||''};
+  const noteCols=(c,n,d)=>[planAt(c,d),n&&n.sn?+n.sn:'',n&&n.pain!==''&&n.pain!=null?+n.pain:'',n?[n.text,...(n.add||[]).map(a=>'Addendum: '+a.text)].filter(Boolean).join('\n'):'',n?(n.signedAt?String(n.signedAt).slice(0,10):'No'):'','','',(c.consent&&c.consent.at)||''];
+  const live=S.notes.filter(n=>!n.void);
   S.appts.slice().sort(byTime).forEach(a=>{const c=getClient(a.clientId)||{};const inc=countsIncome(a);
-    const pl=getPlace(a.placeId);
-    rows.push(['Session',a.date,a.time,c.name,c.phone,getSvc(a.serviceId).name,pl.name,pl.own?'':a.kind==='clinic'?'Clinic':'Me',STATUS[a.status][0],a.duration,a.price,+a.cut||0,earn(a),a.cost||0,inc?earn(a)-(+a.cost||0):0,inc?(isPaid(a)?'Yes':'No'):'',a.paid?(a.kind==='clinic'?'Clinic':a.method):'',a.notes])});
+    const pl=getPlace(a.placeId),v=invOf(a);
+    const r=['Session',a.date,a.time,c.name,c.phone,getSvc(a.serviceId).name,pl.name,pl.own?'':a.kind==='clinic'?'Clinic':'Me',STATUS[a.status][0],a.duration,a.price,+a.cut||0,earn(a),a.cost||0,inc?earn(a)-(+a.cost||0):0,inc?(isPaid(a)?'Yes':'No'):'',a.paid?(a.kind==='clinic'?'Clinic':a.method):'',a.notes,v?v.no:''];
+    if(clin){const n=live.find(n=>n.apptId===a.id&&!used.has(n.id))||(a.status==='done'?live.find(n=>!n.apptId&&n.clientId===a.clientId&&n.date===a.date&&!used.has(n.id)):null);if(n)used.add(n.id);r.push(...noteCols(c,n,a.date))}
+    rows.push(r)});
   S.expenses.slice().sort((a,b)=>a.date.localeCompare(b.date)).forEach(e=>rows.push(['Expense',e.date,'','','',e.category,'','','','',-e.amount,'',-e.amount,'',-e.amount,'','',e.note]));
+  if(clin){
+    // notes that belong to no session in the list, and every measurement
+    for(const n of live.filter(n=>!used.has(n.id)).sort((a,b)=>noteOrder(b,a))){const c=getClient(n.clientId)||{};rows.push(['Note',n.date,'',c.name,c.phone,'','','','','','','','','','','','','','',...noteCols(c,n,n.date)])}
+    for(const c of S.clients)for(const s of measureSeries(c.id)){const i=serInfo(s);for(const m of s.pts)if(!m.note)rows.push(['Measure',m.date,'',c.name,c.phone,'','','','','','','','','','','','','','',planAt(c,m.date),'','','','',s.name+(i.unit?' ('+String(i.unit).trim()+')':''),+m.value,(c.consent&&c.consent.at)||''])}}
+  for(const r of rows)while(r.length<rows[0].length)r.push('');
   return rows.map(r=>r.map(v=>csvCell(v,comma)).join(comma?';':',')).join('\r\n');
 }
-function exportCsv(){saveFile(`Junctura-${today()}.csv`,'﻿'+csvText(),'text/csv')}
+function exportCsv(clin){saveFile(`Junctura-${clin?'records-':''}${today()}.csv`,'\ufeff'+csvText(csvComma(),!!clin),'text/csv')}
 let pickMode='';
 // On iPhone a file field that names no file types also offers "Take Photo", and the app has no camera permission. Android's
 // picker greys out files whose type it cannot tell, so there the field stays open to every file, as it always was.
@@ -2149,7 +2194,7 @@ function restoreFrom(t){
   const what=`It holds ${B.clients.length} client${B.clients.length===1?'':'s'} and ${B.appts.length} session${B.appts.length===1?'':'s'}.`;
   if(!acct){ask('Restore this backup?',`${what} It replaces what is on this phone now.`,[{label:'Restore',run:replace}]);return}
   const lost=k=>S[k].filter(x=>!x.demo&&!B[k].some(b=>b.id===x.id)).length;
-  const gone=[[lost('clients'),'client'],[lost('appts'),'session'],[lost('notes'),'note'],[lost('measures'),'measurement'],[lost('expenses'),'expense']].filter(x=>x[0]).map(([n,w])=>`${n} ${w}${n===1?'':'s'}`);
+  const gone=[[lost('clients'),'client'],[lost('appts'),'session'],[lost('notes'),'note'],[lost('measures'),'measurement'],[lost('invoices'),'invoice'],[lost('expenses'),'expense']].filter(x=>x[0]).map(([n,w])=>`${n} ${w}${n===1?'':'s'}`);
   ask('Restore this backup?',`${what} You are signed in, so a restore changes your account <b>${esc(SESSION.user.email)}</b> on all your devices, not only this phone.<br><br><b>Add to my account</b> brings back everything in the file and removes nothing.<br><br><b>Replace everything</b> makes the account exactly like the file${gone.length?`: ${gone.join(', ')} that ${gone.length===1&&/^1 /.test(gone[0])?'is':'are'} not in the file will be deleted, together with your current settings`:'; nothing you have now is missing from it, but your settings go back to those in the file'}.`,
     [{label:'Replace everything',cls:'bad',run:replace},{label:'Add to my account',run:merge}]);
 }
@@ -3185,97 +3230,337 @@ FORMS.pkg=(f,fd)=>{const c=getClient(f.dataset.id);c.packages=c.packages||[];c.p
 ACT.pkgPaid=el=>{const pk=getClient(el.dataset.id).packages.find(p=>p.id===el.dataset.p);pk.paid=true;save();render();toast('Package marked paid')};
 ACT.pkgDel=el=>{const c=getClient(el.dataset.id);ask('Remove this package?','Sessions already counted off it go back to unpaid.',[{label:'Remove',cls:'bad',run:()=>{const id=el.dataset.p;for(const a of S.appts)if(a.pkg===id){a.pkg='';a.paid=false;a.method='Cash'}c.packages=c.packages.filter(p=>p.id!==id);save();toast('Package removed')}}])};
 
-/* ---------- documents: invoices, receipts, reports (drawn as images) ---------- */
-function wrapText(ctx,text,maxW){const out=[];for(const para of String(text||'').split('\n')){let line='';for(const w of para.split(/\s+/)){const t=line?line+' '+w:w;if(ctx.measureText(t).width>maxW&&line){out.push(line);line=w}else line=t}out.push(line)}return out}
+/* ---------- documents: invoices, receipts, letters, records ----------
+   A document is a list of blocks (d.blocks). renderDoc() lays them out on pages of the practice's paper size (A4, or US
+   Letter where that is the paper in use), with the business header on page 1 and "Page x of y" at the foot of every page.
+   docSheet() shows the pages and one button; pdfBytes() then wraps them in a PDF, one picture per page, which goes to the
+   phone's share menu (in a browser it is downloaded). Nothing is loaded from the internet for any of this. */
+const LETTER_PAPER=['US','CA','MX','PH','CL','CO','VE','CR','GT','PA','DO','SV','HN','NI','PR','GU','VI','AS','MP'];
+// pixels at 150 dots per inch, and the page size in PDF points
+const PAPERS={a4:{w:1240,h:1754,pt:[595.28,841.89],name:'A4'},letter:{w:1240,h:1605,pt:[612,792],name:'US Letter'}};
+const paperKey=()=>PAPERS[S.settings.paper]?S.settings.paper:LETTER_PAPER.includes(S.settings.country)?'letter':'a4';
+const graphemes=s=>{try{return[...new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(s)].map(x=>x.segment)}catch(e){return Array.from(s)}};
+function wrapText(ctx,text,maxW){const out=[],wide=t=>ctx.measureText(t).width>maxW;
+  for(const para of String(text||'').split('\n')){let line='';
+    for(const w of para.split(/\s+/)){
+      const t=line?line+' '+w:w;
+      if(!wide(t)){line=t;continue}
+      // a word wider than the line (a long link, or writing without spaces such as Chinese, Japanese or Thai) is broken where the line ends
+      if(wide(w)){let cur=line?line+' ':'';for(const ch of graphemes(w)){if(cur.trim()&&wide(cur+ch)){out.push(cur.trimEnd());cur=ch}else cur+=ch}line=cur;continue}
+      if(line)out.push(line);line=w}
+    out.push(line)}
+  return out}
+// The two bundled fonts hold Western European letters only. A line with other letters (Polish, Turkish, Greek, Cyrillic,
+// Arabic, Chinese…) is drawn whole in the phone's own font, so a name is never set half in one font and half in another.
+const DOC_BUNDLED=/^[\u0000-ÿıŒœ -⯿]*$/,DOC_SYS='system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Arabic", "Noto Naskh Arabic", "Geeza Pro", Arial, sans-serif';
+const docFont=(font,t)=>DOC_BUNDLED.test(t)?font:font.replace(/px .*$/,'px '+DOC_SYS);
+// a line that is mostly Arabic or Hebrew is written right to left and set against the right edge of its column
+const RTL_CH=/[֐-ࣿיִ-﷿ﹰ-ﻼ]/g,LTR_CH=/[A-Za-zÀ-ɏͰ-ԯ]/g;
+const rtlText=s=>{s=String(s??'');const r=(s.match(RTL_CH)||[]).length;return r>0&&r>=(s.match(LTR_CH)||[]).length};
+const DOC_REG=()=>{const l=String(S.settings.docRegLabel||'').trim();return l||'Reg.'};
 async function renderDoc(d){
-  try{if(document.fonts&&document.fonts.ready)await document.fonts.ready}catch(e){}
-  const W=1240,M=84,st=S.settings,INK='#14151b',MUT='#5a5d70',LINE='#dcdee8',ACC='#5b4bff';
-  const c=document.createElement('canvas'),x=c.getContext('2d');
+  const st=S.settings,paper=paperKey(),W=PAPERS[paper].w,H=PAPERS[paper].h,M=84,TOP=120,BOT=H-150,INK='#14151b',MUT='#5a5d70',LINE='#dcdee8',ACC='#5b4bff';
   const F=(s,w=500,fam='Manrope')=>`${w} ${s}px ${fam}, system-ui, sans-serif`;
+  // the fonts are fetched before anything is drawn, or the first document of a session would come out in the fallback font
+  try{if(document.fonts){await Promise.all([F(24),F(24,700),F(40,700,'Unbounded')].map(f=>document.fonts.load(f)));await document.fonts.ready}}catch(e){}
   let sig=null;if(okSig(st.sig)){sig=new Image();sig.src=okSig(st.sig);await new Promise(r=>{sig.onload=r;sig.onerror=r})}
   for(const b of d.blocks||[])if(b.img&&okSig(b.img)){const im=new Image();im.src=b.img;await new Promise(r=>{im.onload=r;im.onerror=r});b.im=im}
-  const draw=on=>{let y=0;
-    const T=(t,X,Y,font,col=INK,al='left')=>{if(on){x.font=font;x.fillStyle=col;x.textAlign=al;x.fillText(t,X,Y)}};
-    x.font=F(24);
-    // header band
-    if(on){x.fillStyle='#ffffff';x.fillRect(0,0,W,c.height);x.fillStyle=INK;x.fillRect(0,0,W,210);x.fillStyle='#5b4bff';x.fillRect(0,206,W,6)}
-    // data from before the country was asked keeps the words its documents always had; a new install names no profession
-    const old=!st.ww,taxId=String(st.docTaxId||'').trim();
-    T(st.docName||st.therapist||(old?'Physiotherapy':''),M,96,F(40,700,'Unbounded'),'#eef3ff');
-    T([st.docTitle||(old?'Physiotherapist':''),st.docReg?'Reg. '+st.docReg:'',taxId?(String(st.docTaxLabel||'').trim()||'Tax ID')+' '+taxId:''].filter(Boolean).join(' · '),M,140,F(26),'#a9b8d8');
-    T([st.docPhone,st.docEmail].filter(Boolean).join('   '),M,176,F(22),'#a9b8d8');
-    T(d.title,W-M,96,F(36,700,'Unbounded'),'#eef3ff','right');
-    if(d.number)T(d.number,W-M,140,F(26,600),'#a9b8d8','right');
-    y=270;
-    // meta columns
-    const L=d.left||[],R=d.right||[];
-    L.forEach((r,i)=>{T(r[0],M,y+i*40,F(20,700),MUT);T(r[1],M+210,y+i*40,F(24,600))});
-    R.forEach((r,i)=>{T(r[0],W-M-330,y+i*40,F(20,700),MUT);T(r[1],W-M,y+i*40,F(24,600),INK,'right')});
-    y+=Math.max(L.length,R.length)*40+30;
-    for(const b of d.blocks||[]){
-      if(b.h){y+=20;T(b.h.toUpperCase(),M,y,F(19,800),ACC);y+=14;if(on){x.fillStyle=LINE;x.fillRect(M,y,W-2*M,2)}y+=36}
-      if(b.table){const cols=b.table.cols;
-        T(cols[0],M,y,F(19,700),MUT);T(cols[1],M+220,y,F(19,700),MUT);T(cols[2],W-M,y,F(19,700),MUT,'right');y+=16;if(on){x.fillStyle=LINE;x.fillRect(M,y,W-2*M,2)}y+=40;
-        for(const r of b.table.rows){x.font=F(24);const lines=wrapText(x,r[1],W-2*M-220-200);T(r[0],M,y,F(24));lines.forEach((l,i)=>T(l,M+220,y+i*32,F(24)));T(r[2],W-M,y,F(24,600),INK,'right');y+=Math.max(1,lines.length)*32+16;if(on){x.fillStyle='#eef1f6';x.fillRect(M,y-30,W-2*M,1)}}
-        for(const t of b.table.totals||[]){y+=8;T(t[0],W-M-330,y,F(t[2]?28:22,t[2]?800:600),t[2]?INK:MUT);T(t[1],W-M,y,F(t[2]?32:24,t[2]?800:600),t[2]?INK:MUT,'right');y+=t[2]?48:36}}
-      if(b.im&&b.im.width){const w=Math.min(380,b.im.width),h=w*b.im.height/b.im.width;if(on)x.drawImage(b.im,M,y-10,w,h);y+=h+16}
-      if(b.chart){const k=.72,fw=200*k,fh=420*k;b.chart.forEach((e,i)=>{const X0=M+i*(2*fw+90);T(e.t,X0,y,F(22,700));['f','b'].forEach((v,j)=>{const X=X0+j*(fw+16);if(on)drawBody(x,e.map,v,X,y+18,k);T(v==='f'?'Front':'Back',X+fw/2,y+18+fh+26,F(19),MUT,'center')})});y+=18+fh+64}
-      if(b.p){x.font=F(25);for(const l of wrapText(x,b.p,W-2*M)){T(l,M,y,F(25));y+=36}y+=8}
-      if(b.list){x.font=F(25);for(const it of b.list){const lines=wrapText(x,it,W-2*M-40);T('•',M,y,F(25,700),ACC);lines.forEach((l,i)=>T(l,M+34,y+i*36,F(25)));y+=lines.length*36+6}}
-      if(b.kv){for(const r of b.kv){T(r[0],M,y,F(22,600),MUT);x.font=F(24);const lines=wrapText(x,r[1],W-2*M-380);lines.forEach((l,i)=>T(l,M+380,y+i*34,F(24,600)));y+=Math.max(1,lines.length)*34+8}}
-      if(b.stamp){y+=10;const w=x.measureText?260:260;if(on){x.save();x.strokeStyle=b.stamp.col;x.lineWidth=4;x.translate(W-M-140,y+10);x.rotate(-.08);x.strokeRect(-130,-44,260,76);x.font=F(36,800);x.fillStyle=b.stamp.col;x.textAlign='center';x.fillText(b.stamp.t,0,8);x.restore()}y+=60}
+  let x=document.createElement('canvas').getContext('2d'),on=false;
+  // colW: the width of the column a left-aligned line sits in; a right-to-left line is set against its far edge
+  const T=(t,X,Y,font,col=INK,al='left',colW=0)=>{if(!on)return;t=String(t??'');const rtl=rtlText(t);x.font=docFont(font,t);x.fillStyle=col;x.direction=rtl?'rtl':'ltr';
+    if(rtl&&al==='left'&&colW){X+=colW;al='right'}x.textAlign=al;x.fillText(t,X,Y)};
+  const wrap=(t,font,maxW)=>{const out=[];for(const para of String(t??'').split('\n')){x.font=docFont(font,para);out.push(...wrapText(x,para,maxW))}return out};
+  const rect=(col,X,Y,w,h)=>{if(on){x.fillStyle=col;x.fillRect(X,Y,w,h)}};
+  // the largest size from `size` down to `min` at which the text fits the width
+  const fit=(t,size,w,fam,maxW,min)=>{let s=size;for(;s>min;s-=2){x.font=docFont(F(s,w,fam),t);if(x.measureText(t).width<=maxW)break}return F(s,w,fam)};
+  // The page is built from units: pieces that are never split across two pages (a table row, one line of a paragraph).
+  // h is how far a unit moves the pen down; keep ties a unit to the one after it (a heading to its first line).
+  const U=[],unit=(h,draw,keep)=>U.push({h,draw,keep:!!keep}),CW=W-2*M;
+  const L=d.left||[],R=d.right||[],rows=Math.max(L.length,R.length);
+  if(rows)unit(rows*40+30,y=>{L.forEach((r,i)=>{T(r[0],M,y+i*40,F(20,700),MUT);T(r[1],M+210,y+i*40,F(24,600))});R.forEach((r,i)=>{T(r[0],W-M-330,y+i*40,F(20,700),MUT);T(r[1],W-M,y+i*40,F(24,600),INK,'right')})});
+  for(const b of d.blocks||[]){
+    if(b.h)unit(70,y=>{T(b.h.toUpperCase(),M,y+20,F(19,800),ACC,'left',CW);rect(LINE,M,y+34,CW,2)},true);
+    if(b.b)wrap(b.b,F(24,700),CW).forEach((l,i)=>unit(i?36:46,y=>T(l,M,y+(i?0:10),F(24,700),INK,'left',CW),true));
+    if(b.table){const cols=b.table.cols,c1=b.table.w1||220,cw=CW-c1-200;
+      unit(56,y=>{T(cols[0],M,y,F(19,700),MUT);T(cols[1],M+c1,y,F(19,700),MUT);T(cols[2],W-M,y,F(19,700),MUT,'right');rect(LINE,M,y+16,CW,2)},true);
+      for(const r of b.table.rows){const lines=wrap(r[1],F(24),cw),first=wrap(r[0],F(24),c1-16),h=Math.max(1,lines.length,first.length)*32+16;
+        unit(h,y=>{first.forEach((l,i)=>T(l,M,y+i*32,F(24)));lines.forEach((l,i)=>T(l,M+c1,y+i*32,F(24),INK,'left',cw));T(r[2],W-M,y,F(24,600),INK,'right');rect('#eef1f6',M,y+h-30,CW,1)})}
+      const tot=b.table.totals||[];
+      if(tot.length)unit(sum(tot,t=>8+(t[2]?48:36)),y=>{for(const t of tot){y+=8;T(t[0],W-M-330,y,F(t[2]?28:22,t[2]?800:600),t[2]?INK:MUT);T(t[1],W-M,y,F(t[2]?32:24,t[2]?800:600),t[2]?INK:MUT,'right');y+=t[2]?48:36}})}
+    if(b.im&&b.im.width){const w=Math.min(380,b.im.width),h=w*b.im.height/b.im.width;unit(h+16,y=>{if(on)x.drawImage(b.im,M,y-10,w,h)})}
+    if(b.chart){const k=.72,fw=200*k,fh=420*k;unit(18+fh+64,y=>b.chart.forEach((e,i)=>{const X0=M+i*(2*fw+90);T(e.t,X0,y,F(22,700));['f','b'].forEach((v,j)=>{const X=X0+j*(fw+16);if(on)drawBody(x,e.map,v,X,y+18,k);T(v==='f'?'Front':'Back',X+fw/2,y+18+fh+26,F(19),MUT,'center')})}))}
+    if(b.p){const lines=wrap(b.p,F(25),CW);lines.forEach((l,i)=>unit(36+(i===lines.length-1?8:0),y=>T(l,M,y,F(25),INK,'left',CW)))}
+    if(b.s){const lines=wrap(b.s,F(20),CW);lines.forEach((l,i)=>unit(28+(i===lines.length-1?10:0),y=>T(l,M,y,F(20),MUT,'left',CW)))}
+    if(b.list)for(const it of b.list){const lines=wrap(it,F(25),CW-40),rtl=rtlText(it);
+      lines.forEach((l,i)=>unit(36+(i===lines.length-1?6:0),y=>{if(!i)T('•',rtl?W-M:M,y,F(25,700),ACC,rtl?'right':'left');T(l,rtl?M:M+34,y,F(25),INK,'left',CW-34)}))}
+    if(b.kv)for(const r of b.kv){const lines=wrap(r[1],F(24,600),CW-380);if(!lines.length)lines.push('');
+      lines.forEach((l,i)=>unit(34+(i===lines.length-1?8:0),y=>{if(!i)T(r[0],M,y,F(22,600),MUT);T(l,M+380,y,F(24,600),INK,'left',CW-380)}))}
+    if(b.stamp)unit(70,y=>{if(!on)return;x.save();x.strokeStyle=b.stamp.col;x.lineWidth=4;x.translate(W-M-140,y+20);x.rotate(-.08);x.strokeRect(-130,-44,260,76);x.font=F(36,800);x.fillStyle=b.stamp.col;x.textAlign='center';x.direction='ltr';x.fillText(b.stamp.t,0,8);x.restore()});
+  }
+  if(d.sign){const sh=sig&&sig.width?Math.min(140,300*sig.height/sig.width)+6:50;
+    unit(40+sh+34+32+20,y=>{y+=40;if(sig&&sig.width&&on)x.drawImage(sig,M,y,300,300*sig.height/sig.width);y+=sh;rect(INK,M,y,320,2);y+=34;T(st.docName||st.therapist||'',M,y,F(24,700));y+=32;T(st.docTitle||(st.ww?'':'Physiotherapist'),M,y,F(21),MUT)})}
+  // Closing lines: the business address, the practice's own legal line (Settings) and "Thank you". One address line shares
+  // its line with "Thank you", as before; several lines each get their own.
+  const addr=String(st.docAddress||'').split('\n').map(l=>l.trim()).filter(Boolean),thanks=d.noThanks?'':'Thank you';
+  const legal=wrap(String(st.docFooter||'').trim(),F(20),CW).filter(Boolean);
+  const foot=d.footer?wrap(d.footer,F(20),CW):addr.length<2?[[addr[0],legal.length?'':thanks].filter(Boolean).join(' · '),...legal,legal.length?thanks:''].filter(Boolean):[...addr,...legal,thanks].filter(Boolean);
+  if(d.footer&&legal.length)foot.push(...legal);
+  unit(50+40+foot.length*30,y=>{y+=50;rect(LINE,M,y,CW,2);y+=40;for(const l of foot){T(l,W/2,y,F(20),MUT,'center');y+=30}});
+  // which unit goes on which page
+  const pages=[[]];let y=270;
+  U.forEach((u,i)=>{let need=u.h;for(let j=i;U[j].keep&&U[j+1];j++)need+=U[j+1].h;if(need>BOT-TOP)need=u.h;
+    if(y+need>BOT&&pages[pages.length-1].length){pages.push([]);y=TOP}
+    pages[pages.length-1].push({u,y});y+=u.h});
+  const who=st.docName||st.therapist||(st.ww?'':'Physiotherapy'),run=[who,d.running||[d.title?d.title[0]+d.title.slice(1).toLowerCase():'',d.number].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+  // Pages are drawn one at a time onto the same canvas, when the preview or the PDF asks for them: a long record would
+  // otherwise hold dozens of full pages in the phone's memory at once.
+  const c=document.createElement('canvas');c.width=W;c.height=H;
+  let cur=-1;
+  const page=i=>{const items=pages[i];if(!items)return null;if(i===cur)return c;cur=i;x=c.getContext('2d');on=true;
+    rect('#ffffff',0,0,W,H);
+    if(!i){
+      // header band: the business as set in Settings. Data from before the country was asked keeps the words its documents
+      // always had; a new install names no profession.
+      rect(INK,0,0,W,210);rect(ACC,0,206,W,6);
+      const old=!st.ww,taxId=String(st.docTaxId||'').trim(),title=String(d.title||''),num=String(d.number||'');
+      x.font=docFont(F(36,700,'Unbounded'),title);const tw=x.measureText(title).width;
+      T(who,M,96,fit(who,40,700,'Unbounded',CW-tw-50,24),'#eef3ff');
+      const line2=[st.docTitle||(old?'Physiotherapist':''),st.docReg?DOC_REG()+' '+st.docReg:'',taxId?(String(st.docTaxLabel||'').trim()||'Tax ID')+' '+taxId:''].filter(Boolean).join(' · ');
+      x.font=docFont(F(26,600),num);const nw=x.measureText(num).width;
+      T(line2,M,140,fit(line2,26,500,'Manrope',CW-nw-50,16),'#a9b8d8');
+      T([st.docPhone,st.docEmail].filter(Boolean).join('   '),M,176,F(22),'#a9b8d8');
+      T(title,W-M,96,F(36,700,'Unbounded'),'#eef3ff','right');
+      if(num)T(num,W-M,140,F(26,600),'#a9b8d8','right');
     }
-    y+=40;
-    if(d.sign){if(sig&&sig.width){if(on)x.drawImage(sig,M,y,300,300*sig.height/sig.width);y+=Math.min(140,300*sig.height/sig.width)+6}else y+=50;
-      if(on){x.fillStyle=INK;x.fillRect(M,y,320,2)}y+=34;T(st.docName||st.therapist||'',M,y,F(24,700));y+=32;T(st.docTitle||(st.ww?'':'Physiotherapist'),M,y,F(21),MUT);y+=20}
-    y+=50;if(on){x.fillStyle=LINE;x.fillRect(M,y,W-2*M,2)}y+=40;
-    // one address line shares the footer line with "Thank you", as before; several lines each get their own
-    const addr=String(st.docAddress||'').split('\n').map(l=>l.trim()).filter(Boolean);
-    if(d.footer||addr.length<2){T(d.footer||[addr[0],'Thank you'].filter(Boolean).join(' · '),W/2,y,F(20),MUT,'center');return y+60}
-    for(const l of addr){T(l,W/2,y,F(20),MUT,'center');y+=30}
-    T('Thank you',W/2,y,F(20),MUT,'center');
-    return y+60;
-  };
-  c.width=W;c.height=2000;const h=draw(false);c.height=Math.max(900,h);draw(true);return c;
+    for(const it of items)it.u.draw(it.y);
+    rect(LINE,M,H-92,CW,1);T(run,M,H-58,fit(run,18,500,'Manrope',CW-200,12),MUT);T(`Page ${i+1} of ${pages.length}`,W-M,H-58,F(18,600),MUT,'right');
+    return c};
+  page(0);
+  return{count:pages.length,page,paper,title:[d.title,d.number].filter(Boolean).join(' ')};
 }
-async function shareImage(name,canvas){
-  const url=canvas.toDataURL('image/png'),b64=url.split(',')[1];
-  const Cap=window.Capacitor;
+// A PDF with one picture per page. The text in it cannot be selected or searched; it prints one sheet per page and is
+// accepted where a picture is not. Written by hand: catalogue, page list, and per page a content line and a JPEG.
+const b64Bytes=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u};
+const bytesB64=u=>{let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
+function pdfBytes(doc,title){
+  const enc=new TextEncoder(),parts=[],offs=[];let len=0;
+  const push=b=>{if(typeof b==='string')b=enc.encode(b);parts.push(b);len+=b.length};
+  const obj=(n,body,stream)=>{offs[n]=len;push(`${n} 0 obj\n${body}\n`);if(stream){push('stream\n');push(stream);push('\nendstream\n')}push('endobj\n')};
+  const hex=s=>'<FEFF'+Array.from({length:String(s).length},(_,i)=>String(s).charCodeAt(i).toString(16).padStart(4,'0')).join('').toUpperCase()+'>';
+  const[pw,ph]=PAPERS[doc.paper].pt,n=doc.count,D=new Date(),when=`D:${D.getUTCFullYear()}${pad(D.getUTCMonth()+1)}${pad(D.getUTCDate())}${pad(D.getUTCHours())}${pad(D.getUTCMinutes())}${pad(D.getUTCSeconds())}Z`;
+  push('%PDF-1.4\n');push(new Uint8Array([37,226,227,207,211,10]));
+  obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2,`<< /Type /Pages /Count ${n} /Kids [${Array.from({length:n},(_,i)=>(4+3*i)+' 0 R').join(' ')}] >>`);
+  obj(3,`<< /Title ${hex(title||doc.title||'Document')} /Producer (Junctura) /CreationDate (${when}) >>`);
+  for(let i=0;i<n;i++){const cv=doc.page(i),jpg=b64Bytes(cv.toDataURL('image/jpeg',.88).split(',')[1]),k=4+3*i,cs=`q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`;
+    obj(k,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 ${k+2} 0 R >> >> /Contents ${k+1} 0 R >>`);
+    obj(k+1,`<< /Length ${cs.length} >>`,cs);
+    obj(k+2,`<< /Type /XObject /Subtype /Image /Width ${cv.width} /Height ${cv.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>`,jpg)}
+  const total=3+3*n,xref=len;
+  push(`xref\n0 ${total+1}\n0000000000 65535 f \n`+Array.from({length:total},(_,i)=>String(offs[i+1]).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${total+1} /Root 1 0 R /Info 3 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  const out=new Uint8Array(len);let o=0;for(const p of parts){out.set(p,o);o+=p.length}return out;
+}
+// a file name any phone and any mail program accepts
+const safeName=n=>{n=String(n);const m=/\.[a-z0-9]{2,5}$/i.exec(n),ext=m?m[0]:'';return(n.slice(0,n.length-ext.length).replace(/[\\/:*?"<>|\u0000-\u001f]+/g,' ').replace(/\s+/g,' ').trim().slice(0,100)||'Document')+ext};
+async function sharePdf(name,doc){
+  const bytes=pdfBytes(doc,name.replace(/\.pdf$/i,'')),Cap=window.Capacitor;
   if(isNative()&&Cap.Plugins&&Cap.Plugins.Filesystem&&Cap.Plugins.Share){
-    try{const r=await Cap.Plugins.Filesystem.writeFile({path:name,data:b64,directory:'CACHE'});await Cap.Plugins.Share.share({title:name,files:[r.uri],dialogTitle:'Send '+name});return true}
+    try{const r=await Cap.Plugins.Filesystem.writeFile({path:name,data:bytesB64(bytes),directory:'CACHE'});tmpNote(name);await Cap.Plugins.Share.share({title:name,files:[r.uri],dialogTitle:'Send '+name});return true}
     catch(e){if(!/cancel/i.test(String(e&&e.message||e)))toast('Could not share: '+(e.message||e));return false}}
-  openModal(`<div class="form"><div class="card-head" style="margin:0"><h2 class="h2">${esc(name)}</h2><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div><img src="${url}" alt="${esc(name)}" style="width:100%;border-radius:12px;border:1px solid var(--line)"><p class="hint">In the installed app this opens the share menu (WhatsApp, email, Drive). Here, long-press or right-click the image to save it.</p></div>`);
-  return true;
+  try{const u=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);return true}
+  catch(e){toast('This browser blocked the download');return false}
 }
-function nextNumber(){const n=+S.settings.invNext||1;S.settings.invNext=n+1;saveQuiet();return'INV-'+String(n).padStart(4,'0')}
-async function makeInvoice(c,appts,kind){
-  if(!appts.length){toast('No sessions to put on it');return}
-  const st=S.settings,paidAll=appts.every(isPaid);
-  const rows=appts.map(a=>[fmtD(a.date,{day:'numeric',month:'short',year:'numeric'}),getSvc(a.serviceId).name+(a.pkg?' (package)':''),money(a.price)]);
-  const total=sum(appts,a=>+a.price),paid=sum(appts.filter(isPaid),a=>+a.price);
-  const isRec=kind==='receipt'||paidAll;
-  const num=nextNumber();
-  // With a tax rate in Settings the prices are taken as including the tax, and the document shows what is before tax, the
-  // tax and the total. With a currency code the total names it. With neither, the document is as it always was.
-  const rate=+st.taxRate>0&&+st.taxRate<100?+st.taxRate:0,taxName=String(st.docTaxLabel||'').trim()||'Tax',code=/^[A-Z]{3}$/.test(st.currencyCode||'')?st.currencyCode:'';
-  const net=rMoney(total/(1+rate/100)),totalRows=[...(rate?[['Before '+taxName,money(net)],[taxName+' '+rate+'%',money(rMoney(total-net))]]:[]),['Total'+(code?' ('+code+')':''),money(total),1]];
-  const formal=!!(rate||String(st.docTaxId||'').trim());
-  const d={title:isRec?'RECEIPT':'INVOICE',number:num,
-    left:[['BILLED TO',c.name],...(formal&&c.address?[['ADDRESS',String(c.address).split('\n')[0].slice(0,40)]]:[]),['PHONE',c.phone||'–']],right:[['DATE',fmtD(today(),{day:'numeric',month:'short',year:'numeric'})],['SESSIONS',String(appts.length)]],
-    blocks:[{table:{cols:['DATE','DESCRIPTION','AMOUNT'],rows,totals:[...totalRows,...(paid&&!paidAll?[['Paid',money(paid)],['Balance due',money(total-paid),1]]:[])]}},
-      {stamp:paidAll?{t:'PAID',col:'#11845a'}:null},
-      ...(paidAll?[{p:'Paid by '+[...new Set(appts.map(a=>a.method||'Cash'))].join(', ')+'.'}]:[{p:'Please settle the balance at your next session or by transfer. Thank you.'}])].filter(b=>!b.stamp||b.stamp),
+// Every document opens as a preview: the pages as they will print, and one button that makes the PDF.
+// o.top: text above the pages; o.actions: more buttons; o.send: the button's words; o.before: runs first when the button
+// is pressed (an invoice gets its number there) and may return false to stop.
+let DOC=null;const DOC_PREVIEW=3;
+function docSheetHtml(){
+  const D=DOC,n=D.doc.count,show=Array.from({length:Math.min(n,DOC_PREVIEW)},(_,i)=>D.doc.page(i).toDataURL('image/png'));
+  return`<div class="form" id="doc-sheet"><div class="card-head" style="margin:0"><div style="min-width:0"><h2 class="h2" style="overflow-wrap:anywhere">${esc(D.name)}</h2><div class="muted small">${n} page${n===1?'':'s'} · ${PAPERS[D.doc.paper].name}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
+    ${D.top||''}
+    ${show.map((u,i)=>`<img src="${u}" alt="Page ${i+1} of ${n}" style="width:100%;border-radius:12px;border:1px solid var(--line);background:#fff">`).join('')}
+    ${n>show.length?`<p class="hint" style="margin:0">Pages ${show.length+1} to ${n} are in the PDF.</p>`:''}
+    <p class="hint" style="margin:0">${D.hint?D.hint+' ':''}${isNative()?'The PDF opens in the share menu (WhatsApp, email, Drive, print).':'In the installed app the PDF opens in the share menu (WhatsApp, email, Drive). Here it is downloaded.'}</p>
+    <div class="sheet-actions" style="flex-wrap:wrap">${D.actions||''}<button type="button" class="btn primary" data-act="docSend">${ic('up',16)} ${esc(D.send||(isNative()?'Share PDF':'Download PDF'))}</button></div></div>`;
+}
+function docSheet(name,doc,o={}){DOC={name:safeName(name),doc,...o};openModal(docSheetHtml())}
+ACT.docSend=async el=>{const D=DOC;if(!D||el.disabled)return;el.disabled=true;
+  try{if(D.before&&await D.before(D)===false)return;await sharePdf(D.name,D.doc)}
+  catch(e){toast('Could not make the PDF: '+(e&&e.message||e))}
+  finally{el.disabled=false}};
+/* ---------- invoices are records ----------
+   An invoice is kept the moment it is saved from its preview: number, date, client, the lines with their amounts, total
+   and tax as they were that day (S.invoices, synced like every other record). Making an invoice for the same sessions
+   again opens the one that exists, with its number. Looking at a preview and closing it uses up no number. An invoice is
+   never deleted: it can be marked void and stays in the list, and its number is not used again. Only whether it is paid
+   follows the sessions (applyInvoices, at every save), because payment comes after the invoice. */
+const invLabel=n=>'INV-'+String(n).padStart(4,'0');
+function nextInvNo(){let n=Math.max(1,Math.floor(+S.settings.invNext)||1);const used=new Set((S.invoices||[]).map(v=>v.no));while(used.has(invLabel(n)))n++;return n}
+// the currency an amount was written in: the code, or the practice's own sign from before codes
+const curKey=()=>/^[A-Z]{3}$/.test(S.settings.currencyCode||'')?S.settings.currencyCode:cleanCur(S.settings.currency);
+// an amount of an invoice made in another currency than today's is still written in the currency it was made in
+function moneyAs(n,cur){if(!cur||cur===curKey())return money(n);const s=S.settings,code=s.currencyCode,sym=s.currency;
+  try{if(/^[A-Z]{3}$/.test(cur))s.currencyCode=cur;else{s.currencyCode='';s.currency=cleanCur(cur)}return money(n)}finally{s.currencyCode=code;s.currency=sym}}
+const invDup=v=>(S.invoices||[]).some(o=>o!==v&&o.no===v.no);
+const invOf=a=>(S.invoices||[]).find(v=>!v.void&&(v.apptIds||[]).includes(a.id));
+const invState=v=>v.void?['Void','b-cancel']:v.paid?['Paid','b-paid']:['Unpaid','b-unpaid'];
+function invPaidNow(v,A){const by={};for(const l of v.lines)by[l.a]=+l.amount||0;
+  return{paid:A.length>0&&A.every(isPaid),paidAmt:rMoney(sum(A.filter(isPaid),a=>by[a.id]??(+a.price||0))),methods:A.every(isPaid)?[...new Set(A.map(a=>a.method||'Cash'))]:[]}}
+// keeps "paid" on every invoice in step with its sessions; an invoice whose sessions are no longer all there keeps what it said
+function applyInvoices(){
+  const L=(S.invoices||[]).filter(v=>!v.void);if(!L.length)return;
+  const by=new Map(S.appts.map(a=>[a.id,a]));
+  for(const v of L){const A=(v.apptIds||[]).map(id=>by.get(id));if(!A.length||A.some(a=>!a))continue;
+    const p=invPaidNow(v,A);
+    if(p.paidAmt!==(+v.paidAmt||0))v.paidAmt=p.paidAmt;
+    if(p.paid!==!!v.paid){v.paid=p.paid;if(p.paid)v.paidAt=today();else delete v.paidAt}
+    if(JSON.stringify(p.methods)!==JSON.stringify(v.methods||[]))v.methods=p.methods}
+}
+// what differs between an invoice and its sessions as they are now; '' when nothing does
+function invDrift(v){if(v.void)return'';const A=(v.apptIds||[]).map(id=>S.appts.find(a=>a.id===id));
+  if(A.some(a=>!a||!billable(a)))return'A session on it has since been deleted or is no longer marked done.';
+  const now=sum(A,a=>+a.price);return Math.abs(now-(+v.total||0))>.004?`Its sessions now add up to ${money(now)}.`:''}
+function invDraft(c,appts){
+  const st=S.settings,A=appts.slice().sort(byTime),rate=+st.taxRate>0&&+st.taxRate<100?+st.taxRate:0;
+  const lines=A.map(a=>({a:a.id,date:a.date,text:getSvc(a.serviceId).name+(a.pkg?' (package)':''),amount:+a.price||0}));
+  const v={id:uid(),no:invLabel(nextInvNo()),date:today(),clientId:c.id,name:c.name,phone:c.phone||'',address:String(c.address||'').slice(0,200),apptIds:A.map(a=>a.id),lines,total:sum(lines,l=>l.amount),
+    rate,taxName:rate?String(st.docTaxLabel||'').trim()||'Tax':'',cur:curKey(),paid:false,paidAmt:0,methods:[]};
+  Object.assign(v,invPaidNow(v,A));if(v.paid)v.paidAt=today();if(c.demo)v.demo=true;
+  return v;
+}
+// With a tax rate the prices are taken as including the tax, and the document shows what is before tax, the tax and the
+// total. With a currency code the total names it. With neither, the document is as it always was.
+function invDoc(v){
+  const st=S.settings,m=n=>moneyAs(n,v.cur),total=+v.total||0,paid=+v.paidAmt||0,paidAll=!!v.paid,D=d=>fmtD(d,{day:'numeric',month:'short',year:'numeric'});
+  const rate=+v.rate>0&&+v.rate<100?+v.rate:0,taxName=String(v.taxName||'').trim()||'Tax',code=/^[A-Z]{3}$/.test(v.cur||'')?v.cur:'';
+  const net=rMoney(total/(1+rate/100)),totalRows=[...(rate?[['Before '+taxName,m(net)],[taxName+' '+rate+'%',m(rMoney(total-net))]]:[]),['Total'+(code?' ('+code+')':''),m(total),1]];
+  const formal=!!(rate||String(st.docTaxId||'').trim()),addr=String(v.address||'').split('\n')[0].slice(0,40);
+  return{title:paidAll&&!v.void?'RECEIPT':'INVOICE',number:v.no,
+    left:[['BILLED TO',v.name],...(formal&&addr?[['ADDRESS',addr]]:[]),['PHONE',v.phone||'–']],right:[['DATE',D(v.date)],['SESSIONS',String(v.lines.length)]],
+    blocks:[{table:{cols:['DATE','DESCRIPTION','AMOUNT'],rows:v.lines.map(l=>[D(l.date),l.text,m(l.amount)]),totals:[...totalRows,...(paid&&!paidAll?[['Paid',m(paid)],['Balance due',m(total-paid),1]]:[])]}},
+      ...(v.void?[{stamp:{t:'VOID',col:'#c0392b'}},{p:'This invoice was cancelled'+(v.void.at?' on '+D(String(v.void.at).slice(0,10)):'')+' and is not to be paid.'}]
+        :paidAll?[{stamp:{t:'PAID',col:'#11845a'}},{p:'Paid by '+((v.methods||[]).join(', ')||'Cash')+'.'}]:[{p:'Please settle the balance at your next session or by transfer. Thank you.'}])],
     sign:true};
-  const cv=await renderDoc(d);await shareImage(`${isRec?'Receipt':'Invoice'} ${num} ${c.name}.png`,cv);
 }
-ACT.invoiceAppt=el=>{if(!needPro('docs'))return;const a=S.appts.find(x=>x.id===el.dataset.id);closeModal(()=>makeInvoice(getClient(a.clientId),[a]))};
-ACT.invoiceClient=el=>{if(!needPro('docs'))return;const c=getClient(el.dataset.id);const st=clientStats(c.id);const m=today().slice(0,7);
-  const unpaid=st.A.filter(a=>billable(a)&&!isPaid(a)),month=st.A.filter(a=>billable(a)&&a.date.startsWith(m)),last=st.A.filter(billable).slice(-1);
+const invFile=v=>`${v.paid&&!v.void?'Receipt':'Invoice'} ${v.no} ${v.name}.pdf`;
+async function makeInvoice(c,appts){
+  if(!appts.length){toast('No sessions to put on it');return}
+  const ids=appts.map(a=>a.id).sort().join('|'),had=(S.invoices||[]).find(v=>!v.void&&v.clientId===c.id&&(v.apptIds||[]).slice().sort().join('|')===ids);
+  if(had)return openInvoice(had);
+  const v=invDraft(c,appts),word=v.paid?'receipt':'invoice';
+  docSheet(invFile(v),await renderDoc(invDoc(v)),{send:isNative()?'Save and share PDF':'Save and download PDF',
+    hint:`This ${word} gets the number <b>${esc(v.no)}</b> and is kept under Invoices when you ${isNative()?'share':'download'} it. Closing this sheet uses up no number.`,
+    // the invoice becomes a record here, not before: with the next free number as it is at this moment
+    before:async D=>{if(!S.invoices.includes(v)){const n=nextInvNo(),was=v.no;v.no=invLabel(n);v.at=new Date().toISOString();const me=meName();if(me)v.by=me;
+        S.invoices.push(v);S.settings.invNext=n+1;save();render();
+        if(v.no!==was)D.doc=await renderDoc(invDoc(v));
+        D.name=safeName(invFile(v));Object.assign(D,invSheet(v));replaceModal(docSheetHtml())}}});
+}
+// what the sheet of a kept invoice says and offers
+function invSheet(v){
+  const drift=invDrift(v),gone=!getClient(v.clientId),st=invState(v);
+  return{send:'',before:null,hint:'',
+    top:`<div class="muted small"><span class="badge ${st[1]}">${st[0]}</span> Made on ${esc(longD(v.date))}${v.by?' by '+esc(v.by):''} · ${moneyAs(v.total,v.cur)}${v.void&&v.void.reason?' · '+esc(v.void.reason):''}</div>
+      ${invDup(v)?`<div class="banner">${ic('alert')}<div style="flex:1;min-width:0"><b>Another invoice also has the number ${esc(v.no)}</b><span class="small">Both were made before the two phones had synced. Numbers must not repeat: give one of them the next free number.</span><div class="btn-row" style="margin-top:8px"><button type="button" class="btn sm" data-act="invRenumber" data-id="${esc(v.id)}">Give this one ${esc(invLabel(nextInvNo()))}</button></div></div></div>`:''}
+      ${drift?`<div class="banner">${ic('alert')}<div style="flex:1;min-width:0"><b>This invoice keeps the amounts it was made with</b><span class="small">${esc(drift)} To bill something else, mark this invoice void and make a new one.</span></div></div>`:''}`,
+    actions:(v.void?'':`<button type="button" class="btn bad" data-act="invVoid" data-id="${esc(v.id)}">Mark void</button>`)+(gone&&v.name!=='Deleted client'?`<button type="button" class="btn" data-act="invAnon" data-id="${esc(v.id)}">Remove the name</button>`:'')};
+}
+async function openInvoice(v,swap){const doc=await renderDoc(invDoc(v));if(swap&&stack.length){DOC={name:safeName(invFile(v)),doc,...invSheet(v)};replaceModal(docSheetHtml())}else docSheet(invFile(v),doc,invSheet(v))}
+ACT.openInvoice=el=>{const v=S.invoices.find(x=>x.id===el.dataset.id);if(v)openInvoice(v)};
+ACT.invVoid=el=>{const v=S.invoices.find(x=>x.id===el.dataset.id);if(!v)return;
+  openModal(`<form class="form" data-form="invVoid" data-id="${esc(v.id)}"><h2 class="h2">Mark ${esc(v.no)} void?</h2><p class="muted" style="margin:0">It stays in your list, marked void, and its number is not used again. The sessions on it can then go on a new invoice. This cannot be undone.</p>
+    <label class="fld"><span>Reason <i>opt.</i></span><input id="iv-reason" name="reason" maxlength="120" placeholder="e.g. wrong price, made twice"></label>
+    <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn bad" type="submit">Mark void</button></div></form>`)};
+FORMS.invVoid=(f,fd)=>{const v=S.invoices.find(x=>x.id===f.dataset.id);if(!v||v.void)return;const me=meName();
+  v.void={at:new Date().toISOString(),reason:String(fd.get('reason')||'').trim().slice(0,120),...(me?{by:me}:{})};save();render();toast(v.no+' marked void');closeModal(()=>openInvoice(v,true))};
+ACT.invRenumber=el=>{const v=S.invoices.find(x=>x.id===el.dataset.id);if(!v||!invDup(v))return;const n=nextInvNo(),was=v.no;
+  ask(`Change this invoice to ${invLabel(n)}?`,`${esc(v.name)}, ${esc(longD(v.date))}. If you already sent it as ${esc(was)}, send it again with the new number.`,[{label:'Change the number',run:()=>{v.was=was;v.no=invLabel(n);S.settings.invNext=n+1;save();toast('Now '+v.no);return()=>openInvoice(v)}}])};
+ACT.invAnon=el=>{const v=S.invoices.find(x=>x.id===el.dataset.id);if(!v)return;
+  ask('Remove the name from this invoice?','The client was deleted. The invoice keeps its number, date and amounts for your accounts; the name, address and phone number are taken off it for good.',[{label:'Remove the name',cls:'bad',run:()=>{v.name='Deleted client';v.address='';v.phone='';save();toast('Name removed');return()=>openInvoice(v)}}])};
+const invRow=(v,withName)=>{const st=invState(v);return`<div class="row${v.void?' cancelled':''}" role="button" tabindex="0" data-act="openInvoice" data-id="${esc(v.id)}"><div class="t">${esc(fmtD(v.date,{day:'numeric',month:'short'}))}<small>${esc(String(v.date).slice(0,4))}</small></div><span class="stripe"></span>
+  <div class="info"><b>${esc(v.no)}${withName?' · '+esc(v.name):''}</b><span>${v.lines.length} session${v.lines.length===1?'':'s'} · ${moneyAs(v.total,v.cur)}${invDup(v)?' · number used twice':''}</span></div><div class="end"><span class="badge ${st[1]}">${st[0]}</span></div></div>`};
+const invSort=(a,b)=>(b.date+(b.at||'')+b.no).localeCompare(a.date+(a.at||'')+a.no);
+function invoicesCard(c){const L=(S.invoices||[]).filter(v=>v.clientId===c.id).sort(invSort);if(!L.length)return'';
+  return`<section class="card" id="invoices"><div class="card-head"><div><h2 class="h2">Invoices</h2><div class="muted small">Each keeps its number and the amounts it was made with</div></div><button class="btn sm soft" data-act="invoiceClient" data-id="${esc(c.id)}">${ic('plus',14)} Invoice</button></div>
+    <div class="list">${L.map(v=>invRow(v)).join('')}</div></section>`}
+function invoicesMoney(m){const all=(S.invoices||[]).slice().sort(invSort),L=UI.invAll?all.slice(0,300):all.filter(v=>String(v.date).startsWith(m)),live=L.filter(v=>!v.void);
+  if(!all.length)return'';
+  return`<section class="card" id="invoices"><div class="card-head"><div><h2 class="h2">Invoices</h2><div class="muted small">${UI.invAll?`All ${all.length}`:`Made in ${esc(monthLabel(m))}`}${live.length?` · ${money(sum(live,v=>+v.total))}${live.some(v=>!v.paid)?`, ${money(sum(live.filter(v=>!v.paid),v=>(+v.total||0)-(+v.paidAmt||0)))} not paid`:''}`:''}</div></div>
+    <button class="btn sm ghost" data-act="invAll">${UI.invAll?'This month':`All ${all.length}`}</button></div>
+    ${L.length?`<div class="list">${L.map(v=>invRow(v,true)).join('')}</div>`:`<p class="muted" style="margin:0">No invoice was made this month.</p>`}</section>`}
+ACT.invAll=()=>{UI.invAll=!UI.invAll;render()};
+ACT.invoiceAppt=el=>{const a=S.appts.find(x=>x.id===el.dataset.id),had=invOf(a);if(!had&&!needPro('docs'))return;closeModal(()=>had?openInvoice(had):makeInvoice(getClient(a.clientId),[a]))};
+// sessions that are already on an invoice are not offered for a second one
+const invFree=a=>billable(a)&&!invOf(a);
+const invPicks=c=>{const A=clientStats(c.id).A,m=today().slice(0,7);return[['unpaid','Unpaid sessions',A.filter(a=>invFree(a)&&!isPaid(a))],['month','This month’s sessions',A.filter(a=>invFree(a)&&a.date.startsWith(m))],['last','Last session',A.filter(invFree).slice(-1)]]};
+ACT.invoiceClient=el=>{if(!needPro('docs'))return;const c=getClient(el.dataset.id),n=(S.invoices||[]).filter(v=>v.clientId===c.id&&!v.void).length;
   openModal(`<div class="form"><div class="card-head" style="margin:0"><div><h2 class="h2">Invoice or receipt</h2><div class="muted small">${esc(c.name)}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
-    <div class="list">${[['unpaid','Unpaid sessions',unpaid],['month','This month’s sessions',month],['last','Last session',last]].map(([k,l,L])=>`<button class="row" data-act="invPick" data-id="${esc(c.id)}" data-k="${k}" ${L.length?'':'disabled'}><div class="info"><b>${l}</b><span>${L.length} session${L.length===1?'':'s'} · ${money(sum(L,a=>+a.price))}</span></div>${ic('right',18)}</button>`).join('')}</div></div>`)};
-ACT.invPick=el=>{const c=getClient(el.dataset.id),st=clientStats(c.id),m=today().slice(0,7),k=el.dataset.k;
-  const L=k==='unpaid'?st.A.filter(a=>billable(a)&&!isPaid(a)):k==='month'?st.A.filter(a=>billable(a)&&a.date.startsWith(m)):st.A.filter(billable).slice(-1);
-  closeModal(()=>makeInvoice(c,L))};
+    <div class="list">${invPicks(c).map(([k,l,L])=>`<button class="row" data-act="invPick" data-id="${esc(c.id)}" data-k="${k}" ${L.length?'':'disabled'}><div class="info"><b>${l}</b><span>${L.length} session${L.length===1?'':'s'} · ${money(sum(L,a=>+a.price))}</span></div>${ic('right',18)}</button>`).join('')}</div>
+    <p class="hint" style="margin:0">You see it before it is saved. ${n?`Sessions that are already on one of this client’s ${n} invoice${n===1?'':'s'} are left out; open those under Invoices on the client’s file.`:'A session goes on one invoice only.'}</p></div>`)};
+ACT.invPick=el=>{const c=getClient(el.dataset.id),L=invPicks(c).find(x=>x[0]===el.dataset.k)[2];closeModal(()=>makeInvoice(c,L))};
+/* ---------- a client's whole record, for the client or the next clinician ----------
+   Clients have a right to a copy of their record, and a record follows a client who moves on. "Export record" makes it
+   as a PDF to read or print, and as a data file another program can read. It is not behind the Pro check. */
+const noteWho=(by,at)=>[by,stamp(at)].filter(Boolean).join(', ');
+function recordDoc(c){
+  const D=d=>d?longD(d):'–',B=[],st=clientStats(c.id);
+  B.push({h:'Client'},{kv:[['Name',c.name],['Date of birth',c.dob?fmtD(c.dob,{day:'numeric',month:'long',year:'numeric'})+(age(c.dob)!==''?` (${age(c.dob)})`:''):'–'],...[['Gender',c.gender],['Phone',c.phone],['Email',c.email],['Address',c.address],['Reason for coming',c.condition],['Referred by',c.referral],['Medical notes',c.notes]].filter(x=>x[1]),
+    ['Client since',D(st.A.find(a=>a.status!=='cancelled')?.date||c.createdAt)],['Sessions',`${st.done} attended${st.noshow?`, ${st.noshow} missed`:''}`]]});
+  if(alertsOf(c).length)B.push({h:'Clinical alerts'},{kv:alertsOf(c)});
+  const plans=[...(c.planHistory||[]),...(c.plan?[c.plan]:[])];
+  plans.forEach((p,i)=>{const closed=p.status==='discharged',{done}=planSessions(c,p);
+    B.push({h:plans.length>1?`Plan of care ${i+1} of ${plans.length}`:'Plan of care'},{kv:[['Diagnosis',p.diag||'–'],...(p.icd?[['Diagnosis code',p.icd]]:[]),...(SIDES[p.side]?[['Affected side',SIDES[p.side]]]:[]),...(p.onset?[['Onset',D(p.onset)]]:[]),...(p.surgeryAt?[['Surgery',D(p.surgeryAt)]]:[]),
+      ...(p.refName||p.refContact?[['Referred by',[p.refName,p.refContact].filter(Boolean).join(', ')]]:[]),['Started',D(p.start)],...(closed?[['Discharged',D(p.dischargedAt)]]:[]),['Sessions',`${done} attended${+p.total?' of '+p.total+' planned':''}`],...(p.reviewedAt?[['Last review',D(p.reviewedAt)]]:[])]});
+    if((p.flags||[]).length||p.flagsNone)B.push({b:'Red-flag screening'},{p:((p.flags||[]).length?'Noted: '+p.flags.join(', ')+'.'+(p.flagAction?' Action taken: '+p.flagAction+'.':''):'Screened: none found.')+(p.flagsAt?' Recorded on '+D(p.flagsAt)+'.':'')});
+    if((p.goals||[]).length)B.push({b:'Goals'},{list:p.goals.map(g=>(g.done?'Met'+(g.doneAt?' on '+D(g.doneAt):'')+': ':'In progress: ')+g.t)});
+    if(closed&&p.summary)B.push({b:'Discharge summary'},{p:p.summary})});
+  // every note with its trail: who wrote it and when, earlier wordings, signature, addenda, entered in error
+  const notes=S.notes.filter(n=>n.clientId===c.id).sort((a,b)=>noteOrder(b,a));
+  if(notes.length)B.push({h:`Treatment notes (${notes.length})`});
+  for(const n of notes){
+    B.push({b:[fmtD(n.date,{weekday:'short',day:'numeric',month:'short',year:'numeric'}),n.sn?'Session '+(+n.sn):'',n.pain!==''&&n.pain!=null?`Pain ${+n.pain}/10`:'',n.void?'ENTERED IN ERROR':''].filter(Boolean).join(' · ')});
+    if((n.tx||[]).length)B.push({s:'Treatment: '+n.tx.join(', ')});
+    B.push({p:n.text||''});
+    for(const a of n.add||[])B.push({s:'Addendum'+(noteWho(a.by,a.at)?' ('+noteWho(a.by,a.at)+')':'')+':'},{p:a.text||''});
+    const A=[];
+    if(noteWho(n.by,n.at))A.push('Written: '+noteWho(n.by,n.at)+'.');
+    if(n.signedAt)A.push('Signed: '+noteWho(n.signedBy,n.signedAt)+'.'+(noteAltered(n)?' The text was changed after signing.':''));else if(!n.void)A.push('Not signed.');
+    if(n.void)A.push('Entered in error: '+noteWho(n.void.by,n.void.at)+(n.void.reason?'. Reason: '+n.void.reason:'')+'.');
+    if((n.rev||[]).length)A.push(`Changed ${n.rev.length} time${n.rev.length===1?'':'s'}${stamp(n.updatedAt)?', last on '+stamp(n.updatedAt):''}. Earlier wording:`);
+    if(A.length)B.push({s:A.join(' ')});
+    for(const r of n.rev||[])B.push({s:`${noteWho(r.by,r.at)||'Earlier'}${r.pain!==''&&r.pain!=null?' · pain '+(+r.pain)+'/10':''}: ${r.text||''}`});
+  }
+  const ser=measureSeries(c.id).filter(s=>s.pts.length);
+  if(ser.length){const rows=[];for(const s of ser){const i=serInfo(s);for(const p of s.pts)rows.push([D(p.date),s.name,mVal(p.value,i)])}
+    B.push({h:'Outcome measures'},{table:{cols:['DATE','MEASURE','VALUE'],rows}})}
+  if(c.map&&Object.keys(c.map).length)B.push({h:'Body chart'},{chart:[{t:D(c.mapAt||today()),map:c.map}]},{p:mapWords(c.map)});
+  if(c.program&&(c.program.items||[]).length)B.push({h:'Home exercise program'},...(c.program.at||c.program.freq?[{s:[c.program.at?'Given on '+D(c.program.at):'',c.program.freq].filter(Boolean).join(' · ')}]:[]),{list:c.program.items.map(x=>`${x.name} (${itemDose(x)})`)},...(c.program.note?[{p:c.program.note}]:[]));
+  const cons=consentsOf(c).slice().sort((a,b)=>String(a.ts||a.at).localeCompare(String(b.ts||b.at)));
+  cons.forEach((x,i)=>B.push({h:cons.length>1?`Consent ${i+1} of ${cons.length}`:'Consent'},{p:x.text||''},...(okSig(x.sig)?[{img:x.sig}]:[]),{s:`Signed by ${consentWho(x,c)} on ${consentWhen(x)}.${+x.ver?' Wording version '+(+x.ver)+'.':''}`}));
+  if(st.A.length)B.push({h:`Sessions (${st.A.length})`},{table:{cols:['DATE','SESSION','STATUS'],rows:st.A.map(a=>[D(a.date),`${fmtT(a.time)} · ${getSvc(a.serviceId).name}${whereLabel(a)?' · '+getPlace(a.placeId).name:''}`,STATUS[a.status][0]])}});
+  const inv=(S.invoices||[]).filter(v=>v.clientId===c.id).sort((a,b)=>invSort(b,a));
+  if(inv.length)B.push({h:'Invoices'},{table:{cols:['DATE','INVOICE','AMOUNT'],rows:inv.map(v=>[D(v.date),`${v.no} · ${v.lines.length} session${v.lines.length===1?'':'s'} · ${invState(v)[0].toLowerCase()}`,moneyAs(v.total,v.cur)])}});
+  return{title:'RECORD',number:D(today()),running:'Record of '+c.name,left:[['CLIENT',c.name],...(c.dob?[['BORN',D(c.dob)]]:[])],right:[['EXPORTED',D(today())]],blocks:B,sign:true,noThanks:true,
+    footer:`Copy of the record kept by ${meName()||'the practice'}, exported on ${D(today())}.`};
+}
+// the same record as data: everything stored about this client and nothing about anyone else
+function recordData(c){
+  const mine=k=>(S[k]||[]).filter(r=>r.clientId===c.id);
+  // what the practice earns from a session (the clinic's share, its own costs) is not part of the client's record
+  const appts=mine('appts').sort(byTime).map(a=>{const o=cleanRec('appts',a);for(const k of['cut','cutPct','cost','calSource','seriesId'])delete o[k];return{...o,service:getSvc(a.serviceId).name,place:getPlace(a.placeId).name}});
+  return{app:'Junctura',kind:'client-record',version:VERSION,exported:new Date().toISOString(),by:meName(),client:c,appts,notes:mine('notes').sort((a,b)=>noteOrder(b,a)),measures:mine('measures'),invoices:mine('invoices'),waitlist:mine('waitlist')};
+}
+const recordFile=(c,ext)=>safeName(`Record ${c.name} ${today()}.${ext}`);
+ACT.exportClient=el=>{const c=getClient(el.dataset.id);if(!c)return;
+  openModal(`<div class="form"><div class="card-head" style="margin:0"><div><h2 class="h2">Export this client’s record</h2><div class="muted small">${esc(c.name)}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
+    <p class="muted" style="margin:0">For a client who asks for a copy of their record, or for the clinician who takes over. It holds the details, clinical alerts, plans of care, every treatment note with who wrote and signed it, measurements, body chart, home program, consent, sessions and invoices.</p>
+    <div class="list"><button class="row" data-act="exportClientPdf" data-id="${esc(c.id)}"><div class="info"><b>PDF to read or print</b><span>Pages with your name and details at the top</span></div>${ic('right',18)}</button>
+      <button class="row" data-act="exportClientJson" data-id="${esc(c.id)}"><div class="info"><b>Data file</b><span>The same record as a .json file another program can read</span></div>${ic('right',18)}</button></div>
+    <p class="hint" style="margin:0">The file holds health information. Send it only to the client or to someone they agreed to, and by a way you trust.</p></div>`)};
+ACT.exportClientPdf=async el=>{const c=getClient(el.dataset.id);if(!c||el.disabled)return;el.disabled=true;
+  try{const doc=await renderDoc(recordDoc(c));closeModal(()=>docSheet(recordFile(c,'pdf'),doc))}catch(e){el.disabled=false;toast('Could not make the record: '+(e&&e.message||e))}};
+ACT.exportClientJson=async el=>{const c=getClient(el.dataset.id);if(!c)return;const name=recordFile(c,'json');
+  if(await saveFile(name,JSON.stringify(recordData(c),null,1),'application/json')){closeModal();toast('Record ready: '+name)}};
 // ep: position of a past episode in c.planHistory; without it the letter is about the current plan
 function letterModal(c,kind,ep){
   const pl=ep!=null&&ep!==''?(c.planHistory||[])[+ep]:c.plan;
@@ -3307,7 +3592,7 @@ FORMS.letter=async(f,fd)=>{
   const body=String(fd.get('body')||'').trim();if(body)blocks.push({h:kind==='discharge'?'Summary and advice':'Assessment and plan'},{p:body});
   const to=String(fd.get('to')||'').trim();
   const d={title:kind==='discharge'?'DISCHARGE':'PROGRESS',number:kind==='discharge'?'Summary':'Report',left:[['TO',to||'To whom it may concern'],['RE',c.name]],right:[['DATE',fmtD(today(),{day:'numeric',month:'short',year:'numeric'})]],blocks,sign:true};
-  const cv=await renderDoc(d);closeModal(()=>shareImage(`${kind==='discharge'?'Discharge letter':'Progress report'} ${c.name}.png`,cv));
+  const doc=await renderDoc(d);closeModal(()=>docSheet(`${kind==='discharge'?'Discharge letter':'Progress report'} ${c.name}.pdf`,doc));
 };
 
 /* ---------- consent and signatures ---------- */
@@ -3369,11 +3654,11 @@ ACT.consentView=el=>{const c=getClient(el.dataset.id),L=consentsOf(c).map((x,i)=
   ${L.slice(1).map(e=>`<details class="more cs-old"><summary><span>${esc(consentWhen(e.x))} <i>earlier consent</i></span></summary><div class="in">${one(e)}</div></details>`).join('')}
   <div class="sheet-actions"><button type="button" class="btn" data-act="consentRedo" data-id="${esc(c.id)}">New consent</button><button type="button" class="btn primary" data-act="close">Close</button></div></div>`)};
 ACT.consentRedo=el=>replaceModal(consentSheet(getClient(el.dataset.id)),m=>mountSig(m,'sig-c'));
-// a copy of one signed consent as an image, for the client or for a file elsewhere
+// a copy of one signed consent as a document, for the client or for a file elsewhere
 ACT.consentShare=async el=>{const c=getClient(el.dataset.id),x=consentsOf(c)[+el.dataset.i];if(!x)return;
   const d={title:'CONSENT',number:'Signed copy',left:[['CLIENT',c.name]],right:[['SIGNED',x.at?fmtD(x.at,{day:'numeric',month:'short',year:'numeric'}):'–']],
     blocks:[{h:'Consent to treatment'},{p:x.text||''},{h:'Signature'},{img:okSig(x.sig)},{p:`Signed by ${consentWho(x,c)} on ${consentWhen(x)}.${+x.ver?' Wording version '+(+x.ver)+'.':''}`}],footer:'Copy of the signed consent kept in the client’s file'};
-  const cv=await renderDoc(d);closeModal(()=>shareImage(`Consent ${c.name} ${x.at||''}.png`.replace(/\s+\./,'.'),cv))};
+  const doc=await renderDoc(d);closeModal(()=>docSheet(`Consent ${c.name} ${x.at||''}.pdf`.replace(/\s+\./,'.'),doc))};
 ACT.mySig=()=>openModal(`<div class="form"><div class="card-head" style="margin:0"><h2 class="h2">Your signature</h2><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div><p class="hint">It goes at the bottom of invoices, receipts and letters.</p>${sigPad('sig-me')}<div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button type="button" class="btn primary" data-act="mySigSave">${ic('check',16)} Save</button></div></div>`,m=>mountSig(m,'sig-me'));
 ACT.mySigSave=()=>{const s=sigData($('#sig-me'));if(!s){toast('Sign in the box first');return}S.settings.sig=s;save();closeModal();render();toast('Signature saved')};
 
@@ -4033,7 +4318,7 @@ function wipeLocal(keepDevice){
   const dev={};if(keepDevice)for(const k of['pinHash','autoLock','theme','notifAsked','smsAsked','remindMode','remindBefore'])if(k in S.settings)dev[k]=S.settings[k];
   try{localStorage.removeItem(KEY);localStorage.removeItem(SYNC_KEY);localStorage.removeItem(KEY+'.broken');if(!keepDevice)localStorage.removeItem(LOCK_KEY)}catch(e){}
   if(!(SESSION&&PLAN.uid===SESSION.user.id))dropPlan();      // the plan read for the account that is signed in right now stays
-  mirrorDelete();
+  mirrorDelete();tmpClean(true);
   SYNC={uid:'',lastPull:'',hashes:{}};S=freshState();Object.assign(S.settings,dev);
   LOAD_BROKEN=false;BROKEN_COPY=false;HELD=null;MASS_OK=false;MERGE_ASKED=false;REMLOG=new Map();FEEL={at:0,by:{}};
   saveQuiet();scheduleSync();
@@ -4468,7 +4753,7 @@ function loadDemo(){
   ['demo-c0','demo-c1','demo-c2'].forEach((cid,ci)=>{const A=S.appts.filter(a=>a.clientId===cid&&a.status==='done').sort(byTime);
     A.slice(-5).forEach((a,i)=>S.notes.push({id:'demo-n'+ci+i,clientId:cid,apptId:a.id,date:a.date,pain:Math.max(1,8-i-(ci%2)),text:txt[i%txt.length],demo:true}))});
 }
-function clearDemo(){const isD=x=>x.demo;S.measures=(S.measures||[]).filter(x=>!isD(x));S.waitlist=(S.waitlist||[]).filter(x=>!isD(x));S.clients=S.clients.filter(x=>!isD(x));S.appts=S.appts.filter(x=>!isD(x));S.expenses=S.expenses.filter(x=>!isD(x));S.notes=S.notes.filter(x=>!isD(x))}
+function clearDemo(){const isD=x=>x.demo;S.invoices=(S.invoices||[]).filter(x=>!isD(x));S.measures=(S.measures||[]).filter(x=>!isD(x));S.waitlist=(S.waitlist||[]).filter(x=>!isD(x));S.clients=S.clients.filter(x=>!isD(x));S.appts=S.appts.filter(x=>!isD(x));S.expenses=S.expenses.filter(x=>!isD(x));S.notes=S.notes.filter(x=>!isD(x))}
 
 /* ================= welcome ================= */
 // The amount field of the welcome sheet shows an example in the chosen currency
@@ -4499,6 +4784,7 @@ async function boot(){
 // an emptied storage is refilled from the file copy before anything is shown (installed app only; otherwise nothing waits)
 let empty=false;try{empty=!localStorage.getItem(KEY)&&!BROKEN_COPY}catch(e){}
 if(empty&&FSP())await mirrorRestore();
+tmpClean();
 syncStartCheck();
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}   // ask the system not to clear the storage; the file copy does not rely on it
 if(!cloudOn())cleanOrphans();

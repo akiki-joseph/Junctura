@@ -767,7 +767,9 @@ test('body chart: the chart of an earlier day is kept when it is changed, can be
   assert.deepEqual(d.blocks[i + 1].chart.map(e => [e.t.split(':')[0], e.map]), [['First', { 'b-abdomen': 3, 'b-hip-R': 2 }], ['Latest', { 'b-hip-R': 1 }]]);
   assert.equal(d.blocks[i + 2].p, 'Mild: Right buttock.');
   // the figures are really on the page: the severe red of the first chart and the mild yellow of the latest
-  const seen = await page.evaluate(() => { const cv = window.__cv, px = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let red = 0, yellow = 0; for (let i = 0; i < px.length; i += 4) { if (px[i] === 224 && px[i + 1] === 56 && px[i + 2] === 62) red++; if (px[i] === 255 && px[i + 1] === 201 && px[i + 2] === 77) yellow++; } return [red > 500, yellow > 300]; });
+  const seen = await page.evaluate(() => { const doc = window.__cv; let red = 0, yellow = 0;   // a document is now a set of pages: look on each
+    for (let n = 0; n < doc.count; n++) { const cv = doc.page(n), px = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; for (let i = 0; i < px.length; i += 4) { if (px[i] === 224 && px[i + 1] === 56 && px[i + 2] === 62) red++; if (px[i] === 255 && px[i + 1] === 201 && px[i + 2] === 77) yellow++; } }
+    return [red > 500, yellow > 300]; });
   assert.deepEqual(seen, [true, true]);
   // a chart log of the wrong shape from a file or the cloud
   assert.deepEqual(await page.evaluate(() => tidy('clients', { id: 'x', name: 'A', mapLog: [{ at: 'x', map: { 'f-head': 9, '<b>': 1, 'f-neck': 2 } }, { at: '2026-01-01' }, 'junk'] }).mapLog), [{ at: '', map: { 'f-neck': 2 } }]);

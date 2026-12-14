@@ -62,8 +62,17 @@ const FAKE_FILES = () => {
     async deleteFile(o) { const f = files(), k = o.directory + '/' + o.path; if (!(k in f)) throw new Error('File does not exist'); delete f[k]; put(f); },
   } } };
 };
+// Adds a stand-in for Capacitor's Share plugin to FAKE_FILES (pass both, in this order): what was handed to the share
+// menu is kept in localStorage under fakeShare. Set localStorage fakeShareCancel to '1' to play a cancelled share.
+const FAKE_SHARE = () => {
+  window.Capacitor.Plugins.Share = { async share(o) {
+    const L = JSON.parse(localStorage.getItem('fakeShare') || '[]'); L.push({ title: o.title, files: o.files }); localStorage.setItem('fakeShare', JSON.stringify(L));
+    if (localStorage.getItem('fakeShareCancel')) throw new Error('Share canceled');
+    return {};
+  } };
+};
 const fakeFiles = page => page.evaluate(() => JSON.parse(localStorage.getItem('fakeFS') || '{}'));
 
 const fakeServer = page => page.evaluate(() => JSON.parse(localStorage.getItem('fakeServer') || '{}'));
 
-module.exports = { ROOT, APP, SITE, FAKE, CLOUD_CONFIG, getBrowser, closeBrowser, openApp, signUp, startDemo, fakeServer, FAKE_FILES, fakeFiles };
+module.exports = { ROOT, APP, SITE, FAKE, CLOUD_CONFIG, getBrowser, closeBrowser, openApp, signUp, startDemo, fakeServer, FAKE_FILES, FAKE_SHARE, fakeFiles };

@@ -364,14 +364,14 @@ test('dates, clock and first day of the week: from the phone and the country on 
 test('the spreadsheet export uses semicolons and decimal commas where the phone writes numbers that way', async () => {
   const fr = await old({}, { locale: 'fr-FR' });
   const a = (await fr.page.evaluate(() => csvText())).split('\r\n');
-  assert.equal(a[0].split(';').length, 18, 'semicolons between the columns');
+  assert.equal(a[0].split(';').length, 19, 'semicolons between the columns');
   assert.match(a.find(l => l.includes('2026-01-12')), /;Done;45;33,333;9,9999;23,333\d*;0;/, 'decimals with a comma');
   assert.match(a.find(l => l.startsWith('Expense')), /;-12,5;/);
   assert.match(a.find(l => l.includes('2026-01-10')), /;Maya Khoury;71 230 914;/);
   await fr.ctx.close();
   const gb = await old();
   const b = (await gb.page.evaluate(() => csvText())).split('\r\n');
-  assert.equal(b[0].split(',').length, 18);
+  assert.equal(b[0].split(',').length, 19);
   assert.match(b.find(l => l.includes('2026-01-12')), /,Done,45,33\.333,9\.9999,23\.333\d*,0,/, 'unchanged where numbers are written with a point');
   assert.deepEqual([...fr.errors, ...gb.errors], []);
   await gb.ctx.close();
