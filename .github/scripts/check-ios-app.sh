@@ -36,7 +36,8 @@ grep -q "C617.1" "$M" && grep -q "CA92.1" "$M" || fail "The privacy manifest los
 
 # The web app and its plugins
 [ -f "$APP/public/index.html" ] || fail "The web app (www) is not inside the app."
-grep -q "PD_BUILD" "$APP/public/build.js" 2>/dev/null || fail "build.js (the version shown in Settings) is not inside the app."
+grep -q "PD_BUILD={version:\"$VERSION\",build:$BUILD}" "$APP/public/build.js" 2>/dev/null \
+  || fail "build.js inside the app does not carry this build's version and number (shown in Settings)."
 for c in AppPlugin FilesystemPlugin SharePlugin LocalNotificationsPlugin PurchasesPlugin; do
   grep -q "\"$c\"" "$APP/capacitor.config.json" || fail "The plugin $c is missing from the app."
 done

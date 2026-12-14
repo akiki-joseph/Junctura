@@ -116,7 +116,8 @@ jobs:
           grep -E 'versionCode|versionName' android/app/build.gradle
           grep -q "versionCode ${{ github.run_number }}" android/app/build.gradle
           grep -q "versionName \"$APP_VERSION\"" android/app/build.gradle
-          grep -q 'PD_BUILD' android/app/src/main/assets/public/build.js
+          grep -q "PD_BUILD={version:\"$APP_VERSION\",build:${{ github.run_number }}}" android/app/src/main/assets/public/build.js \
+            || { echo "::error::build.js inside the app does not carry this build's version and number."; exit 1; }
 
       # ---------- direct: Junctura.apk, signed with the key the installed app already has ----------
       - name: Signing key (the same key on every build, so updates install over the old app and keep its data)
