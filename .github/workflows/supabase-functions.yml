@@ -1,7 +1,8 @@
 name: Deploy the server functions
 
-# Puts supabase/functions on the Supabase project: send-reminders (automatic WhatsApp reminders)
-# and revenuecat-webhook (marks accounts Pro when the store says they paid).
+# Puts supabase/functions on the Supabase project: send-reminders (automatic WhatsApp reminders),
+# revenuecat-webhook (marks accounts Pro when the store says they paid) and sync-plan (the app's
+# "check my subscription now").
 # Needs the SUPABASE_ACCESS_TOKEN secret (Supabase → Account → Access Tokens).
 on:
   push:
@@ -30,3 +31,5 @@ jobs:
         run: |
           supabase functions deploy send-reminders --project-ref "$PROJECT" --no-verify-jwt
           supabase functions deploy revenuecat-webhook --project-ref "$PROJECT" --no-verify-jwt
+          # sync-plan is called by the app for the signed-in user, so Supabase checks the sign-in first
+          supabase functions deploy sync-plan --project-ref "$PROJECT"

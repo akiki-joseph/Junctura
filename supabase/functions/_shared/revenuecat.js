@@ -1,41 +1,162 @@
-// RevenueCat → Junctura: when the store reports a purchase, renewal, cancellation or expiry,
-// set the account's plan in profiles. The app signs in to RevenueCat with the Supabase user id,
-// so app_user_id is the account. Kept free of Deno APIs so tests run it in Node.
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const GRANT = ['INITIAL_PURCHASE', 'RENEWAL', 'PRODUCT_CHANGE', 'UNCANCELLATION', 'NON_RENEWING_PURCHASE', 'SUBSCRIPTION_EXTENDED', 'TEMPORARY_ENTITLEMENT_GRANT'];
-const KEEP_UNTIL = ['CANCELLATION', 'BILLING_ISSUE'];   // still Pro until the paid period ends
+// RevenueCat → Junctura: keeps each account's plan in step with its store subscription.
+// The app signs in to RevenueCat with the Supabase user id, so RevenueCat's app_user_id is the account.
+//   handleWebhook: RevenueCat calls it after every purchase, renewal, cancellation, refund and expiry.
+//   syncPlan:      the app calls it after a purchase or restore, and once when it starts.
+// Both write through the database function apply_store_event (supabase/schema.sql), which ignores
+// late or repeated events, never touches Pro given by hand and never stores Pro without an end date.
+// With the REVENUECAT_API_KEY secret set, both ask RevenueCat for the subscription as it is right now
+// instead of trusting one event. Kept free of Deno APIs so tests run it in Node.
+import { sameSecret } from './secret.js';
 
-const accounts = ev => [...new Set([ev.app_user_id, ev.original_app_user_id, ...(ev.aliases || [])].filter(x => UUID.test(String(x || ''))))];
-const until = ev => (ev.expiration_at_ms ? new Date(Number(ev.expiration_at_ms)).toISOString() : null);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// the event types that say until when the account has paid access
+const PAID_UNTIL = ['INITIAL_PURCHASE', 'RENEWAL', 'PRODUCT_CHANGE', 'UNCANCELLATION', 'NON_RENEWING_PURCHASE', 'SUBSCRIPTION_EXTENDED',
+  'REFUND_REVERSED', 'CANCELLATION', 'BILLING_ISSUE', 'EXPIRATION'];
+const NO_ENTITLEMENT_LIST = ['TRANSFER', 'TEMPORARY_ENTITLEMENT_GRANT'];   // these events do not name the entitlement
+const DAY = 864e5;
+const PROFILE = ['plan', 'trial_ends', 'pro_until', 'pro_source', 'store'];
+
+const uuids = list => [...new Set((list || []).map(x => String(x || '').toLowerCase()).filter(x => UUID.test(x)))];
+const iso = ms => (Number(ms) > 0 ? new Date(Number(ms)).toISOString() : null);
+const pick = row => Object.fromEntries(PROFILE.map(k => [k, row && row[k] !== undefined ? row[k] : null]));
+const sandboxAllowed = env => env('REVENUECAT_SANDBOX') === 'allow';
+
+function database({ env, fetch }) {
+  const url = env('SUPABASE_URL'), key = env('SUPABASE_SERVICE_ROLE_KEY');
+  const headers = { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' };
+  return {
+    ready: !!(url && key),
+    // one store event for one account; returns { applied, reason, released_until, plan, trial_ends, pro_until, pro_source, store }
+    async apply(user, type, until, eventMs, store) {
+      const r = await fetch(`${url}/rest/v1/rpc/apply_store_event`, { method: 'POST', headers,
+        body: JSON.stringify({ p_user: user, p_type: type, p_until: until, p_event_ms: eventMs, p_store: store }) });
+      if (!r.ok) throw new Error('apply_store_event failed: ' + r.status);
+      return r.json();
+    },
+    async profile(user) {
+      // the second list is for a database that does not have the newer columns yet
+      for (const cols of [PROFILE.join(','), 'plan,trial_ends,pro_until']) {
+        const r = await fetch(`${url}/rest/v1/profiles?id=eq.${user}&select=${cols}`, { headers });
+        if (r.ok) return (await r.json())[0] || null;
+      }
+      throw new Error('profiles could not be read');
+    },
+  };
+}
+
+// What RevenueCat's "get customer" answer says about the entitlement:
+//   { until, store, eventMs }  until = when access ends (may be in the past)
+//   null                       nothing to go by (never bought, a test purchase, or no end date)
+export function readSubscriber(body, { entitlement = 'pro', sandbox = false } = {}) {
+  const sub = body && body.subscriber;
+  const e = sub && sub.entitlements && sub.entitlements[entitlement];
+  if (!e) return null;
+  const bought = (sub.subscriptions && sub.subscriptions[e.product_identifier]) || {};
+  if (bought.is_sandbox && !sandbox) return null;
+  const ends = [e.expires_date, e.grace_period_expires_date, bought.grace_period_expires_date].map(d => Date.parse(d || '')).filter(t => t > 0);
+  if (!ends.length) return null;
+  let until = Math.max(...ends);
+  const refunded = Date.parse(bought.refunded_at || '');
+  if (refunded > 0) until = Math.min(until, refunded);
+  return { until: new Date(until).toISOString(), store: bought.store || e.store || null, eventMs: Number(body.request_date_ms) || Date.parse(body.request_date || '') || Date.now() };
+}
+
+// Asks RevenueCat about one account. null when there is no key, RevenueCat cannot be reached, or it has nothing to go by.
+async function storeTruth({ env, fetch }, user) {
+  const key = env('REVENUECAT_API_KEY');
+  if (!key) return null;
+  try {
+    const r = await fetch(`https://api.revenuecat.com/v1/subscribers/${encodeURIComponent(user)}`, { headers: { Authorization: 'Bearer ' + key, Accept: 'application/json' } });
+    if (!r.ok) return null;
+    return readSubscriber(await r.json(), { entitlement: env('REVENUECAT_ENTITLEMENT') || 'pro', sandbox: sandboxAllowed(env) });
+  } catch (e) { return null; }
+}
+
+// until when this event says the account has paid access
+function paidUntil(ev) {
+  if (ev.type === 'BILLING_ISSUE') return iso(Math.max(Number(ev.expiration_at_ms) || 0, Number(ev.grace_period_expiration_at_ms) || 0));   // the store is still retrying the card
+  if (ev.type === 'TEMPORARY_ENTITLEMENT_GRANT') return iso(ev.expiration_at_ms || (Number(ev.event_timestamp_ms) || Date.now()) + DAY);     // RevenueCat grants at most 24 hours
+  return iso(ev.expiration_at_ms);
+}
 
 // returns { status, body } for the HTTP reply; RevenueCat retries anything but 200
 export async function handleWebhook({ env, fetch, authorization, payload }) {
   const secret = env('REVENUECAT_WEBHOOK_AUTH');
   if (!secret) return { status: 503, body: { error: 'REVENUECAT_WEBHOOK_AUTH is not set' } };
-  if (authorization !== secret && authorization !== 'Bearer ' + secret) return { status: 401, body: { error: 'Unauthorized' } };
+  const sent = String(authorization || '');
+  if (!(await sameSecret(sent, secret)) && !(await sameSecret(sent, 'Bearer ' + secret))) return { status: 401, body: { error: 'Unauthorized' } };
   const ev = payload && payload.event;
   if (!ev || !ev.type) return { status: 200, body: { ignored: 'no event' } };
-  const ent = env('REVENUECAT_ENTITLEMENT') || 'pro';
-  if (Array.isArray(ev.entitlement_ids) && !ev.entitlement_ids.includes(ent)) return { status: 200, body: { ignored: 'other entitlement' } };
-
-  const changes = [];   // [ids, patch]
-  if (GRANT.includes(ev.type)) changes.push([accounts(ev), { plan: 'pro', pro_until: until(ev) }]);
-  else if (KEEP_UNTIL.includes(ev.type)) changes.push([accounts(ev), { pro_until: until(ev) }]);
-  else if (ev.type === 'EXPIRATION') changes.push([accounts(ev), { plan: 'free', pro_until: until(ev) }]);
-  else if (ev.type === 'TRANSFER') {
-    // "Restore purchases" on another account moves the subscription there
-    changes.push([(ev.transferred_from || []).filter(x => UUID.test(x)), { plan: 'free' }]);
-    changes.push([(ev.transferred_to || []).filter(x => UUID.test(x)), { plan: 'pro', pro_until: until(ev) }]);
-  } else return { status: 200, body: { ignored: ev.type } };
-
-  const url = env('SUPABASE_URL'), key = env('SUPABASE_SERVICE_ROLE_KEY');
-  const headers = { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', Prefer: 'return=minimal' };
-  let updated = 0;
-  for (const [ids, patch] of changes) {
-    if (!ids.length) continue;
-    const r = await fetch(`${url}/rest/v1/profiles?id=in.(${ids.join(',')})`, { method: 'PATCH', headers, body: JSON.stringify(patch) });
-    if (!r.ok) return { status: 500, body: { error: 'profiles update failed: ' + r.status } };   // RevenueCat will retry
-    updated += ids.length;
+  if (![...PAID_UNTIL, ...NO_ENTITLEMENT_LIST].includes(ev.type)) return { status: 200, body: { ignored: ev.type } };
+  if (String(ev.environment || '').toUpperCase() === 'SANDBOX' && !sandboxAllowed(env)) return { status: 200, body: { ignored: 'sandbox (test purchase)' } };
+  if (!NO_ENTITLEMENT_LIST.includes(ev.type)) {
+    const ent = env('REVENUECAT_ENTITLEMENT') || 'pro';
+    const named = Array.isArray(ev.entitlement_ids) ? ev.entitlement_ids : ev.entitlement_id ? [ev.entitlement_id] : [];
+    if (!named.includes(ent)) return { status: 200, body: { ignored: 'other entitlement' } };
   }
-  return { status: 200, body: { type: ev.type, updated } };
+  const db = database({ env, fetch });
+  if (!db.ready) return { status: 500, body: { error: 'SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is missing' } };
+
+  const eventMs = Number(ev.event_timestamp_ms) || null, store = ev.store || null;
+  const results = [];
+  // the account as RevenueCat sees it right now when it can be asked, otherwise what the event says
+  const apply = async (user, type, until) => {
+    const truth = await storeTruth({ env, fetch }, user);
+    if (truth) results.push(await db.apply(user, 'SYNC', truth.until, truth.eventMs, truth.store));
+    else if (until || type !== 'TRANSFER') results.push(await db.apply(user, type, until, eventMs, store));
+    else results.push({ applied: false, reason: 'the transferred subscription has no known end date' });
+  };
+  try {
+    if (ev.type === 'TRANSFER') {
+      // "Restore purchases" on another account moves the subscription there. The event carries no
+      // end date: the account that loses the subscription hands over the date it had.
+      let handed = 0;
+      for (const user of uuids(ev.transferred_from)) {
+        const r = await db.apply(user, 'TRANSFER', null, eventMs, store);
+        results.push(r);
+        handed = Math.max(handed, Date.parse(r.released_until || '') || 0);
+      }
+      for (const user of uuids(ev.transferred_to)) await apply(user, 'TRANSFER', handed > Date.now() ? iso(handed) : null);
+    } else {
+      const type = ev.type === 'CANCELLATION' && ev.cancel_reason === 'CUSTOMER_SUPPORT' ? 'REFUND' : ev.type;   // refunded: access ends now
+      for (const user of uuids([ev.app_user_id, ev.original_app_user_id, ...(ev.aliases || [])])) await apply(user, type, paidUntil(ev));
+    }
+  } catch (e) {
+    return { status: 500, body: { error: String(e.message || e) } };   // RevenueCat will retry
+  }
+  const body = { type: ev.type, updated: results.filter(r => r && r.applied).length };
+  const notes = [...new Set(results.filter(r => r && !r.applied && r.reason).map(r => r.reason))];
+  if (!results.length) notes.push('no Junctura account in the event');
+  if (notes.length) body.notes = notes;
+  return { status: 200, body };
+}
+
+// The app's "check my subscription now". authorization is the signed-in user's own token; the
+// account is read from it (never from the request body). Returns the account's plan fields.
+export async function syncPlan({ env, fetch, authorization }) {
+  const url = env('SUPABASE_URL');
+  const token = String(authorization || '').replace(/^Bearer\s+/i, '').trim();
+  const db = database({ env, fetch });
+  if (!db.ready) return { status: 500, body: { error: 'SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is missing' } };
+  if (!token) return { status: 401, body: { error: 'Not signed in' } };
+  let user = '';
+  try {
+    const who = await fetch(`${url}/auth/v1/user`, { headers: { apikey: env('SUPABASE_ANON_KEY') || env('SUPABASE_SERVICE_ROLE_KEY'), Authorization: 'Bearer ' + token } });
+    if (who.ok) user = String((await who.json()).id || '').toLowerCase();
+  } catch (e) { /* treated as not signed in */ }
+  if (!UUID.test(user)) return { status: 401, body: { error: 'Not signed in' } };
+  try {
+    const truth = await storeTruth({ env, fetch }, user);
+    if (truth) {
+      try {
+        const r = await db.apply(user, 'SYNC', truth.until, truth.eventMs, truth.store);
+        if (r && r.plan) return { status: 200, body: pick(r) };
+      } catch (e) { /* the database has no apply_store_event yet: answer with the plan as it is */ }
+    }
+    const row = await db.profile(user);
+    if (!row) return { status: 404, body: { error: 'No profile for this account' } };
+    return { status: 200, body: pick(row) };
+  } catch (e) {
+    return { status: 500, body: { error: String(e.message || e) } };
+  }
 }

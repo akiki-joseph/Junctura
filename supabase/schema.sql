@@ -120,9 +120,134 @@ grant execute on function public.get_shared_program(text) to anon, authenticated
 grant execute on function public.mark_program_done(text, date, int[]) to anon, authenticated;
 
 -- ---------------------------------------------------------------------------------------------
--- Paid plans. The store webhook (supabase/functions/revenuecat-webhook) sets plan and pro_until;
--- the app only reads them. plan 'pro' with no pro_until is Pro with no end date (given by hand).
+-- Paid plans. Only the server writes them; the app only reads them.
+--   plan           'trial', 'free' or 'pro'
+--   pro_until      when Pro ends (empty = no end date, only for Pro given by hand)
+--   pro_source     'manual' = Pro given by the owner (public.give_pro), 'store' = a paid subscription
+--   store          'play' or 'app_store': where the subscription was bought
+--   plan_event_ms  time of the newest store event applied, so a late or repeated event changes nothing
+-- Store events (supabase/functions/revenuecat-webhook and sync-plan) go through apply_store_event().
 alter table public.profiles add column if not exists pro_until timestamptz;
+alter table public.profiles add column if not exists pro_source text;
+alter table public.profiles add column if not exists store text;
+alter table public.profiles add column if not exists plan_event_ms bigint;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'profiles_pro_source_ok') then
+    alter table public.profiles add constraint profiles_pro_source_ok check (pro_source is null or pro_source in ('manual', 'store'));
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'profiles_store_ok') then
+    alter table public.profiles add constraint profiles_store_ok check (store is null or store in ('play', 'app_store'));
+  end if;
+end $$;
+
+-- Keeps the two kinds of Pro apart whoever writes the row: Pro with no end date, or with no source
+-- named, was given by hand (a store subscription always has an end date and says 'store').
+create or replace function public.profile_plan_guard() returns trigger
+language plpgsql as $$
+begin
+  if new.plan = 'pro' then
+    if new.pro_source is null or new.pro_until is null then new.pro_source := 'manual'; end if;
+  else
+    new.pro_source := null;
+  end if;
+  return new;
+end $$;
+drop trigger if exists profiles_plan_guard on public.profiles;
+create trigger profiles_plan_guard before insert or update on public.profiles
+  for each row execute function public.profile_plan_guard();
+-- accounts that already had Pro before these columns existed were all given it by hand
+update public.profiles set pro_source = 'manual' where plan = 'pro' and pro_source is null;
+
+-- For the owner, in the SQL Editor:   select public.give_pro('someone@example.com');
+-- or with an end date:                select public.give_pro('someone@example.com', '2027-12-31');
+-- Store events never change Pro given this way while it lasts.
+create or replace function public.give_pro(p_email text, p_until timestamptz default null) returns text
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  update public.profiles set plan = 'pro', pro_until = p_until, pro_source = 'manual'
+   where id in (select u.id from auth.users u where lower(u.email) = lower(trim(p_email)));
+  get diagnostics n = row_count;
+  if n = 0 then return 'No account uses the email ' || coalesce(trim(p_email), '') || '. Nothing changed.'; end if;
+  return 'Pro given to ' || trim(p_email) || case when p_until is null then ', with no end date.' else ', until ' || to_char(p_until, 'YYYY-MM-DD') || '.' end;
+end $$;
+revoke all on function public.give_pro(text, timestamptz) from public, anon, authenticated;
+
+-- One store event for one account. p_type is RevenueCat's event type, or 'REFUND' (a refunded
+-- purchase), or 'SYNC' (the subscription as RevenueCat reports it right now; p_until empty = none).
+-- p_until is when the paid access ends. Returns what was done and the account's plan afterwards.
+--   * an event older than the newest one already applied changes nothing
+--   * Pro given by hand is never touched while it lasts
+--   * a store event never leaves Pro without an end date
+--   * when the subscription ends the account goes back to its trial if that is still running
+create or replace function public.apply_store_event(p_user uuid, p_type text, p_until timestamptz, p_event_ms bigint, p_store text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  p public.profiles%rowtype;
+  v_now timestamptz := now();
+  v_until timestamptz := p_until;
+  v_store text := case upper(coalesce(p_store, '')) when 'PLAY_STORE' then 'play' when 'PLAY' then 'play'
+                    when 'APP_STORE' then 'app_store' when 'MAC_APP_STORE' then 'app_store' else null end;
+  v_paid boolean;            -- the account is Pro through the store right now
+  v_end boolean := false;    -- this event ends the store's Pro
+  v_applied boolean := false;
+  v_reason text;
+  v_released timestamptz;
+begin
+  select * into p from public.profiles where id = p_user for update;
+  if not found then return jsonb_build_object('applied', false, 'reason', 'no such account'); end if;
+  v_paid := p.plan = 'pro' and p.pro_source = 'store';
+
+  if p.plan = 'pro' and p.pro_source = 'manual' and (p.pro_until is null or p.pro_until > v_now) then
+    v_reason := 'Pro given by hand';
+  elsif p_event_ms is not null and p.plan_event_ms is not null and p_event_ms < p.plan_event_ms then
+    v_reason := 'older than the newest event';
+  elsif p_type in ('INITIAL_PURCHASE', 'RENEWAL', 'PRODUCT_CHANGE', 'UNCANCELLATION', 'NON_RENEWING_PURCHASE', 'SUBSCRIPTION_EXTENDED',
+                   'REFUND_REVERSED', 'TEMPORARY_ENTITLEMENT_GRANT', 'CANCELLATION', 'BILLING_ISSUE', 'TRANSFER', 'SYNC') then
+    -- a cancelled subscription, a failed payment or a short stand-in grant never shortens what is already paid
+    if p_type in ('CANCELLATION', 'BILLING_ISSUE', 'TEMPORARY_ENTITLEMENT_GRANT') and v_paid and p.pro_until > coalesce(v_until, v_now) then
+      v_until := p.pro_until;
+    end if;
+    if v_until is null and p_type in ('SYNC', 'TRANSFER') then v_end := true;           -- no subscription (any more) on this account
+    elsif v_until is null then v_reason := 'the event has no end date';
+    elsif v_until <= v_now then v_end := true;
+    else
+      update public.profiles set plan = 'pro', pro_until = v_until, pro_source = 'store',
+             store = case when p_store is null then store else v_store end,
+             plan_event_ms = coalesce(p_event_ms, plan_event_ms)
+       where id = p_user;
+      v_applied := true;
+    end if;
+  elsif p_type = 'REFUND' then v_end := true; v_until := v_now;
+  elsif p_type = 'EXPIRATION' then
+    -- an expiry notice for a period that a newer purchase already extends (resubscribed, or a second subscription)
+    if v_paid and p_until is not null and p.pro_until > v_now and p.pro_until > p_until + interval '1 hour' then
+      v_reason := 'a later purchase covers the account';
+    else v_end := true; end if;
+  else
+    v_reason := 'not a plan event';
+  end if;
+
+  if v_end then
+    if v_paid then
+      v_released := p.pro_until;
+      update public.profiles set plan = case when trial_ends > v_now then 'trial' else 'free' end,
+             pro_until = least(coalesce(v_until, v_now), v_now, pro_until), pro_source = null,
+             plan_event_ms = coalesce(p_event_ms, plan_event_ms)
+       where id = p_user;
+      v_applied := true;
+    else
+      -- nothing to end; remember the moment, so an older purchase event arriving late cannot bring Pro back
+      update public.profiles set plan_event_ms = coalesce(p_event_ms, plan_event_ms) where id = p_user;
+      v_reason := 'no store subscription to end';
+    end if;
+  end if;
+
+  select * into p from public.profiles where id = p_user;
+  return jsonb_build_object('applied', v_applied, 'reason', v_reason, 'released_until', v_released,
+    'plan', p.plan, 'trial_ends', p.trial_ends, 'pro_until', p.pro_until, 'pro_source', p.pro_source, 'store', p.store);
+end $$;
+revoke all on function public.apply_store_event(uuid, text, timestamptz, bigint, text) from public, anon, authenticated;
 
 create or replace function public.has_pro(p_user uuid) returns boolean
 language sql stable security definer set search_path = public as $$
@@ -210,6 +335,7 @@ do $$ begin
   if exists (select 1 from pg_roles where rolname = 'service_role') then
     grant execute on function public.due_reminders(timestamptz, int) to service_role;
     grant execute on function public.has_pro(uuid) to service_role;
+    grant execute on function public.apply_store_event(uuid, text, timestamptz, bigint, text) to service_role;
     grant select, insert, update, delete on public.reminder_log to service_role;
   end if;
 end $$;
