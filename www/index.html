@@ -890,6 +890,8 @@ const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+// the day of a saved moment as the phone's clock had it (cutting the first ten letters would give the day in London)
+const isoDay=iso=>{const d=new Date(iso||NaN);return isNaN(d)?String(iso||'').slice(0,10):ymd(d)};
 const pd=s=>{const[y,m,d]=String(s||'').split('-').map(Number);return new Date(y,m-1,d||1)};
 const addDays=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return ymd(d)};
 const addMonths=(ym,n)=>{const d=pd(ym+'-01');d.setMonth(d.getMonth()+n);return ymd(d).slice(0,7)};
@@ -1023,8 +1025,19 @@ const ic=(n,s=20)=>`<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 2
 
 /* ================= theme ================= */
 function applyTheme(){const t=S.settings.theme;if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;else delete document.documentElement.dataset.theme;
-  // status bar icons: light on the dark theme, dark on the light one
-  const SB=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.SystemBars;if(SB){const dark=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);try{SB.setStyle({style:dark?'DARK':'LIGHT'})}catch(e){}}}
+  BAR='';barStyle()}
+// The phone's clock and battery are drawn over the top of the app: light ones on a dark screen, dark ones on a light one.
+// Dark screens are the dark theme and, in either theme, the PIN screen (also when it asks for a new PIN) and the sign-in screen.
+let BAR='';
+function barStyle(){
+  const SB=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.SystemBars;if(!SB||!SB.setStyle)return;
+  const t=document.documentElement.dataset.theme,lock=$('#lock-root'),auth=$('#auth-root');
+  const dark=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches)||!!(lock&&lock.firstChild)||!!(auth&&!auth.hidden);
+  const style=dark?'DARK':'LIGHT';if(style===BAR)return;BAR=style;
+  try{const r=SB.setStyle({style});if(r&&r.catch)r.catch(()=>{})}catch(e){}
+}
+try{new MutationObserver(barStyle).observe($('#lock-root'),{childList:true});new MutationObserver(barStyle).observe($('#auth-root'),{attributes:true,attributeFilter:['hidden']});
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change',barStyle)}catch(e){}
 
 /* ================= stats ================= */
 function stats(from,to){
@@ -1127,7 +1140,7 @@ function draw(){
   </nav>
   <main class="main"><div class="wrap"><div id="alerts">${alertsHtml()}</div>${body}</div></main>`;
   if(r.tab==='calendar')mountCal();
-  fitText('.hero-stats b,.kpi .v');
+  fitText('.hero-stats b,.kpi .v');fitText('.dial-center b',15);
   if(window.PhysioAnim)PhysioAnim.watch($('#app'));
   document.querySelectorAll('.adh[id^="adh-"]').forEach(b=>progAdherence(b.id.slice(4)));
 }
@@ -2245,7 +2258,7 @@ function csvText(comma=csvComma(),clin=false){
   const CL=['Diagnosis','Session no.','Pain (0-10)','Treatment note','Note signed','Measure','Value','Consent signed'];
   const rows=[clin?head.concat(CL):head],used=new Set();
   const planAt=(c,d)=>{const P=[...(c.plan?[c.plan]:[]),...(c.planHistory||[])].find(p=>(p.start||'0')<=d&&(p.status!=='discharged'||!p.dischargedAt||d<=p.dischargedAt));return(P&&P.diag)||c.condition||''};
-  const noteCols=(c,n,d)=>[planAt(c,d),n&&n.sn?+n.sn:'',n&&n.pain!==''&&n.pain!=null?+n.pain:'',n?[n.text,...(n.add||[]).map(a=>'Addendum: '+a.text)].filter(Boolean).join('\n'):'',n?(n.signedAt?String(n.signedAt).slice(0,10):'No'):'','','',(c.consent&&c.consent.at)||''];
+  const noteCols=(c,n,d)=>[planAt(c,d),n&&n.sn?+n.sn:'',n&&n.pain!==''&&n.pain!=null?+n.pain:'',n?[n.text,...(n.add||[]).map(a=>'Addendum: '+a.text)].filter(Boolean).join('\n'):'',n?(n.signedAt?isoDay(n.signedAt):'No'):'','','',(c.consent&&c.consent.at)||''];
   const live=S.notes.filter(n=>!n.void);
   S.appts.slice().sort(byTime).forEach(a=>{const c=getClient(a.clientId)||{};const inc=countsIncome(a);
     const pl=getPlace(a.placeId),v=invOf(a);
@@ -3560,7 +3573,7 @@ function invDoc(v){
   return{title:paidAll&&!v.void?'RECEIPT':'INVOICE',number:v.no,
     left:[['BILLED TO',v.name],...(formal&&addr?[['ADDRESS',addr]]:[]),['PHONE',v.phone||'–']],right:[['DATE',D(v.date)],['SESSIONS',String(v.lines.length)]],
     blocks:[{table:{cols:['DATE','DESCRIPTION','AMOUNT'],rows:v.lines.map(l=>[D(l.date),l.text,m(l.amount)]),totals:[...totalRows,...(paid&&!paidAll?[['Paid',m(paid)],['Balance due',m(total-paid),1]]:[])]}},
-      ...(v.void?[{stamp:{t:'VOID',col:'#c0392b'}},{p:'This invoice was cancelled'+(v.void.at?' on '+D(String(v.void.at).slice(0,10)):'')+' and is not to be paid.'}]
+      ...(v.void?[{stamp:{t:'VOID',col:'#c0392b'}},{p:'This invoice was cancelled'+(v.void.at?' on '+D(isoDay(v.void.at)):'')+' and is not to be paid.'}]
         :paidAll?[{stamp:{t:'PAID',col:'#11845a'}},{p:'Paid by '+((v.methods||[]).join(', ')||'Cash')+'.'}]:[{p:'Please settle the balance at your next session or by transfer. Thank you.'}])],
     sign:true};
 }

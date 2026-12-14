@@ -11,9 +11,10 @@ after(closeBrowser);
 // o.notif: what the phone says about notifications ('granted', 'denied' or 'prompt' = not asked yet).
 const PHONE = o => {
   const L = {};
-  const P = window.__phone = { asked: 0, calAsked: 0, minimized: 0, scheduled: null, notif: o.notif || 'granted', answer: o.answer || 'granted',
+  const P = window.__phone = { asked: 0, calAsked: 0, minimized: 0, scheduled: null, bars: [], notif: o.notif || 'granted', answer: o.answer || 'granted',
     emit: (n, e) => (L[n] || []).slice().forEach(f => f(e)), count: n => (L[n] || []).length };
   const Plugins = {
+    SystemBars: { setStyle: async o => { P.bars.push(o.style); } },
     App: { addListener: (n, f) => { (L[n] = L[n] || []).push(f); return Promise.resolve({ remove: () => { L[n] = L[n].filter(x => x !== f); } }); }, getLaunchUrl: async () => null },
     LocalNotifications: { getPending: async () => ({ notifications: [] }), cancel: async () => {}, checkPermissions: async () => ({ display: P.notif }),
       requestPermissions: async () => { P.asked++; if (P.notif === 'prompt') P.notif = P.answer; return { display: P.notif }; },
@@ -305,6 +306,30 @@ test('Android Back: sheets close first, other screens go back, and on Today it l
   await ctx.close();
 });
 
+test('the phone’s clock and battery are light on dark screens (dark theme, PIN screen) and dark on light ones', async () => {
+  const { page, errors, ctx } = await phone({ platform: 'ios', demo: true });
+  await page.emulateMedia({ colorScheme: 'light' });
+  const last = () => page.evaluate(() => __phone.bars[__phone.bars.length - 1]);
+  await page.evaluate(() => applyTheme());
+  assert.equal(await last(), 'LIGHT');
+  await page.evaluate(async () => { S.settings.pinHash = await hashPin('1234'); save(); lockNow(); }); await page.waitForTimeout(300);
+  assert.equal(await last(), 'DARK', 'the PIN screen is dark in both themes');
+  for (const k of '1234') await page.click(`#lock-root .pad [data-k="${k}"]`);
+  await page.waitForTimeout(500);
+  assert.equal(await last(), 'LIGHT');
+  await page.evaluate(() => { S.settings.theme = 'dark'; applyTheme(); });
+  assert.equal(await last(), 'DARK');
+  await page.evaluate(() => { S.settings.theme = 'auto'; applyTheme(); });
+  assert.equal(await last(), 'LIGHT');
+  await page.emulateMedia({ colorScheme: 'dark' }); await page.waitForTimeout(200);
+  assert.equal(await last(), 'DARK', 'follows the phone when the phone changes');
+  // Today's dial: its words are never cut ("Nothing boo…")
+  await page.evaluate(() => { S.appts = []; save(); go('today'); render(); });
+  assert.deepEqual(await page.evaluate(() => { const b = document.querySelector('.dial-center b'); return [b.textContent, b.scrollWidth <= b.clientWidth]; }), ['Nothing booked', true]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test('a sheet is a dialog: it takes the focus, is named by its heading, keeps Tab inside, and the page behind is out of reach', async () => {
   const { page, errors, ctx } = await openApp();
   await startDemo(page);
@@ -387,7 +412,7 @@ test('iPhone: the app’s text follows the text size chosen on the phone, up to 
 test('figures in the small tiles are never broken over two lines: the type shrinks to fit', async () => {
   const { page, errors, ctx } = await openApp();
   await startDemo(page);
-  const tiles = () => page.evaluate(() => [...document.querySelectorAll('.hero-stats b,.kpi .v')].map(e => ({ t: e.textContent, lines: Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)), cut: e.scrollWidth > e.clientWidth, px: parseFloat(getComputedStyle(e).fontSize) })));
+  const tiles = () => page.evaluate(() => [...document.querySelectorAll('.hero-stats b,.kpi .v')].map(e => ({ t: e.textContent, lines: Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)), cut: e.scrollWidth > e.clientWidth, px: parseFloat(getComputedStyle(e).fontSize), full: e.matches('.kpi .v') ? 26 : 19 })));
   let T = await tiles();
   assert.ok(T.length >= 7);
   assert.deepEqual(T.filter(x => x.lines > 1 || x.cut), []);
@@ -395,7 +420,8 @@ test('figures in the small tiles are never broken over two lines: the type shrin
   await page.evaluate(() => { S.settings.currencyCode = 'LBP'; S.settings.country = 'LB'; for (const a of S.appts) a.price = 2750000; save(); render(); });
   T = await tiles();
   assert.deepEqual(T.filter(x => x.lines > 1 || x.cut).map(x => x.t), []);
-  assert.ok(T.some(x => x.px < 19), 'long figures were made smaller');
+  assert.ok(T.some(x => x.px < x.full), 'long figures were made smaller');
+  assert.ok(T.every(x => x.px >= 10), 'but stay readable');
   assert.deepEqual(errors, []);
   await ctx.close();
 });
