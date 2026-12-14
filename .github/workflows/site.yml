@@ -5,7 +5,7 @@ name: Publish the Junctura website
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'www/anim.js', 'www/exercises.js', 'www/config.js', 'www/fonts/**', '.github/workflows/site.yml']
+    paths: ['site/**', 'www/anim.js', 'www/exercises.js', 'www/exercises.*.js', 'www/config.js', 'www/fonts/**', '.github/workflows/site.yml']
   workflow_dispatch:
 
 permissions:
@@ -29,6 +29,15 @@ jobs:
           mkdir -p _site
           cp -r site/. _site/
           cp www/anim.js www/exercises.js www/config.js _site/
+          # Translated exercise catalogues (exercises.fr.js, exercises.ar.js…), from site/ or www/, when there are any.
+          # The client page loads one only if exercise-langs.js lists its language, so the list is written from the files found.
+          for f in www/exercises.??.js; do if [ -f "$f" ]; then cp "$f" _site/; fi; done
+          langs=""
+          for f in _site/exercises.??.js; do
+            if [ -f "$f" ]; then l="${f#_site/exercises.}"; langs="${langs:+$langs,}\"${l%.js}\""; fi
+          done
+          echo "window.EX_LANGS=[${langs}];" > _site/exercise-langs.js
+          cat _site/exercise-langs.js
           mkdir -p _site/fonts && cp www/fonts/*.woff2 _site/fonts/
           touch _site/.nojekyll
           ls -R _site | head -40

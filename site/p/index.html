@@ -29,7 +29,7 @@
   --shadow:0 1px 2px rgb(0 0 0/.3),0 12px 32px rgb(0 0 0/.35);color-scheme:dark}}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--text);font-family:var(--f-body);font-size:15.5px;line-height:1.5;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--f-body);font-size:15.5px;line-height:1.5;-webkit-tap-highlight-color:transparent;overflow-wrap:anywhere}
 body.lock{overflow:hidden}
 [hidden]{display:none!important}
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
@@ -69,20 +69,23 @@ a{color:inherit}
 main.wrap{padding-top:18px;padding-bottom:30px}
 .note{background:var(--surface);border-radius:20px;padding:14px 16px;box-shadow:var(--shadow);margin-bottom:16px;display:flex;gap:12px;align-items:flex-start}
 .note .ic{color:var(--primary);margin-top:2px}
-.note p{margin:0;white-space:pre-wrap}
+.note p{margin:0;white-space:pre-wrap;flex:1;min-width:0;overflow-wrap:anywhere}
+.direct{display:flex;gap:10px;align-items:flex-start;color:var(--muted);font-size:13.5px;margin:0 2px 14px}
+.direct .ic{width:17px;height:17px;margin-top:2px}
+.direct p{margin:0}
 .card{background:var(--surface);border-radius:24px;box-shadow:var(--shadow);overflow:hidden;margin-bottom:16px}
 .stage{position:relative;aspect-ratio:4/3;background:var(--fig-bg)}
 .stage .fig{position:absolute;inset:0}
 .stage .fig svg{width:100%;height:100%;display:block}
-.stage .num{position:absolute;top:12px;left:12px;background:var(--surface);color:var(--text);font-weight:800;font-size:12.5px;padding:4px 10px;border-radius:99px;box-shadow:var(--shadow)}
+.stage .num{position:absolute;top:12px;inset-inline-start:12px;background:var(--surface);color:var(--text);font-weight:800;font-size:12.5px;padding:4px 10px;border-radius:99px;box-shadow:var(--shadow)}
 .stage .cap{position:absolute;left:12px;right:12px;bottom:12px;display:flex;align-items:center;gap:10px}
 .step{background:rgb(20 21 27/.82);color:#fff;font-weight:700;font-size:13.5px;padding:6px 12px;border-radius:99px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);transition:background .25s}
 .step.hold{background:rgb(255 122 89/.92)}
-.stage .tools{margin-left:auto;display:flex;gap:6px}
+.stage .tools{margin-inline-start:auto;display:flex;gap:6px}
 .chipbtn{background:rgb(20 21 27/.72);color:#fff;font-weight:700;font-size:12.5px;padding:6px 11px;border-radius:99px;display:inline-flex;align-items:center;gap:5px}
 .chipbtn[aria-pressed="true"]{background:var(--primary);color:#fff}
 .chipbtn .ic{width:15px;height:15px}
-.done-badge{position:absolute;top:12px;right:12px;background:var(--mint);color:#08251a;font-weight:800;font-size:12.5px;padding:4px 10px;border-radius:99px;display:flex;gap:4px;align-items:center}
+.done-badge{position:absolute;top:12px;inset-inline-end:12px;background:var(--mint);color:#08251a;font-weight:800;font-size:12.5px;padding:4px 10px;border-radius:99px;display:flex;gap:4px;align-items:center}
 .done-badge .ic{width:15px;height:15px;stroke-width:3}
 .body{padding:16px 18px 18px}
 .body h2{font-family:var(--f-display);font-size:18px;font-weight:600;line-height:1.25;letter-spacing:-.01em;margin:0 0 10px}
@@ -90,6 +93,7 @@ main.wrap{padding-top:18px;padding-bottom:30px}
 .chip{background:var(--primary-soft);color:var(--primary);font-weight:700;font-size:13px;padding:5px 11px;border-radius:99px}
 .chip.alt{background:var(--sunk);color:var(--muted)}
 .cue{margin:0 0 10px;font-size:15.5px}
+.rxnote{margin:0 0 10px;font-size:14.5px;color:var(--muted);white-space:pre-wrap}
 .works{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:13.5px;margin:0 0 14px}
 .works i{width:10px;height:10px;border-radius:50%;background:var(--accent);flex:none}
 .mark{width:100%;min-height:48px;border-radius:15px;border:1.5px solid var(--line);font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px}
@@ -125,7 +129,8 @@ main.wrap{padding-top:18px;padding-bottom:30px}
 .play .info h2{font-family:var(--f-display);font-size:20px;font-weight:600;margin:0 0 6px;letter-spacing:-.01em}
 .play .info p{margin:0;color:var(--muted)}
 .counter{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:12px 20px 0}
-.counter .set{font-weight:700;color:var(--muted);font-size:14px}
+.counter .set{font-weight:700;color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+.counter .btn{flex:none;white-space:nowrap}
 .counter .big{font-family:var(--f-display);font-weight:700;font-size:54px;line-height:1;letter-spacing:-.03em}
 .counter .big small{font-size:22px;color:var(--muted);font-weight:600}
 .ctrl{display:flex;align-items:center;justify-content:center;gap:16px;padding:16px 20px max(18px,env(safe-area-inset-bottom))}
@@ -140,29 +145,39 @@ main.wrap{padding-top:18px;padding-bottom:30px}
 .rest h2{font-family:var(--f-display);font-size:24px;margin:8px 0 0}
 .rest p{color:var(--ink-muted);margin:0}
 .rest .btn{margin-top:14px;background:rgb(255 255 255/.1);color:#fff}
-.rest .next{display:flex;align-items:center;gap:12px;background:rgb(255 255 255/.06);border-radius:18px;padding:10px 14px;margin-top:10px;text-align:left}
+.rest .next{display:flex;align-items:center;gap:12px;background:rgb(255 255 255/.06);border-radius:18px;padding:10px 14px;margin-top:10px;text-align:start}
 .rest .next .mini{width:84px;aspect-ratio:4/3;border-radius:12px;overflow:hidden;background:var(--fig-bg)}
 .rest .next .mini svg{width:100%;height:100%;display:block}
 .exfig .mz{filter:drop-shadow(0 0 3px rgb(255 122 89/.55))}
 @media (prefers-reduced-motion:reduce){.play{animation:none}}
+/* right-to-left languages */
+[dir=rtl] .flip{transform:scaleX(-1)}
+[dir=rtl] .bars i.now{background:linear-gradient(270deg,var(--primary) var(--p,0%),var(--line) var(--p,0%))}
+html[lang=ar] *{letter-spacing:0!important}
 </style>
 </head>
 <body>
 <div id="app"><div class="msg wrap"><p>Loading your exercises…</p></div></div>
 <script src="../config.js"></script>
 <script src="../exercises.js"></script>
+<script src="../exercise-langs.js"></script>
 <script src="../anim.js"></script>
 <script>
 (function(){
 'use strict';
 /* Junctura · client exercise page.
-   Opened from a link the physiotherapist sends: #t=<token> loads the program from the cloud
+   Opened from a link the therapist sends: #t=<token> loads the program from the cloud
    (and keeps it up to date when the therapist changes it), #d=<data> carries the program in the
-   link itself. Nothing in the link part after # is ever sent to the web server. */
+   link itself. Nothing in the link part after # is ever sent to the web server.
+   Whatever arrives (from the link, from the cloud, from this phone's storage) is treated as untrusted:
+   clean() keeps only fields of the expected type and length, and every text is escaped before it is shown.
+   Languages: every visible string comes from T[lang]. The language is the one the therapist chose for
+   messages to clients (lang in the program), else the browser's, else English. Exercise names and cues
+   come from the English catalogue unless a translated catalogue (../exercises.<lang>.js) is published. */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CFG=window.PD_CONFIG||{};
-const EX={};for(const r of(window.EX_ALL||[]))EX[r[0]]=r;
+const EX={};for(const r of(Array.isArray(window.EX_ALL)?window.EX_ALL:[]))if(Array.isArray(r))EX[r[0]]=r;
 const A=window.PhysioAnim;
 const I={
   play:'<path d="M7 5v14l11-7z" fill="currentColor" stroke="none"/>',
@@ -178,106 +193,404 @@ const jmark=z=>`<svg width="${z}" height="${z}" viewBox="0 0 100 100" aria-hidde
 const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const dayKey=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 
-/* ---------- dose: "3 × 12", "2 x 30 s", "1 min", "10 reps" ---------- */
-function dose(s){const t=String(s||'').toLowerCase().replace(/[x*]/g,'×');let m;
-  if((m=t.match(/(\d+)\s*×\s*(\d+)\s*(s|sec|secs|seconds?|min|mins|minutes?)?\b/)))return m[3]?{sets:+m[1],secs:/^m/.test(m[3])?+m[2]*60:+m[2]}:{sets:+m[1],reps:+m[2]};
-  if((m=t.match(/(\d+)\s*(s|sec|secs|seconds?|min|mins|minutes?)\b/)))return{sets:1,secs:/^m/.test(m[2])?+m[1]*60:+m[1]};
-  if((m=t.match(/(\d+)\s*(reps?|times)/)))return{sets:1,reps:+m[1]};
-  return{sets:1,reps:10,free:true}}
-const doseLabel=d=>d.secs?`${d.sets>1?d.sets+' sets × ':''}${d.secs>=60&&d.secs%60===0?d.secs/60+' min':d.secs+' seconds'}`:`${d.sets>1?d.sets+' sets × ':''}${d.reps} reps`;
+/* ---------- words: one dictionary per language, every visible string comes from here ---------- */
+const LANGS=['en','ar','fr','es','de','pt'];
+const T={
+en:{
+  title:'Your home exercises',titleFor:'{name}’s home exercises',desc:'Your home exercise program, with each exercise shown step by step.',
+  loading:'Loading your exercises…',hi:'Hi {name},',yours:'your home exercises',from:'From {by}',
+  freq:{'every day':'Every day','twice a day':'Twice a day','3 times a day':'{3} times a day','every other day':'Every other day','3 times a week':'{3} times a week'},
+  today:'Today',allDone:'All done for today. Great work!',someDone:'{k} of {n} done today',tomorrow:'See you tomorrow.',
+  toGo:{one:'{n} exercise to go',other:'{n} exercises to go'},
+  start:'Start today’s exercises',again:'Do them again',cont:'Continue',done:'Done',doneToday:'Done today',mark:'Mark as done',
+  slow:'Slow',slowAria:'Slow motion',eachSide:'Each side',left:'Left side',right:'Right side',asShown:'As shown',exN:'Exercise {n}',works:'Works: {list}',
+  muscles:{},
+  safety:'Stop any exercise that causes sharp pain, dizziness or numbness. Some discomfort while stretching is normal; pain that lasts is not.',
+  safetyTell:'Stop any exercise that causes sharp pain, dizziness or numbness, and tell {name}. Some discomfort while stretching is normal; pain that lasts is not.',
+  message:'Message {name}',messageAny:'Message your therapist',
+  direct:'This program is carried inside the link itself. Junctura cannot confirm who sent it.',
+  feelAria:'Pain after today’s exercises',feelH:'How did it feel today?',feelAsk:'Tap your pain during or after the exercises.',sees:'{name} sees it.',seesAny:'Your therapist sees it.',
+  thanks:'Thanks.',change:'You can change it today.',painAria:'Pain {n} out of {max}',noPain:'No pain',worst:'Worst pain',
+  made:'Made with {b}',updated:'updated {date}',
+  session:'Exercise session',close:'Close',prev:'Previous exercise',next:'Next exercise',pause:'Pause',play:'Play',voice:'Count out loud',
+  setDone:'Set done',setOf:'Set {a} of {b}',repOf:'Rep {a} of {b}',partOf:'{a} of {b}',holdFor:'Hold for',repsWord:'Reps',
+  rest:'Rest',setNext:'Set {a} of {b} next',partNext:'{a} of {b} next',nextEx:'Next exercise',upNext:'Up next',skip:'Skip rest',
+  allDoneT:'All done for today',finished:'Session finished',nDone:'{k} of {n} exercises done.',wellDone:'Well done.',wellDoneName:'Well done, {name}.',
+  tell:'Tell {name} how it felt',tellAny:'Tell your therapist how it felt',
+  cantOpen:'Can’t open this program',needsLink:'This page needs the link your therapist sent you.',incomplete:'This link is incomplete. Ask your therapist to send it again.',
+  notNow:'This link can’t be opened right now.',gone:'This program is no longer available. Ask your therapist for a new link.',offline:'No connection. Check your internet and open the link again.',
+  vOn:'Counting out loud',vWell:'Well done',vRest:'Rest',vSet:'Set {n}',vAll:'All done. Well done.',vHold:'Hold',
+  words:{move:{go:'Move slowly',hold:'Pause',back:'Return slowly',rest:'Relax'},stretch:{go:'Ease into the stretch',hold:'Hold and breathe',back:'Release slowly',rest:'Relax'},iso:{go:'Tighten',hold:'Hold',back:'Let go',rest:'Relax'}},
+  steady:'Keep a steady rhythm',other:'other side',
+  sets:{one:'{n} set',other:'{n} sets'},reps:{one:'{n} rep',other:'{n} reps'},holdEach:'Hold {t}',perDay:{1:'Once a day',2:'Twice a day',other:'{n} times a day'}
+},
+fr:{
+  title:'Vos exercices à domicile',titleFor:'Exercices à domicile de {name}',desc:'Votre programme d’exercices à domicile, chaque exercice montré étape par étape.',
+  loading:'Chargement de vos exercices…',hi:'Bonjour {name},',yours:'voici vos exercices à domicile',from:'De la part de {by}',
+  freq:{'every day':'Tous les jours','twice a day':'Deux fois par jour','3 times a day':'{3} fois par jour','every other day':'Un jour sur deux','3 times a week':'{3} fois par semaine'},
+  today:'Aujourd’hui',allDone:'Tout est fait pour aujourd’hui. Bravo !',someDone:'{k} sur {n} faits aujourd’hui',tomorrow:'À demain.',
+  toGo:{one:'Encore {n} exercice',other:'Encore {n} exercices'},
+  start:'Commencer les exercices du jour',again:'Les refaire',cont:'Continuer',done:'Fait',doneToday:'Fait aujourd’hui',mark:'Marquer comme fait',
+  slow:'Ralenti',slowAria:'Ralenti',eachSide:'De chaque côté',left:'Côté gauche',right:'Côté droit',asShown:'Comme sur l’image',exN:'Exercice {n}',works:'Fait travailler : {list}',
+  muscles:{'Glutes':'Fessiers','Front of the thigh':'Avant de la cuisse','Core':'Abdominaux et tronc','Calf':'Mollet','Upper back and chest':'Haut du dos et poitrine','Shoulder':'Épaule','Neck':'Cou','Back of the thigh':'Arrière de la cuisse','Upper back':'Haut du dos','Lower back':'Bas du dos','Front of the hip':'Avant de la hanche','Forearm':'Avant-bras','Back of the arm':'Arrière du bras','Pelvic floor':'Plancher pelvien','Foot':'Pied','Front of the arm':'Avant du bras','Jaw':'Mâchoire','Inner thigh':'Intérieur de la cuisse','Shin':'Avant de la jambe','Breathing muscles':'Muscles respiratoires'},
+  safety:'Arrêtez tout exercice qui provoque une douleur vive, des vertiges ou un engourdissement. Une légère gêne pendant un étirement est normale ; une douleur qui persiste ne l’est pas.',
+  safetyTell:'Arrêtez tout exercice qui provoque une douleur vive, des vertiges ou un engourdissement, et prévenez {name}. Une légère gêne pendant un étirement est normale ; une douleur qui persiste ne l’est pas.',
+  message:'Écrire à {name}',messageAny:'Écrire à votre thérapeute',
+  direct:'Ce programme est contenu dans le lien lui-même. Junctura ne peut pas confirmer qui l’a envoyé.',
+  feelAria:'Douleur après les exercices du jour',feelH:'Comment cela s’est-il passé aujourd’hui ?',feelAsk:'Indiquez votre douleur pendant ou après les exercices.',sees:'{name} verra votre réponse.',seesAny:'Votre thérapeute verra votre réponse.',
+  thanks:'Merci.',change:'Vous pouvez la modifier aujourd’hui.',painAria:'Douleur {n} sur {max}',noPain:'Aucune douleur',worst:'Douleur maximale',
+  made:'Créé avec {b}',updated:'mis à jour le {date}',
+  session:'Séance d’exercices',close:'Fermer',prev:'Exercice précédent',next:'Exercice suivant',pause:'Pause',play:'Reprendre',voice:'Compter à voix haute',
+  setDone:'Série terminée',setOf:'Série {a} sur {b}',repOf:'Répétition {a} sur {b}',partOf:'{a} sur {b}',holdFor:'Tenez',repsWord:'Répétitions',
+  rest:'Repos',setNext:'Ensuite : série {a} sur {b}',partNext:'Ensuite : {a} sur {b}',nextEx:'Exercice suivant',upNext:'À suivre',skip:'Passer le repos',
+  allDoneT:'Tout est fait pour aujourd’hui',finished:'Séance terminée',nDone:'{k} exercices faits sur {n}.',wellDone:'Bravo.',wellDoneName:'Bravo, {name}.',
+  tell:'Dire à {name} comment cela s’est passé',tellAny:'Dire à votre thérapeute comment cela s’est passé',
+  cantOpen:'Impossible d’ouvrir ce programme',needsLink:'Cette page s’ouvre avec le lien envoyé par votre thérapeute.',incomplete:'Ce lien est incomplet. Demandez à votre thérapeute de vous le renvoyer.',
+  notNow:'Ce lien ne peut pas être ouvert pour le moment.',gone:'Ce programme n’est plus disponible. Demandez un nouveau lien à votre thérapeute.',offline:'Pas de connexion. Vérifiez votre accès à Internet et rouvrez le lien.',
+  vOn:'Je compte à voix haute',vWell:'Bravo',vRest:'Repos',vSet:'Série {n}',vAll:'Terminé. Bravo.',vHold:'Tenez',
+  words:{move:{go:'Bougez lentement',hold:'Marquez une pause',back:'Revenez lentement',rest:'Relâchez'},stretch:{go:'Entrez doucement dans l’étirement',hold:'Tenez et respirez',back:'Relâchez lentement',rest:'Relâchez'},iso:{go:'Contractez',hold:'Tenez',back:'Relâchez',rest:'Détendez-vous'}},
+  steady:'Gardez un rythme régulier',other:'autre côté',
+  sets:{one:'{n} série',other:'{n} séries'},reps:{one:'{n} répétition',other:'{n} répétitions'},holdEach:'Tenir {t}',perDay:{1:'Une fois par jour',other:'{n} fois par jour'}
+},
+es:{
+  title:'Sus ejercicios en casa',titleFor:'Ejercicios en casa de {name}',desc:'Su programa de ejercicios en casa, con cada ejercicio explicado paso a paso.',
+  loading:'Cargando sus ejercicios…',hi:'Hola, {name}:',yours:'estos son sus ejercicios en casa',from:'De {by}',
+  freq:{'every day':'Todos los días','twice a day':'Dos veces al día','3 times a day':'{3} veces al día','every other day':'En días alternos','3 times a week':'{3} veces por semana'},
+  today:'Hoy',allDone:'Todo hecho por hoy. ¡Buen trabajo!',someDone:'{k} de {n} hechos hoy',tomorrow:'Hasta mañana.',
+  toGo:{one:'Queda {n} ejercicio',other:'Quedan {n} ejercicios'},
+  start:'Empezar los ejercicios de hoy',again:'Repetirlos',cont:'Continuar',done:'Hecho',doneToday:'Hecho hoy',mark:'Marcar como hecho',
+  slow:'Lento',slowAria:'Cámara lenta',eachSide:'Cada lado',left:'Lado izquierdo',right:'Lado derecho',asShown:'Como se muestra',exN:'Ejercicio {n}',works:'Trabaja: {list}',
+  muscles:{'Glutes':'Glúteos','Front of the thigh':'Parte delantera del muslo','Core':'Abdomen y tronco','Calf':'Pantorrilla','Upper back and chest':'Parte alta de la espalda y pecho','Shoulder':'Hombro','Neck':'Cuello','Back of the thigh':'Parte posterior del muslo','Upper back':'Parte alta de la espalda','Lower back':'Zona lumbar','Front of the hip':'Parte delantera de la cadera','Forearm':'Antebrazo','Back of the arm':'Parte posterior del brazo','Pelvic floor':'Suelo pélvico','Foot':'Pie','Front of the arm':'Parte delantera del brazo','Jaw':'Mandíbula','Inner thigh':'Cara interna del muslo','Shin':'Espinilla','Breathing muscles':'Músculos respiratorios'},
+  safety:'Detenga cualquier ejercicio que le cause dolor agudo, mareo o entumecimiento. Cierta molestia al estirar es normal; un dolor que persiste no lo es.',
+  safetyTell:'Detenga cualquier ejercicio que le cause dolor agudo, mareo o entumecimiento, y avise a {name}. Cierta molestia al estirar es normal; un dolor que persiste no lo es.',
+  message:'Escribir a {name}',messageAny:'Escribir a su terapeuta',
+  direct:'Este programa va dentro del propio enlace. Junctura no puede confirmar quién lo envió.',
+  feelAria:'Dolor después de los ejercicios de hoy',feelH:'¿Cómo le ha ido hoy?',feelAsk:'Indique su dolor durante o después de los ejercicios.',sees:'{name} verá su respuesta.',seesAny:'Su terapeuta verá su respuesta.',
+  thanks:'Gracias.',change:'Puede cambiarla hoy.',painAria:'Dolor {n} de {max}',noPain:'Sin dolor',worst:'El peor dolor',
+  made:'Hecho con {b}',updated:'actualizado el {date}',
+  session:'Sesión de ejercicios',close:'Cerrar',prev:'Ejercicio anterior',next:'Ejercicio siguiente',pause:'Pausa',play:'Reanudar',voice:'Contar en voz alta',
+  setDone:'Serie hecha',setOf:'Serie {a} de {b}',repOf:'Repetición {a} de {b}',partOf:'{a} de {b}',holdFor:'Mantenga',repsWord:'Repeticiones',
+  rest:'Descanso',setNext:'A continuación: serie {a} de {b}',partNext:'A continuación: {a} de {b}',nextEx:'Siguiente ejercicio',upNext:'A continuación',skip:'Saltar el descanso',
+  allDoneT:'Todo hecho por hoy',finished:'Sesión terminada',nDone:'{k} de {n} ejercicios hechos.',wellDone:'Bien hecho.',wellDoneName:'Bien hecho, {name}.',
+  tell:'Contar a {name} cómo le ha ido',tellAny:'Contar a su terapeuta cómo le ha ido',
+  cantOpen:'No se puede abrir este programa',needsLink:'Esta página se abre con el enlace que le envió su terapeuta.',incomplete:'Este enlace está incompleto. Pida a su terapeuta que se lo envíe de nuevo.',
+  notNow:'Este enlace no se puede abrir en este momento.',gone:'Este programa ya no está disponible. Pida un enlace nuevo a su terapeuta.',offline:'Sin conexión. Compruebe su conexión a internet y vuelva a abrir el enlace.',
+  vOn:'Contando en voz alta',vWell:'Bien hecho',vRest:'Descanso',vSet:'Serie {n}',vAll:'Terminado. Bien hecho.',vHold:'Mantenga',
+  words:{move:{go:'Mueva despacio',hold:'Haga una pausa',back:'Vuelva despacio',rest:'Relaje'},stretch:{go:'Entre suavemente en el estiramiento',hold:'Mantenga y respire',back:'Suelte despacio',rest:'Relaje'},iso:{go:'Contraiga',hold:'Mantenga',back:'Suelte',rest:'Relaje'}},
+  steady:'Mantenga un ritmo constante',other:'otro lado',
+  sets:{one:'{n} serie',other:'{n} series'},reps:{one:'{n} repetición',other:'{n} repeticiones'},holdEach:'Mantener {t}',perDay:{1:'Una vez al día',other:'{n} veces al día'}
+},
+de:{
+  title:'Ihre Übungen für zu Hause',titleFor:'Übungen für zu Hause für {name}',desc:'Ihr Übungsprogramm für zu Hause, jede Übung Schritt für Schritt gezeigt.',
+  loading:'Ihre Übungen werden geladen …',hi:'Hallo {name},',yours:'hier sind Ihre Übungen für zu Hause',from:'Von {by}',
+  freq:{'every day':'Jeden Tag','twice a day':'Zweimal täglich','3 times a day':'{3}-mal täglich','every other day':'Jeden zweiten Tag','3 times a week':'{3}-mal pro Woche'},
+  today:'Heute',allDone:'Für heute alles geschafft. Sehr gut!',someDone:'{k} von {n} heute erledigt',tomorrow:'Bis morgen.',
+  toGo:{one:'Noch {n} Übung',other:'Noch {n} Übungen'},
+  start:'Heutige Übungen starten',again:'Noch einmal machen',cont:'Weiter',done:'Erledigt',doneToday:'Heute erledigt',mark:'Als erledigt markieren',
+  slow:'Langsam',slowAria:'Zeitlupe',eachSide:'Jede Seite',left:'Linke Seite',right:'Rechte Seite',asShown:'Wie gezeigt',exN:'Übung {n}',works:'Beansprucht: {list}',
+  muscles:{'Glutes':'Gesäß','Front of the thigh':'Oberschenkelvorderseite','Core':'Rumpf','Calf':'Wade','Upper back and chest':'Oberer Rücken und Brust','Shoulder':'Schulter','Neck':'Nacken','Back of the thigh':'Oberschenkelrückseite','Upper back':'Oberer Rücken','Lower back':'Unterer Rücken','Front of the hip':'Hüftvorderseite','Forearm':'Unterarm','Back of the arm':'Oberarmrückseite','Pelvic floor':'Beckenboden','Foot':'Fuß','Front of the arm':'Oberarmvorderseite','Jaw':'Kiefer','Inner thigh':'Oberschenkelinnenseite','Shin':'Schienbein','Breathing muscles':'Atemmuskulatur'},
+  safety:'Brechen Sie jede Übung ab, die stechende Schmerzen, Schwindel oder Taubheitsgefühle auslöst. Ein leichtes Ziehen beim Dehnen ist normal; anhaltende Schmerzen sind es nicht.',
+  safetyTell:'Brechen Sie jede Übung ab, die stechende Schmerzen, Schwindel oder Taubheitsgefühle auslöst, und sagen Sie {name} Bescheid. Ein leichtes Ziehen beim Dehnen ist normal; anhaltende Schmerzen sind es nicht.',
+  message:'Nachricht an {name}',messageAny:'Nachricht an Ihre Praxis',
+  direct:'Dieses Programm steckt im Link selbst. Junctura kann nicht bestätigen, von wem es stammt.',
+  feelAria:'Schmerz nach den heutigen Übungen',feelH:'Wie ging es Ihnen heute dabei?',feelAsk:'Tippen Sie an, wie stark Ihr Schmerz während oder nach den Übungen war.',sees:'{name} sieht Ihre Angabe.',seesAny:'Ihre Praxis sieht Ihre Angabe.',
+  thanks:'Danke.',change:'Sie können sie heute noch ändern.',painAria:'Schmerz {n} von {max}',noPain:'Kein Schmerz',worst:'Stärkster Schmerz',
+  made:'Erstellt mit {b}',updated:'aktualisiert am {date}',
+  session:'Übungseinheit',close:'Schließen',prev:'Vorherige Übung',next:'Nächste Übung',pause:'Pause',play:'Fortsetzen',voice:'Laut mitzählen',
+  setDone:'Satz fertig',setOf:'Satz {a} von {b}',repOf:'Wiederholung {a} von {b}',partOf:'{a} von {b}',holdFor:'Halten',repsWord:'Wiederholungen',
+  rest:'Pause',setNext:'Als Nächstes: Satz {a} von {b}',partNext:'Als Nächstes: {a} von {b}',nextEx:'Nächste Übung',upNext:'Als Nächstes',skip:'Pause überspringen',
+  allDoneT:'Für heute alles geschafft',finished:'Einheit beendet',nDone:'{k} von {n} Übungen erledigt.',wellDone:'Gut gemacht.',wellDoneName:'Gut gemacht, {name}.',
+  tell:'{name} mitteilen, wie es ging',tellAny:'Ihrer Praxis mitteilen, wie es ging',
+  cantOpen:'Dieses Programm lässt sich nicht öffnen',needsLink:'Diese Seite öffnet sich über den Link, den Sie von Ihrer Praxis erhalten haben.',incomplete:'Dieser Link ist unvollständig. Bitten Sie Ihre Praxis, ihn noch einmal zu senden.',
+  notNow:'Dieser Link kann gerade nicht geöffnet werden.',gone:'Dieses Programm ist nicht mehr verfügbar. Bitten Sie Ihre Praxis um einen neuen Link.',offline:'Keine Verbindung. Prüfen Sie Ihre Internetverbindung und öffnen Sie den Link erneut.',
+  vOn:'Ich zähle laut mit',vWell:'Gut gemacht',vRest:'Pause',vSet:'Satz {n}',vAll:'Fertig. Gut gemacht.',vHold:'Halten',
+  words:{move:{go:'Langsam bewegen',hold:'Kurz halten',back:'Langsam zurück',rest:'Entspannen'},stretch:{go:'Sanft in die Dehnung gehen',hold:'Halten und atmen',back:'Langsam lösen',rest:'Entspannen'},iso:{go:'Anspannen',hold:'Halten',back:'Lösen',rest:'Entspannen'}},
+  steady:'Gleichmäßigen Rhythmus halten',other:'andere Seite',
+  sets:{one:'{n} Satz',other:'{n} Sätze'},reps:{one:'{n} Wiederholung',other:'{n} Wiederholungen'},holdEach:'{t} halten',perDay:{1:'Einmal täglich',2:'Zweimal täglich',other:'{n}-mal täglich'}
+},
+pt:{
+  title:'Seus exercícios em casa',titleFor:'Exercícios em casa de {name}',desc:'Seu programa de exercícios em casa, com cada exercício mostrado passo a passo.',
+  loading:'Carregando seus exercícios…',hi:'Olá, {name},',yours:'aqui estão seus exercícios em casa',from:'De {by}',
+  freq:{'every day':'Todos os dias','twice a day':'Duas vezes por dia','3 times a day':'{3} vezes por dia','every other day':'Dia sim, dia não','3 times a week':'{3} vezes por semana'},
+  today:'Hoje',allDone:'Tudo feito por hoje. Muito bem!',someDone:'{k} de {n} feitos hoje',tomorrow:'Até amanhã.',
+  toGo:{one:'Falta {n} exercício',other:'Faltam {n} exercícios'},
+  start:'Começar os exercícios de hoje',again:'Fazer de novo',cont:'Continuar',done:'Feito',doneToday:'Feito hoje',mark:'Marcar como feito',
+  slow:'Lento',slowAria:'Câmera lenta',eachSide:'Cada lado',left:'Lado esquerdo',right:'Lado direito',asShown:'Como mostrado',exN:'Exercício {n}',works:'Trabalha: {list}',
+  muscles:{'Glutes':'Glúteos','Front of the thigh':'Parte da frente da coxa','Core':'Abdômen e tronco','Calf':'Panturrilha','Upper back and chest':'Parte superior das costas e peito','Shoulder':'Ombro','Neck':'Pescoço','Back of the thigh':'Parte de trás da coxa','Upper back':'Parte superior das costas','Lower back':'Lombar','Front of the hip':'Parte da frente do quadril','Forearm':'Antebraço','Back of the arm':'Parte de trás do braço','Pelvic floor':'Assoalho pélvico','Foot':'Pé','Front of the arm':'Parte da frente do braço','Jaw':'Mandíbula','Inner thigh':'Parte interna da coxa','Shin':'Canela','Breathing muscles':'Músculos respiratórios'},
+  safety:'Pare qualquer exercício que cause dor aguda, tontura ou dormência. Algum desconforto ao alongar é normal; dor que persiste não é.',
+  safetyTell:'Pare qualquer exercício que cause dor aguda, tontura ou dormência, e avise {name}. Algum desconforto ao alongar é normal; dor que persiste não é.',
+  message:'Enviar mensagem para {name}',messageAny:'Enviar mensagem ao seu terapeuta',
+  direct:'Este programa está dentro do próprio link. A Junctura não pode confirmar quem o enviou.',
+  feelAria:'Dor após os exercícios de hoje',feelH:'Como foi hoje?',feelAsk:'Indique sua dor durante ou depois dos exercícios.',sees:'{name} verá sua resposta.',seesAny:'Seu terapeuta verá sua resposta.',
+  thanks:'Resposta registrada.',change:'É possível alterá-la hoje.',painAria:'Dor {n} de {max}',noPain:'Sem dor',worst:'Pior dor',
+  made:'Feito com {b}',updated:'atualizado em {date}',
+  session:'Sessão de exercícios',close:'Fechar',prev:'Exercício anterior',next:'Próximo exercício',pause:'Pausar',play:'Continuar',voice:'Contar em voz alta',
+  setDone:'Série feita',setOf:'Série {a} de {b}',repOf:'Repetição {a} de {b}',partOf:'{a} de {b}',holdFor:'Mantenha',repsWord:'Repetições',
+  rest:'Descanso',setNext:'A seguir: série {a} de {b}',partNext:'A seguir: {a} de {b}',nextEx:'Próximo exercício',upNext:'A seguir',skip:'Pular o descanso',
+  allDoneT:'Tudo feito por hoje',finished:'Sessão concluída',nDone:'{k} de {n} exercícios feitos.',wellDone:'Muito bem.',wellDoneName:'Muito bem, {name}.',
+  tell:'Contar a {name} como foi',tellAny:'Contar ao seu terapeuta como foi',
+  cantOpen:'Não foi possível abrir este programa',needsLink:'Esta página abre com o link enviado pelo seu terapeuta.',incomplete:'Este link está incompleto. Peça ao seu terapeuta para enviá-lo de novo.',
+  notNow:'Este link não pode ser aberto agora.',gone:'Este programa não está mais disponível. Peça um novo link ao seu terapeuta.',offline:'Sem conexão. Verifique sua internet e abra o link de novo.',
+  vOn:'Contando em voz alta',vWell:'Muito bem',vRest:'Descanso',vSet:'Série {n}',vAll:'Concluído. Muito bem.',vHold:'Mantenha',
+  words:{move:{go:'Mova devagar',hold:'Faça uma pausa',back:'Volte devagar',rest:'Relaxe'},stretch:{go:'Entre devagar no alongamento',hold:'Mantenha e respire',back:'Solte devagar',rest:'Relaxe'},iso:{go:'Contraia',hold:'Mantenha',back:'Solte',rest:'Relaxe'}},
+  steady:'Mantenha um ritmo constante',other:'outro lado',
+  sets:{one:'{n} série',other:'{n} séries'},reps:{one:'{n} repetição',other:'{n} repetições'},holdEach:'Manter {t}',perDay:{1:'Uma vez por dia',other:'{n} vezes por dia'}
+},
+ar:{
+  title:'تمارينك المنزلية',titleFor:'التمارين المنزلية لـ {name}',desc:'برنامج تمارينك المنزلية، مع شرح كل تمرين خطوة بخطوة.',
+  loading:'جارٍ تحميل تمارينك…',hi:'مرحبًا {name}،',yours:'هذه تمارينك المنزلية',from:'من {by}',
+  freq:{'every day':'كل يوم','twice a day':'مرتين يوميًا','3 times a day':'{3} مرات يوميًا','every other day':'يومًا بعد يوم','3 times a week':'{3} مرات أسبوعيًا'},
+  today:'اليوم',allDone:'أنجزت كل تمارين اليوم. أحسنت!',someDone:'أُنجز {k} من {n} اليوم',tomorrow:'نراك غدًا.',
+  toGo:{one:'بقي تمرين واحد',two:'بقي تمرينان',few:'بقيت {n} تمارين',many:'بقي {n} تمرينًا',other:'بقي {n} تمرين'},
+  start:'ابدأ تمارين اليوم',again:'أعد التمارين',cont:'متابعة',done:'تم',doneToday:'تم اليوم',mark:'تحديد كمُنجَز',
+  slow:'بطيء',slowAria:'حركة بطيئة',eachSide:'لكل جانب',left:'الجانب الأيسر',right:'الجانب الأيمن',asShown:'كما في الصورة',exN:'التمرين {n}',works:'العضلات العاملة: {list}',
+  muscles:{'Glutes':'عضلات الأرداف','Front of the thigh':'مقدمة الفخذ','Core':'عضلات الجذع','Calf':'عضلة الساق الخلفية','Upper back and chest':'أعلى الظهر والصدر','Shoulder':'الكتف','Neck':'الرقبة','Back of the thigh':'خلف الفخذ','Upper back':'أعلى الظهر','Lower back':'أسفل الظهر','Front of the hip':'مقدمة الورك','Forearm':'الساعد','Back of the arm':'خلف العضد','Pelvic floor':'قاع الحوض','Foot':'القدم','Front of the arm':'مقدمة العضد','Jaw':'الفك','Inner thigh':'باطن الفخذ','Shin':'مقدمة الساق','Breathing muscles':'عضلات التنفس'},
+  safety:'توقف عن أي تمرين يسبب ألمًا حادًا أو دوخة أو خدرًا. الشعور بانزعاج بسيط أثناء الإطالة طبيعي، أما الألم الذي يستمر فليس طبيعيًا.',
+  safetyTell:'توقف عن أي تمرين يسبب ألمًا حادًا أو دوخة أو خدرًا، وأخبر {name}. الشعور بانزعاج بسيط أثناء الإطالة طبيعي، أما الألم الذي يستمر فليس طبيعيًا.',
+  message:'مراسلة {name}',messageAny:'مراسلة معالجك',
+  direct:'هذا البرنامج موجود داخل الرابط نفسه. لا يمكن لـ Junctura التأكد من هوية مرسله.',
+  feelAria:'الألم بعد تمارين اليوم',feelH:'كيف كان شعورك اليوم؟',feelAsk:'حدّد مقدار الألم أثناء التمارين أو بعدها.',sees:'سيطّلع {name} على إجابتك.',seesAny:'سيطّلع معالجك على إجابتك.',
+  thanks:'شكرًا.',change:'يمكنك تغييرها اليوم.',painAria:'الألم {n} من {max}',noPain:'لا ألم',worst:'أشد ألم',
+  made:'أُعدّ باستخدام {b}',updated:'آخر تحديث {date}',
+  session:'جلسة التمارين',close:'إغلاق',prev:'التمرين السابق',next:'التمرين التالي',pause:'إيقاف مؤقت',play:'متابعة',voice:'العدّ بصوت مسموع',
+  setDone:'انتهت المجموعة',setOf:'المجموعة {a} من {b}',repOf:'التكرار {a} من {b}',partOf:'{a} من {b}',holdFor:'اثبت لمدة',repsWord:'التكرارات',
+  rest:'راحة',setNext:'التالي: المجموعة {a} من {b}',partNext:'التالي: {a} من {b}',nextEx:'التمرين التالي',upNext:'التالي',skip:'تخطي الراحة',
+  allDoneT:'أنجزت كل تمارين اليوم',finished:'انتهت الجلسة',nDone:'أُنجز {k} من {n} من التمارين.',wellDone:'أحسنت.',wellDoneName:'أحسنت يا {name}.',
+  tell:'أخبر {name} كيف كان شعورك',tellAny:'أخبر معالجك كيف كان شعورك',
+  cantOpen:'تعذّر فتح هذا البرنامج',needsLink:'تُفتح هذه الصفحة بالرابط الذي أرسله إليك معالجك.',incomplete:'هذا الرابط غير مكتمل. اطلب من معالجك إرساله مرة أخرى.',
+  notNow:'لا يمكن فتح هذا الرابط الآن.',gone:'هذا البرنامج لم يعد متاحًا. اطلب رابطًا جديدًا من معالجك.',offline:'لا يوجد اتصال. تحقق من اتصالك بالإنترنت وافتح الرابط مجددًا.',
+  vOn:'العدّ بصوت مسموع',vWell:'أحسنت',vRest:'راحة',vSet:'المجموعة {n}',vAll:'انتهيت. أحسنت.',vHold:'اثبت',
+  words:{move:{go:'تحرك ببطء',hold:'توقف قليلًا',back:'عُد ببطء',rest:'استرخِ'},stretch:{go:'ادخل في الإطالة برفق',hold:'اثبت وتنفس',back:'حرّر ببطء',rest:'استرخِ'},iso:{go:'شدّ العضلة',hold:'اثبت',back:'أرخِ العضلة',rest:'استرخِ'}},
+  steady:'حافظ على إيقاع ثابت',other:'الجانب الآخر',
+  sets:{one:'مجموعة واحدة',two:'مجموعتان',few:'{n} مجموعات',many:'{n} مجموعة',other:'{n} مجموعة'},
+  reps:{one:'تكرار واحد',two:'تكراران',few:'{n} تكرارات',many:'{n} تكرارًا',other:'{n} تكرار'},
+  holdEach:'اثبت {t}',perDay:{one:'مرة واحدة يوميًا',two:'مرتان يوميًا',few:'{n} مرات يوميًا',many:'{n} مرة يوميًا',other:'{n} مرة يوميًا'}
+}};
+
+/* ---------- language: words, numbers, plurals and dates in the page's language ---------- */
+let LANG='en',LOCALE='en',NF=null,NF2=null,PR=null;
+const browserLangs=()=>{try{return(navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language]).filter(Boolean).map(String)}catch(e){return[]}};
+function setLang(want){
+  const mine=browserLangs(),base=l=>l.toLowerCase().split('-')[0];
+  LANG=LANGS.includes(want)?want:(mine.map(base).find(l=>LANGS.includes(l))||'en');
+  // the reader's own regional habits (digits, date order) when their browser speaks this language
+  LOCALE=mine.find(l=>base(l)===LANG)||LANG;
+  try{NF=new Intl.NumberFormat(LOCALE);NF2=new Intl.NumberFormat(LOCALE,{minimumIntegerDigits:2});PR=new Intl.PluralRules(LOCALE)}
+  catch(e){LOCALE=LANG;NF=new Intl.NumberFormat(LANG);NF2=new Intl.NumberFormat(LANG,{minimumIntegerDigits:2});PR=new Intl.PluralRules(LANG)}
+  const h=document.documentElement;h.lang=LANG;h.dir=LANG==='ar'?'rtl':'ltr';
+  const m=$('meta[name=description]');if(m)m.setAttribute('content',t('desc'));
+  document.title=t('title')+' · Junctura';
+}
+const nf=n=>NF.format(n);
+const word=k=>{const v=T[LANG][k];return v==null?T.en[k]:v};
+const fill=(s,p)=>String(s).replace(/\{(\w+)\}/g,(m,k)=>/^\d+$/.test(k)?nf(+k):p&&k in p?(typeof p[k]==='number'?nf(p[k]):String(p[k])):m);
+const t=(k,p)=>fill(word(k),p);
+// a counted phrase: an exact number if the language has a special word for it, else its plural form
+function pl(k,n){const o=word(k);return fill(o[n]||o[PR.select(n)]||o.other,{n})}
+// a translated sentence with one part in bold; everything is escaped
+const tb=(k,key,val)=>esc(fill(word(k),{[key]:'\u0001'})).replace('\u0001',`<b><bdi>${esc(val)}</bdi></b>`);
+function dur(sec){const min=sec>=60&&sec%60===0;try{return new Intl.NumberFormat(LOCALE,{style:'unit',unit:min?'minute':'second',unitDisplay:'long'}).format(min?sec/60:sec)}catch(e){return nf(min?sec/60:sec)+(min?' min':' s')}}
+const clock=sec=>`${nf(Math.floor(sec/60))}:${NF2.format(sec%60)}`;
+const dateText=(d,o)=>{try{return d.toLocaleDateString(LOCALE,o)}catch(e){return d.toLocaleDateString(undefined,o)}};
+const freqText=f=>{const k=T[LANG].freq[String(f).toLowerCase().trim()];return k?fill(k):f};
+const muscle=m=>T[LANG].muscles[m]||m;
+// translated exercise names and cues, when a catalogue for this language is published: {number:[name,cue]}
+let EXL={};
+const exName=(x,r,i)=>{const l=x.n&&EXL[x.n];return(l&&typeof l[0]==='string'&&l[0])||(r?r[2]:x.name)||t('exN',{n:i+1})};
+const exCue=(x,r)=>{const l=x.n&&EXL[x.n];return(l&&typeof l[1]==='string'&&l[1])||(r?r[3]:'')};
+function loadCatalogue(){
+  if(LANG==='en'||!(Array.isArray(window.EX_LANGS)&&window.EX_LANGS.includes(LANG)))return Promise.resolve();
+  return new Promise(done=>{const s=document.createElement('script');s.src=`../exercises.${LANG}.js`;
+    s.onload=()=>{const c=window.EX_L10N&&window.EX_L10N[LANG];if(c&&typeof c==='object')EXL=c;done()};s.onerror=()=>done();
+    setTimeout(done,4000);document.head.appendChild(s)});
+}
+
+/* ---------- untrusted input: keep only what has the expected type and length ---------- */
+const txt=(v,max)=>(typeof v==='string'?v:'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f‎‏‪-‮⁦-⁩]/g,'').trim().slice(0,max);
+const int=(v,min,max)=>{const n=typeof v==='number'?v:typeof v==='string'&&/^\d{1,6}$/.test(v)?+v:NaN;return Number.isInteger(n)&&n>=min&&n<=max?n:0};
+const DAY=/^\d{4}-\d{2}-\d{2}$/,MAX_ITEMS=60;
+const when=v=>{const s=txt(v,40);return s&&!isNaN(new Date(s).getTime())?s:''};
+function cleanRx(r){
+  if(!r||typeof r!=='object'||Array.isArray(r))return null;
+  const o={sets:int(r.sets,1,20),reps:int(r.reps,1,500),hold:int(r.hold,1,600),secs:int(r.secs,1,7200),side:['L','R','both'].includes(r.side)?r.side:'',perDay:int(r.perDay,1,24),note:txt(r.note,200)};
+  return o.sets||o.reps||o.hold||o.secs||o.side||o.perDay||o.note?o:null;
+}
+const cleanDays=(o,each)=>{const out={};if(!o||typeof o!=='object'||Array.isArray(o))return out;for(const k of Object.keys(o).filter(k=>DAY.test(k)).sort().slice(-120)){const v=each(o[k]);if(v!=null)out[k]=v}return out};
+function clean(d,direct){
+  if(!d||typeof d!=='object'||Array.isArray(d)||!Array.isArray(d.items))return null;
+  const items=[];
+  for(const x of d.items){
+    if(!x||typeof x!=='object'||Array.isArray(x))continue;
+    const n=int(x.n,1,99999),name=txt(x.name,80);
+    if(!n&&!name)continue;
+    items.push({n,name,d:txt(typeof x.d==='number'&&isFinite(x.d)?String(x.d):x.d,120),rx:cleanRx(x.rx)});
+    if(items.length>=MAX_ITEMS)break;
+  }
+  const tel=typeof d.tel==='string'||typeof d.tel==='number'?String(d.tel).replace(/\D/g,''):'';
+  const ticks=a=>Array.isArray(a)?[...new Set(a.filter(i=>Number.isInteger(i)&&i>=0&&i<items.length))].sort((a,b)=>a-b):null;
+  return{who:txt(d.who,40),by:txt(d.by,60),title:txt(d.title,60),freq:txt(d.freq,60),note:txt(d.note,1500),
+    // a link that carries its own program could name any number, so it gets no message button
+    tel:!direct&&tel.length>=6&&tel.length<=15?tel:'',
+    at:when(d.updated)||when(d.at),lang:LANGS.includes(d.lang)?d.lang:'',items,direct:!!direct,
+    done:cleanDays(d.done,ticks),feedback:cleanDays(d.feedback,v=>Number.isInteger(v)&&v>=0&&v<=10?v:null)};
+}
+
+/* ---------- dose ----------
+   The therapist's words are the prescription. They are replaced by a friendlier label, and counted by
+   the guided session, only when the whole text is understood ("3 × 12", "3 sets of 12", "2 x 30 s",
+   "10 reps, 5 second hold", "hold 30 seconds x 3"…). Anything else is shown exactly as written and the
+   session leaves the counting to the client. A structured dose (rx) from the app wins over the text. */
+const U_S='(?:s|secs?|seconds?|secondes?|sek|sekunden?|segs?|segundos?)',U_M='(?:mins?|minutes?|minuten|minutos?)';
+const U_R='(?:reps?|repetitions?|times|répétitions?|rép|fois|repeticiones|veces|repetições|vezes|wdh|wiederholungen|mal)',U_SET='(?:sets?|series|séries|serie|sätze|satz)';
+const N='(\\d{1,3})',TM=`(\\d{1,3}) ?(${U_S}|${U_M})`,HOLD='(?:holds?|tenir|maintien|halten|mantener|manter)';
+const HOLDT=`(?:${HOLD} ?(?:for |of )?${TM}|${TM}\\.? ?${HOLD})`,WITH='(?:,| and|,? with|,? avec|,? con|,? com|,? mit)? ?(?:an? )?';
+const rxp=s=>new RegExp('^'+s+'$');
+const P_SIDE=/(?:,|\s)\s*\(?(?:on |for |de |par |por |pro |je )?(?:each|every|both|per|chaque|cada|jede)? ?(?:sides?|legs?|arms?|ways?|directions?|côtés?|lados?|seiten?)\)?$/;
+const PATS=[
+  [rxp(`${N} ?× ?${N}(?: ?${U_R})?`),m=>({sets:+m[1],reps:+m[2]})],
+  [rxp(`${N} ?${U_SET}(?: ?(?:×|x|of|de|à|von))? ?${N}(?: ?${U_R})?`),m=>({sets:+m[1],reps:+m[2]})],
+  [rxp(`${N} ?× ?${TM}`),m=>({sets:+m[1],secs:secs(m[2],m[3])})],
+  [rxp(`${N} ?${U_SET}(?: ?(?:×|x|of|de|à|von))? ?${TM}`),m=>({sets:+m[1],secs:secs(m[2],m[3])})],
+  [rxp(TM),m=>({sets:1,secs:secs(m[1],m[2])})],
+  [rxp(`${TM} ?× ?${N}`),m=>({sets:+m[3],secs:secs(m[1],m[2])})],
+  [rxp(`${N} ?${U_R}`),m=>({sets:1,reps:+m[1]})],
+  [rxp(`${N} ?${U_R}${WITH}${HOLDT}`),m=>({sets:1,reps:+m[1],hold:secs(m[2]||m[4],m[3]||m[5])})],
+  [rxp(`${N} ?× ?${TM} ?${HOLD}`),m=>({sets:1,reps:+m[1],hold:secs(m[2],m[3])})],
+  [rxp(`${HOLD} ?(?:for )?${TM},? ?× ?${N}`),m=>({sets:+m[3],secs:secs(m[1],m[2])})],
+  [rxp(`${N} ?× ?${HOLD} ?(?:for )?${TM}`),m=>({sets:+m[1],secs:secs(m[2],m[3])})],
+  [rxp(`${N} ?× ?${N}(?: ?${U_R})?${WITH}${HOLDT}`),m=>({sets:+m[1],reps:+m[2],hold:secs(m[3]||m[5],m[4]||m[6])})],
+  [rxp(`${N} ?${U_SET}(?: ?(?:×|x|of|de|à|von))? ?${N}(?: ?${U_R})?${WITH}${HOLDT}`),m=>({sets:+m[1],reps:+m[2],hold:secs(m[3]||m[5],m[4]||m[6])})],
+];
+function secs(n,unit){return new RegExp('^'+U_M+'$').test(unit)?+n*60:+n}
+function parseDose(s){
+  const raw=String(s||'').trim();
+  let x=raw.toLowerCase().normalize('NFKC').replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[✕✖*]/g,'×').replace(/(\d|\s)x\s*(?=\d)/g,'$1×').replace(/\s+/g,' ').replace(/[.;]+$/,'').trim();
+  let side='';const sm=x.match(P_SIDE);
+  if(sm&&/each|every|both|per|chaque|cada|jede|par |por |pro |je /.test(sm[0])){side='both';x=x.slice(0,sm.index).trim()}
+  for(const[re,make]of PATS){const m=x.match(re);if(!m)continue;const d=make(m);
+    if(d.sets>=1&&d.sets<=20&&(!('reps'in d)||d.reps>=1&&d.reps<=500)&&(!('secs'in d)||d.secs>=1&&d.secs<=7200)&&(!('hold'in d)||d.hold>=1&&d.hold<=600))return Object.assign({reps:0,secs:0,hold:0,side},d)}
+  return{free:true,text:raw,sets:1,reps:0,secs:0,hold:0,side:''};
+}
+// what to show and how to count one item of the program
+function doseOf(x){
+  const r=x.rx;
+  const d=r&&(r.reps||r.secs||r.hold)?{sets:r.sets||1,reps:r.reps,secs:r.reps?0:(r.secs||r.hold),hold:r.reps?r.hold:0,side:''}:parseDose(x.d);
+  if(r){if(r.side)d.side=r.side;d.perDay=r.perDay;d.note=r.note}
+  d.mode=d.free?'free':d.reps&&d.hold?'hold':d.secs?'time':'reps';
+  return d;
+}
+const doseLabel=d=>d.mode==='time'?(d.sets>1?`${nf(d.sets)} × ${dur(d.secs)}`:dur(d.secs)):(d.sets>1?`${pl('sets',d.sets)} × ${pl('reps',d.reps)}`:pl('reps',d.reps));
+const twoSided=key=>!!(key&&A&&A.motions[key]&&(A.motions[key].alt||A.motions[key].both));
+function chips(d,key){
+  const c=[d.free?`<span class="chip" dir="auto">${esc(d.text||t('asShown'))}</span>`:`<span class="chip">${esc(doseLabel(d))}</span>`];
+  if(d.mode==='hold')c.push(`<span class="chip">${esc(t('holdEach',{t:dur(d.hold)}))}</span>`);
+  const side=d.side==='L'?t('left'):d.side==='R'?t('right'):d.side==='both'||twoSided(key)?t('eachSide'):'';
+  if(side)c.push(`<span class="chip alt">${esc(side)}</span>`);
+  if(d.perDay)c.push(`<span class="chip alt">${esc(pl('perDay',d.perDay))}</span>`);
+  return c.join('');
+}
 
 /* ---------- what each moment of the movement is called ---------- */
-const WORDS={move:{go:'Move slowly',hold:'Pause',back:'Return slowly',rest:'Relax'},stretch:{go:'Ease into the stretch',hold:'Hold and breathe',back:'Release slowly',rest:'Relax'},iso:{go:'Tighten',hold:'Hold',back:'Let go',rest:'Relax'}};
-function stepWord(key,p){if(!A||!A.motions[key])return'';const ph=A.phase(key,p);if(ph.kind==='loop')return'Keep a steady rhythm';const w=WORDS[ph.kind][ph.step];return ph.two&&ph.side?w+' · other side':w}
+function stepOf(key,p){if(!A||!A.motions[key])return null;return A.phase(key,p)}
+function stepWord(key,p){const ph=stepOf(key,p);if(!ph)return'';if(ph.kind==='loop')return t('steady');const w=word('words')[ph.kind][ph.step];return ph.two&&ph.side?w+' · '+t('other'):w}
+const isHold=(key,p)=>{const ph=stepOf(key,p);return!!ph&&ph.step==='hold'};
 
 /* ---------- loading the program ---------- */
 function b64dec(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const bin=atob(s);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return JSON.parse(new TextDecoder().decode(u))}
 async function load(){
   const h=new URLSearchParams(location.hash.slice(1));
-  if(h.get('d')){try{const d=b64dec(h.get('d'));return{id:'d:'+hash(h.get('d')),data:d}}catch(e){return{error:'This link is incomplete. Ask your physiotherapist to send it again.'}}}
-  const t=h.get('t');if(!t)return{error:'This page needs the link your physiotherapist sent you.'};
-  const cached=store.get('jx.p.'+t,null);
-  if(!CFG.supabaseUrl)return cached?{id:t,token:t,data:cached}:{error:'This link can’t be opened right now.'};
+  const raw=h.get('d');
+  if(raw){let d=null;try{if(raw.length<=120000)d=clean(b64dec(raw),true)}catch(e){}return d?{id:'d:'+hash(raw),data:d}:{error:'incomplete'}}
+  const tk=h.get('t');if(!tk||!/^[A-Za-z0-9_-]{8,80}$/.test(tk))return{error:'needsLink'};
+  const cached=clean(store.get('jx.p.'+tk,null));
+  if(!CFG.supabaseUrl)return cached?{id:tk,token:tk,data:cached}:{error:'notNow'};
   try{
-    const r=await fetch(CFG.supabaseUrl+'/rest/v1/rpc/get_shared_program',{method:'POST',headers:{apikey:CFG.supabaseKey,'Content-Type':'application/json'},body:JSON.stringify({p_token:t})});
+    const r=await fetch(CFG.supabaseUrl+'/rest/v1/rpc/get_shared_program',{method:'POST',headers:{apikey:CFG.supabaseKey,'Content-Type':'application/json'},body:JSON.stringify({p_token:tk})});
     if(!r.ok)throw new Error(r.status);
-    const d=await r.json();
-    if(!d)return{error:'This program is no longer available. Ask your physiotherapist for a new link.'};
-    store.set('jx.p.'+t,d);return{id:t,token:t,data:d};
-  }catch(e){return cached?{id:t,token:t,data:cached,offline:true}:{error:'No connection. Check your internet and open the link again.'}}
+    const got=await r.json();
+    if(!got)return{error:'gone'};
+    const d=clean(got);if(!d)return{error:'incomplete'};
+    store.set('jx.p.'+tk,got);return{id:tk,token:tk,data:d};
+  }catch(e){return cached?{id:tk,token:tk,data:cached,offline:true}:{error:'offline'}}
 }
 function hash(s){let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))>>>0;return h.toString(36)}
 
 /* ---------- state ---------- */
 let P=null,ITEMS=[],ID='',TOKEN='',DONE={},FEEL={};
+const first=s=>String(s||'').split(' ')[0];
 const doneToday=()=>new Set(DONE[dayKey()]||[]);
 function saveDone(){
   store.set('jx.done.'+ID,DONE);
   if(TOKEN&&CFG.supabaseUrl)fetch(CFG.supabaseUrl+'/rest/v1/rpc/mark_program_done',{method:'POST',headers:{apikey:CFG.supabaseKey,'Content-Type':'application/json'},body:JSON.stringify({p_token:TOKEN,p_day:dayKey(),p_items:[...doneToday()]})}).catch(()=>{});
 }
 function setDone(i,on){const s=doneToday();if(on)s.add(i);else s.delete(i);DONE[dayKey()]=[...s].sort((a,b)=>a-b);saveDone();paintProgress();
-  const card=document.querySelector(`.card[data-i="${i}"]`);if(card){card.querySelector('.mark').setAttribute('aria-pressed',on);card.querySelector('.mark span').textContent=on?'Done today':'Mark as done';card.querySelector('.done-badge').hidden=!on}}
+  const card=document.querySelector(`.card[data-i="${i}"]`);if(card){card.querySelector('.mark').setAttribute('aria-pressed',on);card.querySelector('.mark span').textContent=on?t('doneToday'):t('mark');card.querySelector('.done-badge').hidden=!on}}
 
 /* ---------- page ---------- */
 function render(){
-  const first=String(P.who||'').split(' ')[0];
-  const by=[P.by,P.title].filter(Boolean).join(', ');
-  document.title=(first?first+'’s':'Your')+' home exercises · Junctura';
+  const who=first(P.who),by=[P.by,P.title].filter(Boolean).join(', '),tell=first(P.by);
+  document.title=(who?t('titleFor',{name:who}):t('title'))+' · Junctura';
+  const at=P.at?new Date(P.at):null;
   $('#app').innerHTML=`
   <header class="hero"><div class="wrap">
     <div class="brand"><i>${jmark(17)}</i>Junctura</div>
-    <h1>${first?`Hi ${esc(first)},<br>`:''}your home exercises</h1>
-    <p class="by">${by?`From <b>${esc(by)}</b> · `:''}${esc(P.freq||'Every day')}</p>
+    <h1>${who?`${esc(t('hi',{name:who}))}<br>${esc(t('yours'))}`:esc(t('title'))}</h1>
+    <p class="by">${by?`${tb('from','by',by)} · `:''}<bdi>${esc(freqText(P.freq||'Every day'))}</bdi></p>
     <div class="today"><div class="ring" id="ring"></div><div class="t"><b id="today-t"></b><span id="today-s"></span><div class="week" id="week"></div></div></div>
-    <button class="btn primary block start" id="go">${ic('play')} Start today’s exercises</button>
+    <button class="btn primary block start" id="go"></button>
   </div></header>
   <main class="wrap">
-    ${P.note?`<div class="note">${ic('info')}<p>${esc(P.note)}</p></div>`:''}
+    ${P.direct?`<div class="direct">${ic('info')}<p>${esc(t('direct'))}</p></div>`:''}
+    ${P.note?`<div class="note">${ic('info')}<p dir="auto">${esc(P.note)}</p></div>`:''}
     ${ITEMS.map((x,i)=>card(x,i)).join('')}
     <div id="feel"></div>
-    <div class="safety">${ic('warn')}<p>Stop any exercise that causes sharp pain, dizziness or numbness${P.by?`, and tell ${esc(String(P.by).split(' ')[0])}`:''}. Some discomfort while stretching is normal; pain that lasts is not.</p></div>
-    ${P.tel?`<a class="btn block" href="https://wa.me/${esc(String(P.tel).replace(/\D/g,''))}" target="_blank" rel="noopener">${ic('chat')} Message ${esc(String(P.by||'your physiotherapist').split(' ')[0])}</a>`:''}
+    <div class="safety">${ic('warn')}<p>${esc(tell?t('safetyTell',{name:tell}):t('safety'))}</p></div>
+    ${P.tel?`<a class="btn block" href="https://wa.me/${P.tel.replace(/\D/g,'')}" target="_blank" rel="noopener noreferrer">${ic('chat')} ${esc(tell?t('message',{name:tell}):t('messageAny'))}</a>`:''}
   </main>
-  <div class="foot wrap">Made with <b>Junctura</b>${P.updated||P.at?` · updated ${esc(new Date(P.updated||P.at).toLocaleDateString(undefined,{day:'numeric',month:'short'}))}`:''}</div>`;
+  <div class="foot wrap">${tb('made','b','Junctura')}${at?` · ${esc(t('updated',{date:dateText(at,{day:'numeric',month:'short'})}))}`:''}</div>`;
   $('#go').onclick=()=>workout(firstUndone());
   document.querySelectorAll('.card').forEach(el=>{const i=+el.dataset.i;
     el.querySelector('.mark').onclick=()=>setDone(i,!doneToday().has(i));
     const sl=el.querySelector('[data-slow]');if(sl)sl.onclick=()=>{const f=el.querySelector('.fig');const on=sl.getAttribute('aria-pressed')!=='true';sl.setAttribute('aria-pressed',on);f.dataset.speed=on?'2':'1'};
     const f=el.querySelector('.fig');const cap=el.querySelector('.step');
-    if(f&&cap){let last='';f.onphase=p=>{const w=stepWord(f.dataset.anim,p);if(w!==last){last=w;cap.textContent=w;cap.classList.toggle('hold',/Hold|Pause/.test(w))}}}
+    if(f&&cap){let last='';f.onphase=p=>{const w=stepWord(f.dataset.anim,p);if(w!==last){last=w;cap.textContent=w;cap.classList.toggle('hold',isHold(f.dataset.anim,p))}}}
   });
   if(A)A.watch(document);
   paintProgress();
 }
+const figKey=x=>{const r=x.n&&EX[x.n],k=r&&typeof r[5]==='string'?r[5]:'';return k&&A&&A.has(k)?k:''};
 function card(x,i){
-  const d=dose(x.d),r=x.n&&EX[x.n],key=r?r[5]:'',two=key&&A&&A.motions[key]&&(A.motions[key].alt||A.motions[key].both);
+  const d=doseOf(x),r=x.n&&EX[x.n],key=figKey(x),cue=exCue(x,r);
   const works=key&&A?A.muscles(key):[];
-  const on=doneToday().has(i);
+  const on=doneToday().has(i),cap=key?stepWord(key,.1):'';
   return`<article class="card" data-i="${i}">
     <div class="stage">${key?`<div class="fig" data-anim="${esc(key)}" data-guide="1" data-off="${i*700}"></div>`:`<div class="fig" style="display:grid;place-items:center;color:var(--muted)">${ic('info')}</div>`}
-      <span class="num">${i+1} / ${ITEMS.length}</span>
-      <span class="done-badge" ${on?'':'hidden'}>${ic('check')} Done</span>
-      ${key?`<div class="cap"><span class="step">${esc(stepWord(key,.1))}</span><span class="tools"><button class="chipbtn" data-slow aria-pressed="false" aria-label="Slow motion">${ic('slow')} Slow</button></span></div>`:''}
+      <span class="num">${nf(i+1)} / ${nf(ITEMS.length)}</span>
+      <span class="done-badge" ${on?'':'hidden'}>${ic('check')} ${esc(t('done'))}</span>
+      ${key?`<div class="cap">${cap?`<span class="step">${esc(cap)}</span>`:''}<span class="tools"><button class="chipbtn" data-slow aria-pressed="false" aria-label="${esc(t('slowAria'))}">${ic('slow')} ${esc(t('slow'))}</button></span></div>`:''}
     </div>
     <div class="body">
-      <h2>${esc(r?r[2]:x.name)}</h2>
-      <div class="chips"><span class="chip">${esc(d.free?(x.d||'As shown'):doseLabel(d))}</span>${two?'<span class="chip alt">Each side</span>':''}</div>
-      ${r?`<p class="cue">${esc(r[3])}</p>`:''}
-      ${works.length?`<p class="works"><i></i>Works: ${esc(works.join(' · '))}</p>`:''}
-      <button class="mark" aria-pressed="${on}">${ic('check')}<span>${on?'Done today':'Mark as done'}</span></button>
+      <h2 dir="auto">${esc(exName(x,r,i))}</h2>
+      <div class="chips">${chips(d,key)}</div>
+      ${cue?`<p class="cue" dir="auto">${esc(cue)}</p>`:''}
+      ${d.note?`<p class="rxnote" dir="auto">${esc(d.note)}</p>`:''}
+      ${works.length?`<p class="works"><i></i>${esc(t('works',{list:works.map(muscle).join(' · ')}))}</p>`:''}
+      <button class="mark" aria-pressed="${on}">${ic('check')}<span>${esc(on?t('doneToday'):t('mark'))}</span></button>
     </div></article>`;
 }
 function firstUndone(){const s=doneToday();for(let i=0;i<ITEMS.length;i++)if(!s.has(i))return i;return 0}
 // how it felt today, 0 to 10, once something is done
 const feelColor=n=>n<=3?'#0fb37f':n<=6?'#e3a008':'#e5484d';
+// the rating reaches the therapist only through a cloud link
+const seesText=()=>TOKEN?(first(P.by)?t('sees',{name:first(P.by)}):t('seesAny')):'';
 function paintFeel(){
   const box=$('#feel');if(!box)return;
   if(!doneToday().size){box.innerHTML='';return}
-  const v=FEEL[dayKey()],by=String(P.by||'your physiotherapist').split(' ')[0];
-  box.innerHTML=`<section class="feel" aria-label="Pain after today's exercises"><h2>How did it feel today?</h2>
-    <p>${v==null?`Tap your pain during or after the exercises. ${esc(by)} sees it.`:`Thanks. ${esc(by)} sees it. You can change it today.`}</p>
-    <div class="scale">${[0,1,2,3,4,5,6,7,8,9,10].map(n=>`<button data-feel="${n}" class="${v===n?'on':''}" style="--c:${feelColor(n)}" aria-label="Pain ${n} out of 10" aria-pressed="${v===n}">${n}</button>`).join('')}</div>
-    <div class="scale-ends"><span>No pain</span><span>Worst pain</span></div></section>`;
+  const v=FEEL[dayKey()];
+  box.innerHTML=`<section class="feel" aria-label="${esc(t('feelAria'))}"><h2>${esc(t('feelH'))}</h2>
+    <p>${esc((v==null?[t('feelAsk'),seesText()]:[t('thanks'),seesText(),t('change')]).filter(Boolean).join(' '))}</p>
+    <div class="scale">${[0,1,2,3,4,5,6,7,8,9,10].map(n=>`<button data-feel="${n}" class="${v===n?'on':''}" style="--c:${feelColor(n)}" aria-label="${esc(t('painAria',{n,max:10}))}" aria-pressed="${v===n}">${nf(n)}</button>`).join('')}</div>
+    <div class="scale-ends"><span>${esc(t('noPain'))}</span><span>${esc(t('worst'))}</span></div></section>`;
   box.querySelectorAll('[data-feel]').forEach(b=>b.onclick=()=>rateDay(+b.dataset.feel));
 }
 function rateDay(n){
@@ -288,47 +601,60 @@ function paintProgress(){
   paintFeel();
   const n=ITEMS.length,k=doneToday().size,C=2*Math.PI*24;
   const ring=$('#ring');if(!ring)return;
-  ring.innerHTML=`<svg viewBox="0 0 58 58"><circle cx="29" cy="29" r="24" fill="none" stroke="rgb(255 255 255/.12)" stroke-width="6"/><circle cx="29" cy="29" r="24" fill="none" stroke="#2ee6a6" stroke-width="6" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-(n?k/n:0))}" style="transition:stroke-dashoffset .5s"/></svg><b>${k}/${n}</b>`;
-  $('#today-t').textContent=k>=n&&n?'All done for today. Great work!':k?`${k} of ${n} done today`:'Today';
-  $('#today-s').textContent=k>=n&&n?'See you tomorrow.':`${n-k} exercise${n-k===1?'':'s'} to go`;
+  ring.innerHTML=`<svg viewBox="0 0 58 58"><circle cx="29" cy="29" r="24" fill="none" stroke="rgb(255 255 255/.12)" stroke-width="6"/><circle cx="29" cy="29" r="24" fill="none" stroke="#2ee6a6" stroke-width="6" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-(n?k/n:0))}" style="transition:stroke-dashoffset .5s"/></svg><b dir="ltr">${nf(k)}/${nf(n)}</b>`;
+  $('#today-t').textContent=k>=n&&n?t('allDone'):k?t('someDone',{k,n}):t('today');
+  $('#today-s').textContent=k>=n&&n?t('tomorrow'):pl('toGo',n-k);
   const wk=[];const now=new Date();
   for(let i=6;i>=0;i--){const d=new Date(now);d.setDate(now.getDate()-i);const key=dayKey(d);const did=(DONE[key]||[]).length;
-    wk.push(`<i class="${did?'on':''} ${i===0?'now':''}" title="${key}">${d.toLocaleDateString(undefined,{weekday:'narrow'})}</i>`)}
+    wk.push(`<i class="${did?'on':''} ${i===0?'now':''}" title="${esc(dateText(d,{weekday:'long',day:'numeric',month:'long'}))}">${esc(dateText(d,{weekday:'narrow'}))}</i>`)}
   $('#week').innerHTML=wk.join('');
-  const go=$('#go');if(go)go.innerHTML=k>=n&&n?`${ic('play')} Do them again`:k?`${ic('play')} Continue`:`${ic('play')} Start today’s exercises`;
+  const go=$('#go');if(go)go.innerHTML=`${ic('play')} ${esc(k>=n&&n?t('again'):k?t('cont'):t('start'))}`;
 }
 
-/* ---------- guided workout: one exercise at a time, counting the reps ---------- */
+/* ---------- guided session: one exercise at a time ----------
+   Four ways of counting, from the dose: reps (one per movement of the figure), time (a countdown per set),
+   hold (each rep is held for some seconds), and free (the therapist's words could not be read as numbers:
+   the client counts, taps Done, and nothing finishes by itself). */
 let W=null;
+const MOVE=1500;  // ms to get into, and out of, a held position
 function workout(start){
+  if(!ITEMS.length)return;
   document.body.classList.add('lock');
-  const el=document.createElement('div');el.className='play';el.setAttribute('role','dialog');el.setAttribute('aria-label','Exercise session');
+  const el=document.createElement('div');el.className='play';el.setAttribute('role','dialog');el.setAttribute('aria-label',t('session'));
   document.body.appendChild(el);
-  W={el,i:start,set:1,count:0,t0:0,acc:0,running:true,speed:1,voice:store.get('jx.voice',false),rest:0,raf:0,lastLoop:-1,secsLeft:0};
+  W={el,i:start,set:1,count:0,running:true,speed:1,voice:store.get('jx.voice',false)===true,rest:0,raf:0,last:0,real:0,anim:0,lastLoop:0,secsLeft:0};
   try{if(navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>W&&(W.lock=l)).catch(()=>{})}catch(e){}
   history.pushState({play:1},'');
   openEx(start);W.raf=requestAnimationFrame(frame);
 }
-function closeWorkout(fromPop){if(!W)return;cancelAnimationFrame(W.raf);try{W.lock&&W.lock.release()}catch(e){}W.el.remove();W=null;document.body.classList.remove('lock');if(!fromPop)history.back();if(A)A.watch(document)}
+function closeWorkout(fromPop){if(!W)return;cancelAnimationFrame(W.raf);try{W.lock&&W.lock.release()}catch(e){}try{window.speechSynthesis&&speechSynthesis.cancel()}catch(e){}W.el.remove();W=null;document.body.classList.remove('lock');if(!fromPop)history.back();if(A)A.watch(document)}
 addEventListener('popstate',()=>{if(W)closeWorkout(true)});
+// where the held position sits in the figure's movement, for one side: [start, hold from, hold to, end]
+function holdSpan(key,side){
+  const ph=stepOf(key,.1);if(!ph||ph.kind==='loop')return null;
+  const a=ph.two?side*.5:0,len=ph.two?.5:1;let h0=-1,h1=-1,b1=-1;
+  for(let i=0;i<200;i++){const p=a+len*i/200,s=A.phase(key,p).step;if(s==='hold'){if(h0<0)h0=p;h1=p}else if(s==='back')b1=p}
+  return h0<0?null:[a,h0,h1,b1<0?h1:b1];
+}
+function startSet(){Object.assign(W,{count:0,real:0,anim:0,last:0,lastLoop:0,secsLeft:W.d.mode==='hold'?W.d.hold:W.d.secs||0,h:{step:'go',t:0,said:false}})}
 function openEx(i){
-  const x=ITEMS[i],r=x.n&&EX[x.n],key=r?r[5]:'',d=dose(x.d);
-  Object.assign(W,{finished:false,i,key,d,set:1,count:0,acc:0,t0:performance.now(),lastLoop:0,rest:0,secsLeft:d.secs||0});
+  const x=ITEMS[i],r=x.n&&EX[x.n],key=figKey(x),d=doseOf(x);
+  Object.assign(W,{finished:false,i,key,d,mode:d.mode,set:1,rest:0});startSet();
   W.el.innerHTML=`
-    <div class="top"><button class="x" data-a="close" aria-label="Close">${ic('x')}</button><div class="bars">${ITEMS.map((_,k)=>`<i class="${k<i||doneToday().has(k)&&k!==i?'on':''} ${k===i?'now':''}"></i>`).join('')}</div><span class="of">${i+1}/${ITEMS.length}</span></div>
-    <div class="stage"><div class="fig" id="pfig"></div><div class="cap"><span class="step" id="pstep"></span></div></div>
-    <div class="counter"><div><div class="set" id="pset"></div><div class="big" id="pbig"></div></div><button class="btn sm" data-a="setdone">${ic('check')} ${d.sets>1?'Set done':'Done'}</button></div>
-    <div class="info"><h2>${esc(r?r[2]:x.name)}</h2><p>${r?esc(r[3]):''}</p></div>
-    <div class="ctrl"><button class="r" data-a="prev" aria-label="Previous exercise" ${i===0?'disabled style="opacity:.4"':''}>${ic('prev')}</button>
-      <button class="r" data-a="slow" aria-pressed="${W.speed>1}" aria-label="Slow motion">${ic('slow')}</button>
-      <button class="main" data-a="pause" aria-label="Pause">${ic(W.running?'pause':'play')}</button>
-      <button class="r" data-a="voice" aria-pressed="${W.voice}" aria-label="Count out loud">${ic('sound')}</button>
-      <button class="r" data-a="next" aria-label="Next exercise">${ic('next')}</button></div>`;
-  W.el.onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
+    <div class="top"><button class="x" data-a="close" aria-label="${esc(t('close'))}">${ic('x')}</button><div class="bars">${ITEMS.map((_,k)=>`<i class="${k<i||doneToday().has(k)&&k!==i?'on':''} ${k===i?'now':''}"></i>`).join('')}</div><span class="of" dir="ltr">${nf(i+1)}/${nf(ITEMS.length)}</span></div>
+    <div class="stage"><div class="fig" id="pfig"${key?'':` style="display:grid;place-items:center;color:var(--muted)"`}>${key?'':ic('info')}</div><div class="cap"><span class="step" id="pstep" hidden></span></div></div>
+    <div class="counter"><div><div class="set" id="pset"></div><div class="big" id="pbig"></div></div><button class="btn sm" data-a="setdone">${ic('check')} ${esc(d.sets>1?t('setDone'):t('done'))}</button></div>
+    <div class="info"><h2 dir="auto">${esc(exName(x,r,i))}</h2><p dir="auto">${esc(exCue(x,r))}</p>${d.note?`<p class="rxnote" dir="auto" style="margin-top:8px">${esc(d.note)}</p>`:''}</div>
+    <div class="ctrl"><button class="r" data-a="prev" aria-label="${esc(t('prev'))}" ${i===0?'disabled style="opacity:.4"':''}>${ic('prev','ic flip')}</button>
+      <button class="r" data-a="slow" aria-pressed="${W.speed>1}" aria-label="${esc(t('slowAria'))}">${ic('slow')}</button>
+      <button class="main" data-a="pause" aria-label="${esc(W.running?t('pause'):t('play'))}">${ic(W.running?'pause':'play')}</button>
+      <button class="r" data-a="voice" aria-pressed="${W.voice}" aria-label="${esc(t('voice'))}">${ic('sound')}</button>
+      <button class="r" data-a="next" aria-label="${esc(t('next'))}">${ic('next','ic flip')}</button></div>`;
+  W.el.onclick=e=>{const b=e.target.closest('[data-a]');if(!b||!W)return;const a=b.dataset.a;
     if(a==='close'){const fin=W.finished;closeWorkout();if(fin)setTimeout(()=>{const x=$('#feel');if(x)x.scrollIntoView({behavior:'smooth',block:'center'})},300)}
-    else if(a==='pause'){W.running=!W.running;if(W.running)W.t0=performance.now();else W.acc+=(performance.now()-W.t0)/W.speed;b.innerHTML=ic(W.running?'pause':'play');b.setAttribute('aria-label',W.running?'Pause':'Play')}
-    else if(a==='slow'){if(W.running){W.acc+=(performance.now()-W.t0)/W.speed;W.t0=performance.now()}W.speed=W.speed>1?1:2;b.setAttribute('aria-pressed',W.speed>1)}
-    else if(a==='voice'){W.voice=!W.voice;store.set('jx.voice',W.voice);b.setAttribute('aria-pressed',W.voice);if(W.voice)say('Counting out loud')}
+    else if(a==='pause'){W.running=!W.running;W.last=0;b.innerHTML=ic(W.running?'pause':'play');b.setAttribute('aria-label',W.running?t('pause'):t('play'))}
+    else if(a==='slow'){W.speed=W.speed>1?1:2;b.setAttribute('aria-pressed',W.speed>1)}
+    else if(a==='voice'){W.voice=!W.voice;store.set('jx.voice',W.voice);b.setAttribute('aria-pressed',W.voice);if(W.voice)say(t('vOn'))}
     else if(a==='next')nextEx();
     else if(a==='prev'&&W.i>0)openEx(W.i-1);
     else if(a==='setdone')setDoneNow();
@@ -336,65 +662,104 @@ function openEx(i){
   };
   paintCounter();
 }
-function elapsed(){return W.acc+(W.running?(performance.now()-W.t0)/W.speed:0)}
+function showStep(w,hold){const st=W.el.querySelector('#pstep');if(!st)return;if(st.textContent!==w){st.textContent=w;st.hidden=!w}st.classList.toggle('hold',!!hold)}
+function drawFig(p){const f=W.el.querySelector('#pfig');if(f&&W.key)f.innerHTML=A.svgFor(W.key,p,{guide:true})}
 function frame(now){
   if(!W||W.finished)return;
-  if(W.rest){const left=Math.max(0,Math.ceil((W.restEnd-now)/1000));const ring=W.el.querySelector('#restring');if(ring){const C=2*Math.PI*86;ring.setAttribute('stroke-dashoffset',C*(1-(W.restEnd-now)/(W.rest*1000)));W.el.querySelector('#restnum').textContent=left}
-    if(left<=0)endRest();W.raf=requestAnimationFrame(frame);return}
-  const t=elapsed();
-  if(W.key){const per=A.period(W.key);const p=(t%per)/per;const f=W.el.querySelector('#pfig');if(f)f.innerHTML=A.svgFor(W.key,p,{guide:true});
-    const st=W.el.querySelector('#pstep');const w=stepWord(W.key,p);if(st&&st.textContent!==w){st.textContent=w;st.classList.toggle('hold',/Hold|Pause/.test(w))}
-    const loop=Math.floor(t/per);
-    if(!W.d.secs&&loop>W.lastLoop){W.lastLoop=loop;W.count=Math.min(W.d.reps,loop);if(W.voice&&W.count>0)say(String(W.count));paintCounter();if(W.count>=W.d.reps&&!W.d.free){setDoneNow();W&&(W.raf=requestAnimationFrame(frame));return}}
-    const bar=W.el.querySelector('.bars .now');if(bar)bar.style.setProperty('--p',Math.min(100,((W.set-1)+(W.d.secs?Math.min(1,t/1000/W.d.secs):W.count/W.d.reps))/W.d.sets*100)+'%');
-  }
-  if(W.d.secs){const left=Math.max(0,Math.ceil(W.d.secs-t/1000));if(left!==W.secsLeft){W.secsLeft=left;paintCounter();if(W.voice&&left<=3&&left>0)say(String(left))}if(left<=0){setDoneNow();W&&(W.raf=requestAnimationFrame(frame));return}}
   W.raf=requestAnimationFrame(frame);
+  if(W.rest){const left=Math.max(0,Math.ceil((W.restEnd-now)/1000));const ring=W.el.querySelector('#restring');if(ring){const C=2*Math.PI*86;ring.setAttribute('stroke-dashoffset',C*(1-Math.max(0,W.restEnd-now)/(W.rest*1000)));W.el.querySelector('#restnum').textContent=nf(left)}
+    if(left<=0)endRest();return}
+  // two clocks: the figure can be slowed down, seconds cannot. A phone that sleeps does not run the clock on.
+  const dt=W.last&&W.running?Math.min(250,now-W.last):0;W.last=now;W.real+=dt;W.anim+=dt/W.speed;
+  const d=W.d;let part=0;
+  if(W.mode==='hold'){if(holdFrame(dt))return;part=W.count/d.reps}
+  else{
+    const per=W.key?A.period(W.key):3200,p=(W.anim%per)/per;
+    if(W.key){drawFig(p);showStep(stepWord(W.key,p),isHold(W.key,p))}
+    if(W.mode==='time'){const left=Math.max(0,Math.ceil(d.secs-W.real/1000));part=Math.min(1,W.real/1000/d.secs);
+      if(left!==W.secsLeft){W.secsLeft=left;paintCounter();if(W.voice&&left<=3&&left>0)say(String(left))}
+      if(left<=0){setDoneNow();return}}
+    else if(W.key){const loop=Math.floor(W.anim/per);
+      if(loop>W.lastLoop){W.lastLoop=loop;W.count=W.mode==='reps'?Math.min(d.reps,loop):loop;if(W.voice&&W.count>0)say(String(W.count));paintCounter();
+        if(W.mode==='reps'&&W.count>=d.reps){setDoneNow();return}}
+      part=W.mode==='reps'?W.count/d.reps:0}
+  }
+  const bar=W.el.querySelector('.bars .now');if(bar)bar.style.setProperty('--p',Math.min(100,((W.set-1)+part)/d.sets*100)+'%');
 }
-function paintCounter(){const s=W.el.querySelector('#pset'),b=W.el.querySelector('#pbig');if(!s)return;
-  s.textContent=W.d.sets>1?`Set ${W.set} of ${W.d.sets}`:W.d.secs?'Hold for':'Reps';
-  b.innerHTML=W.d.secs?`${Math.floor(W.secsLeft/60)}:${String(W.secsLeft%60).padStart(2,'0')}`:`${W.count}<small> / ${W.d.reps}</small>`}
+// one frame of "reps with a hold": into position, hold for the seconds, out again, next rep. True when the set ended.
+function holdFrame(dt){
+  const d=W.d,h=W.h,move=MOVE*W.speed,len=h.step==='hold'?d.hold*1000:move;h.t+=dt;
+  const two=twoSided(W.key),span=W.key?holdSpan(W.key,two?W.count%2:0):null,f=Math.min(1,h.t/len);
+  const kind=(stepOf(W.key,.1)||{}).kind,words=word('words')[kind==='stretch'?'stretch':kind==='move'?'move':'iso'];
+  if(W.key){if(span)drawFig(h.step==='go'?span[0]+(span[1]-span[0])*f:h.step==='hold'?(span[1]+span[2])/2:span[2]+(span[3]-span[2])*f);else{const per=A.period(W.key);drawFig((W.anim%per)/per)}}
+  showStep(words[h.step]+(two&&W.count%2?' · '+t('other'):''),h.step==='hold');
+  if(h.step==='hold'){if(!h.said){h.said=true;if(W.voice)say(t('vHold'))}
+    const left=Math.max(0,Math.ceil(d.hold-h.t/1000));if(left!==W.secsLeft){W.secsLeft=left;paintCounter()}}
+  if(h.t>=len){
+    if(h.step==='go')W.h={step:'hold',t:0,said:false};
+    else if(h.step==='hold'){W.count++;W.h={step:'back',t:0};W.secsLeft=d.hold;if(W.voice)say(String(W.count));paintCounter()}
+    else{if(W.count>=d.reps){setDoneNow();return true}W.h={step:'go',t:0}}
+  }
+  return false;
+}
+function paintCounter(){const s=W.el.querySelector('#pset'),b=W.el.querySelector('#pbig');if(!s)return;const d=W.d;
+  const setOf=d.sets>1?t(W.mode==='time'?'partOf':'setOf',{a:W.set,b:d.sets}):'';
+  if(W.mode==='free'){s.textContent=d.text||t('asShown');s.dir='auto';b.textContent=W.key&&W.count?nf(W.count):''}
+  else if(W.mode==='time'){s.textContent=setOf||t('holdFor');b.innerHTML=`<bdi dir="ltr">${clock(W.secsLeft)}</bdi>`}
+  else if(W.mode==='hold'){s.textContent=[t('repOf',{a:Math.min(d.reps,W.count+1),b:d.reps}),setOf].filter(Boolean).join(' · ');b.innerHTML=`<bdi dir="ltr">${clock(W.secsLeft)}</bdi>`}
+  else{s.textContent=setOf||t('repsWord');b.innerHTML=`<bdi dir="ltr">${nf(W.count)}<small> / ${nf(d.reps)}</small></bdi>`}}
+// the pause between sets: as long as the hold for short timed holds, otherwise half a minute
+const restFor=d=>d.mode==='time'?Math.max(5,Math.min(30,d.secs)):30;
 function setDoneNow(){
   try{navigator.vibrate&&navigator.vibrate(120)}catch(e){}
-  if(W.set<W.d.sets){W.set++;startRest(30,`Set ${W.set} of ${W.d.sets} next`);return}
-  setDone(W.i,true);if(W.voice)say('Well done');
-  if(W.i<ITEMS.length-1)startRest(30,'Next exercise',W.i+1);else finish();
+  if(W.set<W.d.sets){W.set++;startRest(restFor(W.d),t(W.mode==='time'?'partNext':'setNext',{a:W.set,b:W.d.sets}));return}
+  setDone(W.i,true);if(W.voice)say(t('vWell'));
+  if(W.i<ITEMS.length-1)startRest(30,t('nextEx'),W.i+1);else finish();
 }
 function startRest(sec,label,nextI){
   W.rest=sec;W.restEnd=performance.now()+sec*1000;W.restNext=nextI;
-  const nx=nextI!=null?ITEMS[nextI]:null,nr=nx&&nx.n&&EX[nx.n];
+  const nx=nextI!=null?ITEMS[nextI]:null,nr=nx&&nx.n&&EX[nx.n],nk=nx?figKey(nx):'';
   const C=2*Math.PI*86;
   const div=document.createElement('div');div.className='rest';div.id='restbox';
-  div.innerHTML=`<p>Rest</p><div class="ringbig"><svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="86" fill="none" stroke="rgb(255 255 255/.1)" stroke-width="12"/><circle id="restring" cx="100" cy="100" r="86" fill="none" stroke="#2ee6a6" stroke-width="12" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="0"/></svg><b id="restnum">${sec}</b></div>
-    <h2>${esc(label)}</h2>${nx?`<div class="next"><div class="mini">${nr&&A?A.svgFor(nr[5],.4):''}</div><div><p>Up next</p><b>${esc(nr?nr[2]:nx.name)}</b></div></div>`:''}
-    <button class="btn" data-a="skiprest">Skip rest</button>`;
-  W.el.appendChild(div);if(W.voice)say('Rest');
+  div.innerHTML=`<p>${esc(t('rest'))}</p><div class="ringbig"><svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="86" fill="none" stroke="rgb(255 255 255/.1)" stroke-width="12"/><circle id="restring" cx="100" cy="100" r="86" fill="none" stroke="#2ee6a6" stroke-width="12" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="0"/></svg><b id="restnum">${nf(sec)}</b></div>
+    <h2>${esc(label)}</h2>${nx?`<div class="next"><div class="mini">${nk?A.svgFor(nk,.4):''}</div><div><p>${esc(t('upNext'))}</p><b dir="auto">${esc(exName(nx,nr,nextI))}</b></div></div>`:''}
+    <button class="btn" data-a="skiprest">${esc(t('skip'))}</button>`;
+  W.el.appendChild(div);if(W.voice)say(t('vRest'));
 }
 function endRest(){const b=W.el.querySelector('#restbox');if(b)b.remove();const nx=W.restNext;W.rest=0;
   if(nx!=null){openEx(nx);return}
-  Object.assign(W,{count:0,acc:0,t0:performance.now(),lastLoop:0,secsLeft:W.d.secs||0});paintCounter();if(W.voice)say(`Set ${W.set}`)}
+  startSet();paintCounter();if(W.voice)say(t('vSet',{n:W.set}))}
 function nextEx(){if(W.i<ITEMS.length-1)openEx(W.i+1);else finish()}
 function finish(){
-  W.rest=0;W.finished=true;const k=doneToday().size,n=ITEMS.length;
+  W.rest=0;W.finished=true;const k=doneToday().size,n=ITEMS.length,who=first(P.who),by=first(P.by);
   W.el.innerHTML=`<div class="rest"><div class="ringbig" style="width:120px;height:120px"><svg viewBox="0 0 200 200" style="width:120px;height:120px"><circle cx="100" cy="100" r="86" fill="none" stroke="#2ee6a6" stroke-width="14"/></svg><b style="font-size:40px;color:#2ee6a6">${ic('check','ic')}</b></div>
-    <h2>${k>=n?'All done for today':'Session finished'}</h2><p>${k} of ${n} exercises done. ${P.who?'Well done, '+esc(String(P.who).split(' ')[0])+'.':'Well done.'}</p>
-    <button class="btn" data-a="close">Tell ${esc(String(P.by||'your physiotherapist').split(' ')[0])} how it felt</button></div>`;
+    <h2>${esc(k>=n?t('allDoneT'):t('finished'))}</h2><p>${esc(t('nDone',{k,n})+' '+(who?t('wellDoneName',{name:who}):t('wellDone')))}</p>
+    <button class="btn" data-a="close">${esc(!TOKEN?t('close'):by?t('tell',{name:by}):t('tellAny'))}</button></div>`;
   const big=W.el.querySelector('.ringbig b svg');if(big){big.style.width='54px';big.style.height='54px';big.style.strokeWidth='3'}
-  if(W.voice)say('All done. Well done.');
+  if(W.voice)say(t('vAll'));
 }
-function say(t){try{if(!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.rate=1.05;speechSynthesis.speak(u)}catch(e){}}
+// read aloud in the page's language, with a voice of that language when the phone has one
+function say(text){try{if(!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang=LOCALE;
+  const vs=speechSynthesis.getVoices()||[],norm=l=>String(l||'').toLowerCase().replace('_','-');
+  const v=vs.find(v=>norm(v.lang)===LOCALE.toLowerCase())||vs.find(v=>norm(v.lang).split('-')[0]===LANG);if(v)u.voice=v;
+  u.rate=1.05;speechSynthesis.speak(u)}catch(e){}}
 
 /* ---------- start ---------- */
+function fail(code){$('#app').innerHTML=`<div class="hero"><div class="wrap"><div class="brand"><i>${jmark(17)}</i>Junctura</div></div></div><div class="msg wrap"><h1>${esc(t('cantOpen'))}</h1><p>${esc(t(code))}</p></div>`}
 (async()=>{
-  const r=await load();
-  if(r.error){$('#app').innerHTML=`<div class="hero"><div class="wrap"><div class="brand"><i>${jmark(17)}</i>Junctura</div></div></div><div class="msg wrap"><h1>Can’t open this program</h1><p>${esc(r.error)}</p></div>`;return}
-  P=r.data;ID=r.id;TOKEN=r.token||'';
-  ITEMS=(P.items||[]).filter(x=>x&&(x.n||x.name));
-  DONE=store.get('jx.done.'+ID,{});
-  FEEL=Object.assign({},P.feedback&&typeof P.feedback==='object'?P.feedback:{},store.get('jx.feel.'+ID,{}));
-  // days already ticked on another phone come back from the cloud
-  if(P.done&&typeof P.done==='object')for(const k in P.done){const a=new Set([...(DONE[k]||[]),...(P.done[k]||[])]);DONE[k]=[...a]}
-  render();
+  try{
+    setLang();const wait=$('#app .msg p');if(wait)wait.textContent=t('loading');
+    const r=await load();
+    if(r.error){fail(r.error);return}
+    P=r.data;ID=r.id;TOKEN=r.token||'';ITEMS=P.items;
+    setLang(P.lang);await loadCatalogue();
+    const ticks=a=>Array.isArray(a)?a.filter(i=>Number.isInteger(i)&&i>=0&&i<ITEMS.length):null;
+    DONE=cleanDays(store.get('jx.done.'+ID,{}),ticks);
+    FEEL=Object.assign({},P.feedback,cleanDays(store.get('jx.feel.'+ID,{}),v=>Number.isInteger(v)&&v>=0&&v<=10?v:null));
+    // days already ticked on another phone come back from the cloud
+    for(const k in P.done)DONE[k]=[...new Set([...(DONE[k]||[]),...P.done[k]])].sort((a,b)=>a-b);
+    render();
+  }catch(e){try{console.warn(e);setLang();fail('incomplete')}catch(e2){}}
   addEventListener('hashchange',()=>location.reload());
 })();
 })();
