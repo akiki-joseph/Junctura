@@ -37,7 +37,9 @@ It answers "Pro given to …, with no end date." (if it answers "No account uses
    - Account deletion URL: `https://akiki-joseph.github.io/Junctura/delete-account.html`
    - Ads: **No**. Target audience: **18 and over**. Health apps: tick that it is a tool for health professionals (practice management), not medical advice.
    - Data safety: data collected = name, email, phone numbers, health info (entered by the professional), purchase history; encrypted in transit; users can delete their data; no data shared for advertising.
-7. **Store listing:** short description, full description, icon (`icons/xxxhdpi.png` scaled to 512×512 works), screenshots. Ask me and I will write the texts and make the screenshots.
+7. **Store listing:** short description, full description, icon (upload `icons/play-store-512.png` from the repository: open it on GitHub → **Download**), screenshots. Ask me and I will write the texts and make the screenshots.
+
+The version people see on Google Play (and on the App Store) is the `"version"` line in `package.json`, now **1.0.0**. Tell me "make it 1.1.0" when a release deserves a new number; the build number goes up by itself on every build.
 
 ---
 
@@ -109,9 +111,50 @@ These come from **Junctura's own WhatsApp number**, with the therapist's name an
 
 ---
 
-## 5. iPhone / App Store (later)
+## 5. iPhone / App Store (about 2 hours of clicks, plus Apple's waiting times)
 
-The app is ready for it in code, but Apple needs: an **Apple Developer account** ($99 a year) and a Mac to sign the app (or a cloud Mac; GitHub has them). The automatic WhatsApp reminders and subscriptions work the same on iPhone. The phone-calendar sync and automatic SMS are Android-only for now. When you are ready, tell me and I will set up the iPhone build.
+**You do not need a Mac.** GitHub builds the iPhone app on its own Macs: every change runs **Build Junctura for iPhone** (GitHub → Actions), which builds the app and checks it. What is missing is your Apple account: once the four secrets of step 5 are in GitHub, the same run signs the app and sends it to **TestFlight** (Apple's app for trying an app before it is public), from where it goes to the App Store.
+
+Two honest notes:
+- The building and checking part runs today and is green. The **signing and sending part has never run**, because it cannot without your Apple account. It follows Apple's instructions, and every build rehearses the pieces that need no account (Xcode accepts the settings and stops exactly where your account is needed). Still, the first real try may stop with a red cross; tell me which step is red and what it says, and I fix it.
+- On iPhone there is no phone-calendar sync yet (it can be built later) and no automatic SMS (Apple does not let an app send SMS by itself). Everything else is the same app. Automatic WhatsApp reminders (part 4) work the same, because Junctura's server sends them.
+
+1. **Apple Developer account** ($99 a year). On your iPhone install the **Apple Developer** app → Account → **Enroll Now**, as an **individual**. Or on the web: https://developer.apple.com/programs/enroll/ . Apple checks your identity; allow up to 2 days.
+2. **Register the app's identifier.** https://developer.apple.com/account/resources/identifiers/list → the blue **+** → **App IDs** → Continue → **App** → Continue → Description `Junctura`, Bundle ID **Explicit**: `com.junctura.app` → Continue → **Register**. No boxes need ticking.
+3. **Create the app in App Store Connect.** https://appstoreconnect.apple.com → **Apps** → **+** → **New App** → Platform **iOS**, Name `Junctura` (if Apple says the name is taken, try `Junctura: Practice Manager`), Primary language English (U.S.), Bundle ID: choose `com.junctura.app`, SKU `junctura`, User Access **Full Access** → **Create**.
+4. **A key that lets GitHub sign and upload.** App Store Connect → **Users and Access** → **Integrations** (top) → **App Store Connect API** → **Team Keys** → **+** (the first time Apple asks you to "Request Access"; accept). Name `GitHub`, Access **Admin** (a lower role cannot sign) → **Generate**. Then:
+   - copy the **Issuer ID** (the long code above the list),
+   - copy the **Key ID** (10 letters and digits, in the list),
+   - **Download** the key: a small file named `AuthKey_XXXXXXXXXX.p8`. Apple lets you download it **once**; keep a copy somewhere safe.
+5. **Four secrets in GitHub.** GitHub → the Junctura repository → **Settings → Secrets and variables → Actions → New repository secret**, four times:
+   | Name | Value |
+   |---|---|
+   | `APPLE_TEAM_ID` | your Team ID: https://developer.apple.com/account → **Membership details** → Team ID (10 letters and digits) |
+   | `ASC_KEY_ID` | the Key ID from step 4 |
+   | `ASC_ISSUER_ID` | the Issuer ID from step 4 |
+   | `ASC_KEY_P8` | the text inside the `.p8` file: open the file with a text editor (Notepad on Windows, TextEdit on a Mac; on a phone, any "open as text" app), copy **everything**, from `-----BEGIN PRIVATE KEY-----` to `-----END PRIVATE KEY-----`, and paste |
+
+   These four stay in GitHub only. Do not send the `.p8` file or its text to anyone, me included.
+6. **Subscriptions on iPhone** (Apple rejects an app whose paywall cannot sell, so do this before asking for review):
+   1. App Store Connect → **Business**: accept the **Paid Apps** agreement and fill in bank and tax details (Apple pays you through this).
+   2. App Store Connect → your app → **Monetization → Subscriptions** → create a group `Junctura Pro` → two subscriptions: product ID `junctura_pro_monthly` (1 month, $14.99) and `junctura_pro_yearly` (1 year, $119.99). For each: set the price (choose Lebanon in the country list and set $9.99 / $79.99 there), add a display name and description (English), and the review screenshot (ask me for it).
+   3. RevenueCat → project **Junctura** → **Add app** → **App Store** → bundle ID `com.junctura.app`. RevenueCat asks for an **In-App Purchase key**: App Store Connect → Users and Access → Integrations → **In-App Purchase** → **+** → Generate → download it and upload it to RevenueCat with its Key ID and your Issuer ID.
+   4. RevenueCat → **Products** → import the two App Store products → attach both to the entitlement `pro` → **Offerings** → `default` → add the monthly one to the **Monthly** package and the yearly one to the **Annual** package (the same packages the Google Play products are in).
+   5. RevenueCat → **API keys** → copy the **App Store public key** (starts with `appl_`) and send it to me. It is public, safe to send. I put it in the app (one merge).
+   6. RevenueCat shows a link named **Apple Server Notification URL** on the App Store app's page: copy it into App Store Connect → your app → **App Information → App Store Server Notifications → Production Server URL** (and Sandbox). This is how a refund or a cancellation reaches Junctura quickly.
+
+   The webhook and the secret key from part 3 (steps 5 and 6) serve both stores; nothing more to add in Supabase.
+7. **Send the first build to TestFlight.** GitHub → **Actions** → **Build Junctura for iPhone** → **Run workflow** → Run. If step 6 is not finished and you only want to see the app on your own iPhone, tick the box *"Send to TestFlight even though the iPhone subscription key is not in the app yet"*. It takes 20 to 30 minutes. A green tick on **sign and send to TestFlight** means Apple has the build. After this first time, every merge into `main` that changes the app sends a new build by itself.
+8. **Try it on your iPhone.** App Store Connect → your app → **TestFlight**: the build appears after Apple has processed it (5 to 30 minutes; Apple emails you). **Internal Testing → +** → make a group → add yourself. Install the **TestFlight** app on your iPhone, sign in with your Apple ID, and install Junctura from there. Sign in with your Junctura account: the confirmation link in the email opens the app the same way as on Android.
+9. **Ask for App Store review** (App Store Connect → your app → the version page). Ask me for the texts and screenshots. You will need:
+   - screenshots for the 6.9-inch iPhone, a description, keywords, a support URL (`https://akiki-joseph.github.io/Junctura/`) and the privacy policy URL (`https://akiki-joseph.github.io/Junctura/privacy.html`);
+   - **App Privacy** (left menu): data collected = **Contact Info** (name, email address, phone number, physical address), **Health & Fitness** (health), **Financial Info** (other financial info), **User Content** (other user content), **Identifiers** (user ID), **Purchases** (purchase history). For every one: used for **App Functionality**, **linked to the user**, **not** used for tracking. (The app file says the same; the two must match.)
+   - the **age rating** questions (no objectionable content; it is a tool for professionals);
+   - **App Review Information → Sign-in required**: an email and password of a test account the reviewer can use (make one in the app with a spare email address), and a note: "Practice management for physiotherapists. Account deletion: Settings → Account → Delete my account.";
+   - on the version page, under **In-App Purchases and Subscriptions**, add the two subscriptions: the first subscriptions are reviewed together with the app;
+   - choose the build (the one from TestFlight) and **Add for Review**. The encryption question is already answered inside the app (it only uses the phone's standard HTTPS).
+
+Apple's menus move from time to time. If a name above is not where I say, tell me what you see.
 
 ---
 
@@ -123,4 +166,4 @@ The app is ready for it in code, but Apple needs: an **Apple Developer account**
 | 2 | Testers can install Junctura from Google Play |
 | 3 | The paywall sells Pro and payments reach you through Google |
 | 4 | Pro users' clients get WhatsApp reminders automatically |
-| 5 | Junctura on iPhone |
+| 5 | Junctura on your iPhone through TestFlight, then in the App Store |

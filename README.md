@@ -83,20 +83,20 @@ GitHub builds the APK for free in the cloud; nothing needs installing on a compu
 * **Reminders to send** on the Today screen: tomorrow's sessions, one tap each opens WhatsApp with the message ready. Works on every phone and store.
 * **Automatic WhatsApp reminders** (Pro): Junctura's server sends them from Junctura's WhatsApp Business number at the chosen time, with the therapist's name and number in the message, even when the phone is off. The appointment shows whether each one went out.
 
-## Two versions of the app
+## The versions of the app
 
 * **Junctura.apk** (GitHub Releases, installed by hand): sends reminder SMS by itself.
 * **Junctura.aab** (Google Play): Google only lets the phone's own SMS app send SMS by itself, so this version reminds by notification instead (tap it and WhatsApp opens with the message ready). It is built on every change as the `Junctura-play-aab-…` artifact of the **Build Junctura APK** run, and signed for Play once the upload key is added as the `UPLOAD_KEYSTORE_BASE64` and `UPLOAD_KEYSTORE_PASSWORD` secrets.
 
-Both target Android 16, as Google Play requires. The privacy policy, terms and account deletion pages are on the website (`site/`).
+* **Junctura for iPhone** (TestFlight, then the App Store): built on one of GitHub's Macs by the **Build Junctura for iPhone** run, so nobody needs to own a Mac. It is the same app without the phone-calendar sync (not built for iPhone yet) and without automatic SMS (an iPhone does not let an app send SMS by itself). Every change is built and checked; it is signed and sent to TestFlight once the Apple secrets are added (`docs/LAUNCH.md` part 5).
+
+Both Android versions target Android 16, as Google Play requires. The version number both stores show is the `"version"` line in `package.json`; the build number goes up by itself. The privacy policy, terms and account deletion pages are on the website (`site/`).
 
 ## Getting the APK
 
-Gi## Getting the APK
-
 GitHub builds `Junctura.apk` every time something changes on `main` (the **Build Junctura APK** run in the **Actions** tab, about 5–8 minutes). To build again without changing anything, open **Actions → Build Junctura APK → Run workflow**.
 
-1. On the phone, open this repo on github.com and sign in → **Releases** → the newest **Junctura build N** → tap **Junctura.apk**.
+1. On the phone, open this repo on github.com and sign in → **Releases** → the newest **Junctura 1.0.0 (build N)** → tap **Junctura.apk**.
 2. Open the downloaded file, allow installs from this source, then tap **Install**. If Play Protect warns about an unknown app, tap **More details → Install anyway** (it warns because the app isn't from the Play Store).
 
 Updates install over the old app and keep all the data, because every build is signed with the same key.
