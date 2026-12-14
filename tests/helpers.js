@@ -18,9 +18,11 @@ async function closeBrowser() { if (browser) await browser.close(); browser = nu
 // opts.cloud: use the fake Supabase. opts.confirm: new accounts must confirm their email first.
 // opts.init: a function (or list of functions) run in the page before the app starts, e.g. FAKE_FILES below.
 // An entry of opts.init may also be { run, arg }: the function is then called with that argument.
+// opts.tz and opts.locale: the phone's time zone and language. A new install takes its country from the time zone, so the
+// default is a phone in Lebanon set to British English; pass both to try another country.
 async function openApp(opts = {}) {
   const b = await getBrowser();
-  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, timezoneId: opts.tz || 'Asia/Beirut' });
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, timezoneId: opts.tz || 'Asia/Beirut', locale: opts.locale || 'en-GB' });
   await ctx.route('**/config.js', r => r.fulfill({ contentType: 'text/javascript', body: opts.config || (opts.cloud ? CLOUD_CONFIG : 'window.PD_CONFIG={}') }));
   await ctx.route('**/vendor/supabase.js', r => r.fulfill({ contentType: 'text/javascript', path: FAKE }));
   if (opts.confirm) await ctx.addInitScript(() => localStorage.setItem('fakeConfirm', '1'));

@@ -273,6 +273,7 @@ a{color:var(--primary)}
 .r2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 .r3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .hint{font-size:12.5px;color:var(--muted);margin:0}
+small.hint{display:block}.phprev.warn{color:var(--warn);font-weight:600}
 .chk{display:flex;align-items:center;gap:10px;font-weight:600}
 .chk input{width:20px;height:20px;accent-color:var(--primary)}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
@@ -504,20 +505,149 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const SVC_COLORS=['#5b4bff','#ff7a59','#11845a','#8a4fe0','#d99a00','#d63d8f','#0f97b3','#5a6780'];
 const METHODS=['Cash','Card','Bank transfer','Wallet app','Insurance'];
 const EXP_CATS=['Rent','Equipment','Supplies','Transport','Utilities','Marketing','Salaries','Fees & licences','Other'];
+/* ================= countries =================
+   One row per country or territory: ISO code | English name | calling code | longest national number | the prefix local
+   numbers are dialled with inside the country ("trunk prefix"; empty = none) | usual currency (ISO 4217).
+   The calling code, number length and prefix are what waNum() and the server's waNumber() need to turn a number written
+   the local way into the international one. Lebanon's currency is USD because private practices there price in dollars. */
+const REGIONS={};
+`AD|Andorra|376|9||EUR;AE|United Arab Emirates|971|9|0|AED;AF|Afghanistan|93|9|0|AFN;AG|Antigua and Barbuda|1|10|1|XCD;
+AI|Anguilla|1|10|1|XCD;AL|Albania|355|9|0|ALL;AM|Armenia|374|8|0|AMD;AO|Angola|244|9||AOA;
+AQ|Antarctica|672|6||USD;AR|Argentina|54|10|0|ARS;AS|American Samoa|1|10|1|USD;AT|Austria|43|11|0|EUR;
+AU|Australia|61|9|0|AUD;AW|Aruba|297|7||AWG;AX|Åland Islands|358|10|0|EUR;AZ|Azerbaijan|994|9|0|AZN;
+BA|Bosnia and Herzegovina|387|9|0|BAM;BB|Barbados|1|10|1|BBD;BD|Bangladesh|880|10|0|BDT;BE|Belgium|32|9|0|EUR;
+BF|Burkina Faso|226|8||XOF;BG|Bulgaria|359|9|0|EUR;BH|Bahrain|973|8||BHD;BI|Burundi|257|8||BIF;
+BJ|Benin|229|10||XOF;BL|Saint Barthélemy|590|9|0|EUR;BM|Bermuda|1|10|1|BMD;BN|Brunei|673|7||BND;
+BO|Bolivia|591|8|0|BOB;BQ|Caribbean Netherlands|599|7||USD;BR|Brazil|55|11|0|BRL;BS|Bahamas|1|10|1|BSD;
+BT|Bhutan|975|8||BTN;BV|Bouvet Island|47|8||NOK;BW|Botswana|267|8||BWP;BY|Belarus|375|9|80|BYN;
+BZ|Belize|501|7||BZD;CA|Canada|1|10|1|CAD;CC|Cocos (Keeling) Islands|61|9|0|AUD;CD|Congo (Kinshasa)|243|9|0|CDF;
+CF|Central African Republic|236|8||XAF;CG|Congo (Brazzaville)|242|9||XAF;CH|Switzerland|41|9|0|CHF;CI|Côte d’Ivoire|225|10||XOF;
+CK|Cook Islands|682|5||NZD;CL|Chile|56|9||CLP;CM|Cameroon|237|9||XAF;CN|China|86|11|0|CNY;
+CO|Colombia|57|10||COP;CR|Costa Rica|506|8||CRC;CU|Cuba|53|8|0|CUP;CV|Cape Verde|238|7||CVE;
+CW|Curaçao|599|8||XCG;CX|Christmas Island|61|9|0|AUD;CY|Cyprus|357|8||EUR;CZ|Czechia|420|9||CZK;
+DE|Germany|49|11|0|EUR;DJ|Djibouti|253|8||DJF;DK|Denmark|45|8||DKK;DM|Dominica|1|10|1|XCD;
+DO|Dominican Republic|1|10|1|DOP;DZ|Algeria|213|9|0|DZD;EC|Ecuador|593|9|0|USD;EE|Estonia|372|8||EUR;
+EG|Egypt|20|10|0|EGP;EH|Western Sahara|212|9|0|MAD;ER|Eritrea|291|7|0|ERN;ES|Spain|34|9||EUR;
+ET|Ethiopia|251|9|0|ETB;FI|Finland|358|10|0|EUR;FJ|Fiji|679|7||FJD;FK|Falkland Islands|500|5||FKP;
+FM|Micronesia|691|7||USD;FO|Faroe Islands|298|6||DKK;FR|France|33|9|0|EUR;GA|Gabon|241|8|0|XAF;
+GB|United Kingdom|44|10|0|GBP;GD|Grenada|1|10|1|XCD;GE|Georgia|995|9|0|GEL;GF|French Guiana|594|9|0|EUR;
+GG|Guernsey|44|10|0|GBP;GH|Ghana|233|9|0|GHS;GI|Gibraltar|350|8||GIP;GL|Greenland|299|6||DKK;
+GM|Gambia|220|7||GMD;GN|Guinea|224|9||GNF;GP|Guadeloupe|590|9|0|EUR;GQ|Equatorial Guinea|240|9||XAF;
+GR|Greece|30|10||EUR;GS|South Georgia and South Sandwich Islands|500|5||GBP;GT|Guatemala|502|8||GTQ;GU|Guam|1|10|1|USD;
+GW|Guinea-Bissau|245|9||XOF;GY|Guyana|592|7||GYD;HK|Hong Kong|852|8||HKD;HM|Heard and McDonald Islands|672|6||AUD;
+HN|Honduras|504|8||HNL;HR|Croatia|385|9|0|EUR;HT|Haiti|509|8||HTG;HU|Hungary|36|9|06|HUF;
+ID|Indonesia|62|11|0|IDR;IE|Ireland|353|9|0|EUR;IL|Israel|972|9|0|ILS;IM|Isle of Man|44|10|0|GBP;
+IN|India|91|10|0|INR;IO|British Indian Ocean Territory|246|7||USD;IQ|Iraq|964|10|0|IQD;IR|Iran|98|10|0|IRR;
+IS|Iceland|354|7||ISK;IT|Italy|39|10||EUR;JE|Jersey|44|10|0|GBP;JM|Jamaica|1|10|1|JMD;
+JO|Jordan|962|9|0|JOD;JP|Japan|81|10|0|JPY;KE|Kenya|254|9|0|KES;KG|Kyrgyzstan|996|9|0|KGS;
+KH|Cambodia|855|9|0|KHR;KI|Kiribati|686|8||AUD;KM|Comoros|269|7||KMF;KN|Saint Kitts and Nevis|1|10|1|XCD;
+KP|North Korea|850|10|0|KPW;KR|South Korea|82|10|0|KRW;KW|Kuwait|965|8||KWD;KY|Cayman Islands|1|10|1|KYD;
+KZ|Kazakhstan|7|10|8|KZT;LA|Laos|856|10|0|LAK;LB|Lebanon|961|8|0|USD;LC|Saint Lucia|1|10|1|XCD;
+LI|Liechtenstein|423|9||CHF;LK|Sri Lanka|94|9|0|LKR;LR|Liberia|231|9|0|LRD;LS|Lesotho|266|8||LSL;
+LT|Lithuania|370|8|8|EUR;LU|Luxembourg|352|9||EUR;LV|Latvia|371|8||EUR;LY|Libya|218|9|0|LYD;
+MA|Morocco|212|9|0|MAD;MC|Monaco|377|9||EUR;MD|Moldova|373|8|0|MDL;ME|Montenegro|382|8|0|EUR;
+MF|Saint Martin|590|9|0|EUR;MG|Madagascar|261|9|0|MGA;MH|Marshall Islands|692|7||USD;MK|North Macedonia|389|8|0|MKD;
+ML|Mali|223|8||XOF;MM|Myanmar|95|10|0|MMK;MN|Mongolia|976|8|0|MNT;MO|Macao|853|8||MOP;
+MP|Northern Mariana Islands|1|10|1|USD;MQ|Martinique|596|9|0|EUR;MR|Mauritania|222|8||MRU;MS|Montserrat|1|10|1|XCD;
+MT|Malta|356|8||EUR;MU|Mauritius|230|8||MUR;MV|Maldives|960|7||MVR;MW|Malawi|265|9|0|MWK;
+MX|Mexico|52|10||MXN;MY|Malaysia|60|10|0|MYR;MZ|Mozambique|258|9||MZN;NA|Namibia|264|9|0|NAD;
+NC|New Caledonia|687|6||XPF;NE|Niger|227|8||XOF;NF|Norfolk Island|672|6||AUD;NG|Nigeria|234|10|0|NGN;
+NI|Nicaragua|505|8||NIO;NL|Netherlands|31|9|0|EUR;NO|Norway|47|8||NOK;NP|Nepal|977|10|0|NPR;
+NR|Nauru|674|7||AUD;NU|Niue|683|7||NZD;NZ|New Zealand|64|10|0|NZD;OM|Oman|968|8||OMR;
+PA|Panama|507|8||USD;PE|Peru|51|9|0|PEN;PF|French Polynesia|689|8||XPF;PG|Papua New Guinea|675|8||PGK;
+PH|Philippines|63|10|0|PHP;PK|Pakistan|92|10|0|PKR;PL|Poland|48|9||PLN;PM|Saint Pierre and Miquelon|508|9|0|EUR;
+PN|Pitcairn Islands|64|9|0|NZD;PR|Puerto Rico|1|10|1|USD;PS|Palestine|970|9|0|ILS;PT|Portugal|351|9||EUR;
+PW|Palau|680|7||USD;PY|Paraguay|595|9|0|PYG;QA|Qatar|974|8||QAR;RE|Réunion|262|9|0|EUR;
+RO|Romania|40|9|0|RON;RS|Serbia|381|9|0|RSD;RU|Russia|7|10|8|RUB;RW|Rwanda|250|9|0|RWF;
+SA|Saudi Arabia|966|9|0|SAR;SB|Solomon Islands|677|7||SBD;SC|Seychelles|248|7||SCR;SD|Sudan|249|9|0|SDG;
+SE|Sweden|46|9|0|SEK;SG|Singapore|65|8||SGD;SH|Saint Helena|290|5||SHP;SI|Slovenia|386|8|0|EUR;
+SJ|Svalbard and Jan Mayen|47|8||NOK;SK|Slovakia|421|9|0|EUR;SL|Sierra Leone|232|8|0|SLE;SM|San Marino|378|10||EUR;
+SN|Senegal|221|9||XOF;SO|Somalia|252|9|0|SOS;SR|Suriname|597|7||SRD;SS|South Sudan|211|9|0|SSP;
+ST|São Tomé and Príncipe|239|7||STN;SV|El Salvador|503|8||USD;SX|Sint Maarten|1|10|1|XCG;SY|Syria|963|9|0|SYP;
+SZ|Eswatini|268|8||SZL;TC|Turks and Caicos Islands|1|10|1|USD;TD|Chad|235|8||XAF;TF|French Southern Territories|262|9|0|EUR;
+TG|Togo|228|8||XOF;TH|Thailand|66|9|0|THB;TJ|Tajikistan|992|9||TJS;TK|Tokelau|690|4||NZD;
+TL|Timor-Leste|670|8||USD;TM|Turkmenistan|993|8|8|TMT;TN|Tunisia|216|8||TND;TO|Tonga|676|7||TOP;
+TR|Türkiye|90|10|0|TRY;TT|Trinidad and Tobago|1|10|1|TTD;TV|Tuvalu|688|7||AUD;TW|Taiwan|886|9|0|TWD;
+TZ|Tanzania|255|9|0|TZS;UA|Ukraine|380|9|0|UAH;UG|Uganda|256|9|0|UGX;UM|U.S. Outlying Islands|1|10|1|USD;
+US|United States|1|10|1|USD;UY|Uruguay|598|8|0|UYU;UZ|Uzbekistan|998|9||UZS;VA|Vatican City|39|10||EUR;
+VC|Saint Vincent and the Grenadines|1|10|1|XCD;VE|Venezuela|58|10|0|VES;VG|British Virgin Islands|1|10|1|USD;VI|U.S. Virgin Islands|1|10|1|USD;
+VN|Vietnam|84|10|0|VND;VU|Vanuatu|678|7||VUV;WF|Wallis and Futuna|681|6||XPF;WS|Samoa|685|7||WST;
+XK|Kosovo|383|8|0|EUR;YE|Yemen|967|9|0|YER;YT|Mayotte|262|9|0|EUR;ZA|South Africa|27|9|0|ZAR;
+ZM|Zambia|260|9|0|ZMW;ZW|Zimbabwe|263|9|0|USD`
+  .split(';').forEach(r=>{const[a,n,cc,len,tr,cur]=r.trim().split('|');REGIONS[a]=[n,cc,+len,tr,cur]});
+const COUNTRY_LIST=Object.keys(REGIONS).sort((a,b)=>REGIONS[a][0].localeCompare(REGIONS[b][0],'en'));
+// where the calling code is shared, the country a number most likely belongs to
+const CC_MAIN={1:'US',7:'RU',39:'IT',44:'GB',47:'NO',61:'AU',64:'NZ',212:'MA',262:'RE',358:'FI',500:'FK',590:'GP',599:'CW',672:'NF'};
+const MDY_COUNTRIES=['US','CA','PH','PR','GU','VI','AS','MP','UM','FM','MH','PW'];          // dates written month first
+const WEEK_SUN=['US','CA','MX','BR','JP','KR','IL','IN','PH','ZA','SA','TH','TW','HK','ID','PK','CO','PE','VE','KE','ZW','BD','NP','DO','GT','HN','SV','NI','PA','PY','PR','YE'],WEEK_SAT=['EG','DZ','BH','IQ','JO','KW','LY','OM','QA','SY','SD','AF','IR','DJ'];
+// time zone names that changed over the years: both spellings mean the same place
+const TZ_SAME={'Asia/Kolkata':'Asia/Calcutta','Asia/Ho_Chi_Minh':'Asia/Saigon','Europe/Kyiv':'Europe/Kiev','Asia/Kathmandu':'Asia/Katmandu','Asia/Yangon':'Asia/Rangoon','America/Argentina/Buenos_Aires':'America/Buenos_Aires','Atlantic/Faroe':'Atlantic/Faeroe','America/Nuuk':'America/Godthab','Pacific/Kanton':'Pacific/Enderbury','Asia/Dhaka':'Asia/Dacca','Africa/Asmara':'Africa/Asmera','Pacific/Pohnpei':'Pacific/Ponape','Pacific/Chuuk':'Pacific/Truk','America/Indiana/Indianapolis':'America/Indianapolis','America/Kentucky/Louisville':'America/Louisville'};
+// the zones most people are in, for phones whose system cannot list the zones of a country
+const TZ_MAIN={'Asia/Beirut':'LB','Europe/London':'GB','Europe/Paris':'FR','Europe/Berlin':'DE','Europe/Madrid':'ES','Europe/Rome':'IT','Europe/Lisbon':'PT','Europe/Amsterdam':'NL','Europe/Brussels':'BE','Europe/Zurich':'CH','Europe/Vienna':'AT','Europe/Dublin':'IE','Europe/Stockholm':'SE','Europe/Oslo':'NO','Europe/Copenhagen':'DK','Europe/Helsinki':'FI','Europe/Warsaw':'PL','Europe/Prague':'CZ','Europe/Budapest':'HU','Europe/Bucharest':'RO','Europe/Athens':'GR','Europe/Istanbul':'TR','Europe/Moscow':'RU','Europe/Kiev':'UA','Europe/Kyiv':'UA',
+  'America/New_York':'US','America/Chicago':'US','America/Denver':'US','America/Los_Angeles':'US','America/Phoenix':'US','America/Anchorage':'US','Pacific/Honolulu':'US','America/Toronto':'CA','America/Vancouver':'CA','America/Edmonton':'CA','America/Winnipeg':'CA','America/Halifax':'CA','America/Mexico_City':'MX','America/Sao_Paulo':'BR','America/Buenos_Aires':'AR','America/Argentina/Buenos_Aires':'AR','America/Bogota':'CO','America/Lima':'PE','America/Santiago':'CL','America/Caracas':'VE',
+  'Asia/Dubai':'AE','Asia/Riyadh':'SA','Asia/Qatar':'QA','Asia/Kuwait':'KW','Asia/Bahrain':'BH','Asia/Muscat':'OM','Asia/Amman':'JO','Asia/Baghdad':'IQ','Asia/Damascus':'SY','Asia/Jerusalem':'IL','Asia/Tehran':'IR','Africa/Cairo':'EG','Africa/Casablanca':'MA','Africa/Algiers':'DZ','Africa/Tunis':'TN','Africa/Lagos':'NG','Africa/Nairobi':'KE','Africa/Johannesburg':'ZA','Africa/Accra':'GH',
+  'Asia/Calcutta':'IN','Asia/Kolkata':'IN','Asia/Karachi':'PK','Asia/Dhaka':'BD','Asia/Colombo':'LK','Asia/Shanghai':'CN','Asia/Hong_Kong':'HK','Asia/Taipei':'TW','Asia/Tokyo':'JP','Asia/Seoul':'KR','Asia/Singapore':'SG','Asia/Kuala_Lumpur':'MY','Asia/Bangkok':'TH','Asia/Jakarta':'ID','Asia/Manila':'PH','Asia/Saigon':'VN','Asia/Ho_Chi_Minh':'VN','Australia/Sydney':'AU','Australia/Melbourne':'AU','Australia/Brisbane':'AU','Australia/Perth':'AU','Australia/Adelaide':'AU','Pacific/Auckland':'NZ'};
+const deviceTz=()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone||''}catch(e){return''}};
+const zonesOf=c=>{try{const L=new Intl.Locale('und-'+c);return(L.getTimeZones?L.getTimeZones():L.timeZones)||[]}catch(e){return[]}};
+const TZ_SEEN={};
+function tzCountry(z){
+  if(!z)return'';if(z in TZ_SEEN)return TZ_SEEN[z];
+  let out=TZ_MAIN[z]||'';const k=TZ_SAME[z]||z;
+  if(!out)for(const c of COUNTRY_LIST)if(zonesOf(c).some(x=>x===z||(TZ_SAME[x]||x)===k)){out=c;break}
+  return TZ_SEEN[z]=out;
+}
+function langCountry(){try{for(const l of(navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language])){const r=new Intl.Locale(l).region;if(r&&REGIONS[r])return r}}catch(e){}return''}
+// Where the practice most likely is: the phone's time zone says more than its language (an English-language phone says "US" anywhere)
+const guessCountry=()=>tzCountry(deviceTz())||langCountry();
+const ccCountries=cc=>COUNTRY_LIST.filter(c=>REGIONS[c][1]===String(cc));
+// country, calling code, number length and trunk prefix always change together; the currency follows only while the user has not picked one
+function setCountry(s,code){
+  const r=REGIONS[code];if(!r)return false;
+  s.country=code;s.cc=r[1];s.nsn=r[2];s.trunk=r[3];
+  if(s.curAuto)s.currencyCode=r[4];
+  return true;
+}
+// Clock, first day of the week and date order for a new install: what is usual in that country, in the phone's language
+function localeDefaults(s,country){
+  let lang='en';try{lang=new Intl.Locale(navigator.language).language||'en'}catch(e){}
+  const tag=country?lang+'-'+country:String(navigator.language||'en-GB');
+  try{const o=new Intl.DateTimeFormat(tag,{hour:'numeric'}).resolvedOptions();s.clock=(o.hourCycle?/^h1[12]$/.test(o.hourCycle):!!o.hour12)?'12':'24'}catch(e){}
+  let first=0;try{const L=new Intl.Locale(tag),w=L.getWeekInfo?L.getWeekInfo():L.weekInfo;first=(w&&w.firstDay)||0}catch(e){}
+  s.weekStart=first?(first===7?0:first>=5?6:1):WEEK_SUN.includes(country)?0:WEEK_SAT.includes(country)?6:1;
+  let mdy=MDY_COUNTRIES.includes(country);
+  if(!country)try{const p=new Intl.DateTimeFormat(tag,{day:'numeric',month:'short'}).formatToParts(new Date(2020,4,20)).map(x=>x.type);mdy=p.indexOf('month')<p.indexOf('day')}catch(e){}
+  s.dateFmt=mdy?'mdy':'dmy';
+}
 function defaults(){return{
   v:1,
   settings:{therapist:'',currency:'$',cc:'961',startHour:8,endHour:20,slot:45,weekStart:1,clock:'12',theme:'auto',pinHash:'',autoLock:true,onboarded:false,lastBackup:'',
     remindBefore:'60',goal:0,remindMode:'sms',smsAsked:false,calSync:false,calId:'',calName:'',notifAsked:false,lastPlace:'',
-    reminder:'Hello {name}, just a reminder of your physiotherapy session {day} at {time}. See you soon!',autoRemind:false,autoBefore:'eve',tz:''},
+    reminder:'',autoRemind:false,autoBefore:'eve',tz:''},
   places:[{id:'own',name:'Private (no clinic)',cut:0,fee:0,own:true},{id:'p1',name:'Clinic',cut:30,fee:15}],
   calTrash:[],
   services:[
-    {id:'s1',name:'Physiotherapy session',price:30,duration:45,color:SVC_COLORS[0]},
+    {id:'s1',name:'Treatment session',price:30,duration:45,color:SVC_COLORS[0]},
     {id:'s2',name:'Initial assessment',price:40,duration:60,color:SVC_COLORS[1]},
     {id:'s3',name:'Home visit',price:50,duration:60,color:SVC_COLORS[2]},
     {id:'s4',name:'Sports massage',price:35,duration:45,color:SVC_COLORS[3]}],
   clients:[],appts:[],expenses:[],notes:[],measures:[],waitlist:[]
 }}
+// What a NEW install starts with. defaults() above is not for new installs: it fills in whatever is missing in data saved
+// by earlier versions, so its values stay what they always were (Lebanese calling code, "$", 12-hour clock, Monday).
+// A new install takes its country, calling code, currency, clock, week and time zone from the phone (the welcome sheet
+// asks the user to confirm the country), starts with no clinic and, outside Lebanon, with no prices filled in.
+const MSG_LANGS=['en','ar','fr','es','de','pt'];
+function freshState(){
+  const d=defaults(),s=d.settings;
+  s.ww=1;s.cc='';s.curAuto=true;s.currencyCode='';
+  const c=guessCountry();if(c)setCountry(s,c);
+  localeDefaults(s,c);s.tz=deviceTz();
+  let lang='en';try{lang=new Intl.Locale(navigator.language).language}catch(e){}
+  s.msgLang=MSG_LANGS.includes(lang)?lang:'en';
+  d.places=[d.places[0]];
+  if(c!=='LB')for(const v of d.services)v.price=0;
+  return d;
+}
 /* ---------- outside data is checked before it is used ----------
    Records come from the cloud, from backup files and from older versions of the app. Before they are kept they are brought
    to the shape the screens expect: a plain id, text where text is expected, real dates and numbers, colours and images
@@ -557,7 +687,7 @@ function tidy(kind,r){
     if(r.program!=null){const p=r.program;if(!isObj(p))delete r.program;else{
       tStr(p,'freq','note');tDate(p,'at');if(p.token!=null&&!(typeof p.token==='string'&&/^[\w-]{8,80}$/.test(p.token)))delete p.token;
       if(!Array.isArray(p.items))p.items=[];
-      tList(p,'items',x=>{if(!isObj(x))return false;tStr(x,'name','dose');if(x.n!=null&&!(Number.isInteger(x.n)&&x.n>0))delete x.n;return typeof x.name==='string'&&!!x.name})}}
+      tList(p,'items',x=>{if(!isObj(x))return false;tStr(x,'name','dose');if(x.n!=null&&!(Number.isInteger(x.n)&&x.n>0))delete x.n;if(x.rx!=null&&!isObj(x.rx))delete x.rx;return typeof x.name==='string'&&!!x.name})}}
     if(r.map!=null){if(!isObj(r.map))r.map={};else for(const k in r.map)if(!SAFE_ID.test(k)||![1,2,3].includes(r.map[k]))delete r.map[k]}
     tList(r,'packages',p=>{if(!isObj(p))return false;tId(p,'id');tStr(p,'name','method');tNum(p,'sessions','price');tNeedDate(p,'bought');tBool(p,'paid');return!!p.id});
   }else if(kind==='appts'){
@@ -582,7 +712,14 @@ function tidySettings(s){
     else if(typeof def[k]==='boolean')s[k]=s[k]==null?def[k]:!!s[k];
     else s[k]=s[k]==null?def[k]:String(s[k]);
   }
-  tNum(s,'invNext','nsn');tStr(s,'docName','docTitle','docReg','docPhone','docEmail','docAddress','consent','country','trunk','msgLang','currencyCode');
+  tNum(s,'invNext','nsn','taxRate','ww');tStr(s,'docName','docTitle','docReg','docPhone','docEmail','docAddress','consent','country','trunk','msgLang','currencyCode','dateFmt','docTaxLabel','docTaxId','lang','tzSeen');tBool(s,'curAuto','countryAsked');
+  if(s.country!=null&&s.country!==''&&!REGIONS[s.country])s.country=REGIONS[String(s.country).toUpperCase()]?String(s.country).toUpperCase():'';
+  if(s.trunk!=null&&!/^\d{0,3}$/.test(s.trunk))s.trunk=String(s.trunk).replace(/\D/g,'').slice(0,3);
+  if(s.nsn!=null&&!(s.nsn>=4&&s.nsn<=15))delete s.nsn;
+  if(s.msgLang!=null&&!MSG_LANGS.includes(s.msgLang))s.msgLang='en';
+  if(s.currencyCode!=null&&s.currencyCode!==''&&!/^[A-Z]{3}$/.test(s.currencyCode))s.currencyCode='';
+  if(s.dateFmt!=null&&!['','dmy','mdy'].includes(s.dateFmt))s.dateFmt='';
+  if(s.taxRate!=null&&!(s.taxRate>=0&&s.taxRate<100))s.taxRate=0;
   if(!(s.startHour>=0&&s.startHour<=23))s.startHour=def.startHour;if(!(s.endHour>=1&&s.endHour<=24))s.endHour=def.endHour;
   if(s.endHour<=s.startHour){s.startHour=def.startHour;s.endHour=def.endHour}
   if(![0,1,6].includes(s.weekStart))s.weekStart=def.weekStart;
@@ -622,7 +759,7 @@ function load(){
       catch(e2){try{localStorage.removeItem(KEY);localStorage.setItem(KEY+'.broken',raw);BROKEN_COPY=true}catch(e3){}}
     }
   }
-  return defaults();
+  return freshState();
 }
 let S=load();
 let saveFailed=false;
@@ -636,6 +773,36 @@ function saveQuiet(){
 function save(){try{applyPackages()}catch(e){}saveQuiet();scheduleSync();scheduleCloud()}
 
 /* ================= helpers ================= */
+/* ================= words on screen (ready for more languages) =================
+   The screens are written in English. t('English text') gives that text in the phone's chosen language when a language
+   file has it, and the English itself otherwise, so a screen can be translated piece by piece and nothing ever shows a
+   blank. A language file (www/lang/<code>.js, loaded by a script tag before this script) fills window.PD_T:
+     (window.PD_T=window.PD_T||{}).fr={'Start':'Commencer','{n} more tries before you have to wait.':{one:'…',other:'…'}}
+   Texts with a number go through tn(n, 'one …', '{n} others …'); the language file gives one text per plural form its
+   language has (Intl.PluralRules names them: one, few, many, other…) under the English "other" text.
+   What is stored (payment method, status, how often) stays in English and is only translated when it is shown.
+   Many functions here have their own local t (usually today's date): inside those, call window.t. */
+const T=window.PD_T&&typeof window.PD_T==='object'?window.PD_T:{};
+const uiLang=()=>{const l=S.settings.lang;return typeof l==='string'&&l!=='en'&&T[l]&&typeof T[l]==='object'?l:'en'};
+const fillT=(s,v)=>v?String(s).replace(/\{(\w+)\}/g,(m,k)=>k in v?v[k]:m):s;
+function t(s,v){const L=uiLang(),x=L==='en'?null:T[L][s];return fillT(typeof x==='string'?x:s,v)}
+const PLURAL={};
+function tn(n,one,other,v){const L=uiLang();let cat=+n===1?'one':'other';
+  if(L!=='en')try{cat=(PLURAL[L]||(PLURAL[L]=new Intl.PluralRules(L))).select(+n)}catch(e){}
+  const x=L==='en'?null:T[L][other],s=x&&typeof x==='object'?(typeof x[cat]==='string'?x[cat]:x.other):typeof x==='string'?x:null;
+  return fillT(typeof s==='string'?s:+n===1?one:other,{n,...v})}
+// The name a message or a greeting uses. A title in front is skipped ("Dr. Ahmed Ali" is Ahmed) and "Abdel Rahman" stays
+// together. Where the first word is not safely the given name (a title and one name, or a name in Chinese, Japanese or
+// Korean writing, where the family name comes first), the whole name is used.
+const NAME_TITLE=/^(dr|doc|doctor|mr|mrs|ms|miss|mx|prof|sir|madam|mme|mlle|sr|sra|srta|don|doña|dona|herr|frau|sig|dott|eng|ing|maître|me|pr|rev|sheikh|shaikh|hajj|hajji|capt|col|gen|lt|sgt|د|أ|السيد|السيدة|الدكتور|الدكتورة)\.?$/i;
+const NAME_JOIN=/^(abd|abdel|abdul|abdoul|abou|abu|umm|oum|عبد|أبو|ابو|أم)$/i;
+function firstName(x){
+  const full=String((x&&typeof x==='object'?x.name:x)||'').replace(/\s+/g,' ').trim().replace(/[,;]+$/,'');if(!full)return'';
+  const w=full.split(' ');let i=0;while(i<w.length-1&&NAME_TITLE.test(w[i]))i++;
+  if(i&&i===w.length-1)return full;                                   // "Dr. Khoury": a title and one name
+  if(/[぀-ヿ㐀-鿿가-힯]/.test(w[i]))return full;
+  return NAME_JOIN.test(w[i])&&w[i+1]?w[i]+' '+w[i+1]:w[i];
+}
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -652,13 +819,42 @@ const sum=(a,f)=>a.reduce((s,x)=>s+(f(x)||0),0);
 const weekStartOf=s=>{const d=pd(s);const off=(d.getDay()-S.settings.weekStart+7)%7;d.setDate(d.getDate()-off);return ymd(d)};
 function fmtT(t){if(!t)return'';let[h,m]=t.split(':').map(Number);if(S.settings.clock==='24')return pad(h)+':'+pad(m);const ap=h<12?'am':'pm';h=h%12||12;return h+':'+pad(m)+' '+ap}
 function fmtTs(t){if(S.settings.clock==='24')return fmtT(t);let[h,m]=t.split(':').map(Number);h=h%12||12;return h+':'+pad(m)}
-const fmtD=(s,o)=>pd(s).toLocaleDateString('en-GB',o||{weekday:'short',day:'numeric',month:'short'});
-const monthLabel=ym=>pd(ym+'-01').toLocaleDateString('en-GB',{month:'long',year:'numeric'});
+// Dates are written in English, day first ("Thu 10 Dec") or month first ("Thu, Dec 10"): the Dates setting. Data saved
+// before that setting existed has none and stays day first, as it always was.
+const dateLoc=()=>S.settings.dateFmt==='mdy'?'en-US':'en-GB';
+const fmtD=(s,o)=>pd(s).toLocaleDateString(dateLoc(),o||{weekday:'short',day:'numeric',month:'short'});
+const monthLabel=ym=>pd(ym+'-01').toLocaleDateString(dateLoc(),{month:'long',year:'numeric'});
 // at: the moment the text will be read (a scheduled reminder is written now but sent later); without it, now
-function relDay(s,at){const t=at?ymd(new Date(at)):today();if(s===t)return'Today';if(s===addDays(t,1))return'Tomorrow';if(s===addDays(t,-1))return'Yesterday';return fmtD(s)}
-function money(n){n=+n||0;const c=esc(S.settings.currency||'$');const v=Math.abs(n).toLocaleString('en-US',Math.round(n*100)%100?{minimumFractionDigits:2,maximumFractionDigits:2}:{maximumFractionDigits:0});const neg=n<0?'−':'';return /^[A-Za-z.]{2,}$/.test(c)?neg+v+' '+c:neg+c+v}
-function moneyShort(n){n=+n||0;if(Math.abs(n)>=10000)return money(Math.round(n/100)/10).replace(/(\d)(\s|$)/,'$1k$2');return money(Math.round(n))}
+// relDay: 'today', 'tomorrow', 'yesterday' or '' (a code to decide with); relLabel: the words to show
+function relDay(s,at){const d=at?ymd(new Date(at)):today();return s===d?'today':s===addDays(d,1)?'tomorrow':s===addDays(d,-1)?'yesterday':''}
+const REL_WORDS={today:'Today',tomorrow:'Tomorrow',yesterday:'Yesterday'};
+function relLabel(s,at){const r=relDay(s,at);return r?window.t(REL_WORDS[r]):fmtD(s)}
+// "today 2:30 pm" or "10 Dec 2:30 pm", for a moment that has passed
+function whenText(ms){const d=new Date(ms),r=relDay(ymd(d));return(r?window.t(REL_WORDS[r]).toLowerCase():fmtD(ymd(d),{day:'numeric',month:'short'}))+' '+fmtT(pad(d.getHours())+':'+pad(d.getMinutes()))}
+/* ---------- money ----------
+   With a currency code (every new install; older data once a currency is picked in Settings) amounts are written the way
+   the practice's country writes them: sign, separators and the right number of decimals (none for yen, three for dinars).
+   Without a code, the therapist's own symbol is used exactly as before. Stored amounts are never changed by this. */
+const NUM_LOC={},CUR_FMT={};
+// English-style numbers where the country's own writing would bring another script into an English screen
+function numLoc(){const c=S.settings.country||'';if(c in NUM_LOC)return NUM_LOC[c];let out='en-US';
+  if(c)try{const L=new Intl.Locale('und-'+c).maximize();out=['Latn','Cyrl','Grek'].includes(L.script)?L.language+'-'+c:'en-'+c;new Intl.NumberFormat(out)}catch(e){out='en-US'}
+  return NUM_LOC[c]=out}
+function curFmt(short){const code=S.settings.currencyCode;if(typeof code!=='string'||!/^[A-Z]{3}$/.test(code))return null;
+  const k=code+'|'+numLoc()+(short?'|s':'');if(k in CUR_FMT)return CUR_FMT[k];let f=null;
+  for(const disp of['narrowSymbol','symbol']){try{f=new Intl.NumberFormat(numLoc(),{style:'currency',currency:code,currencyDisplay:disp,...(short?{minimumFractionDigits:0,maximumFractionDigits:1}:{trailingZeroDisplay:'stripIfInteger'})});break}catch(e){}}
+  return CUR_FMT[k]=f}
+const curDec=()=>{const f=curFmt();if(!f)return 2;const d=f.resolvedOptions().maximumFractionDigits;return d>=0&&d<=4?d:2};
+// a newly entered or newly worked-out amount, rounded to what the currency has (stored amounts are left alone)
+const rMoney=n=>{const p=Math.pow(10,curDec());return Math.round((+n||0)*p)/p};
+function money(n){n=+n||0;const f=curFmt();if(f)return(n<0?'−':'')+f.format(Math.abs(n));const c=esc(S.settings.currency||'$');const v=Math.abs(n).toLocaleString('en-US',Math.round(n*100)%100?{minimumFractionDigits:2,maximumFractionDigits:2}:{maximumFractionDigits:0});const neg=n<0?'−':'';return /^[A-Za-z.]{2,}$/.test(c)?neg+v+' '+c:neg+c+v}
+function moneyShort(n){n=+n||0;const f=curFmt(true);
+  if(f){if(Math.abs(n)<10000)return money(Math.round(n));const parts=f.formatToParts(Math.round(Math.abs(n)/100)/10);let last=-1;parts.forEach((p,i)=>{if(p.type==='integer'||p.type==='fraction')last=i});
+    return(n<0?'−':'')+parts.map((p,i)=>p.value+(i===last?'k':'')).join('')}
+  if(Math.abs(n)>=10000)return money(Math.round(n/100)/10).replace(/(\d)(\s|$)/,'$1k$2');return money(Math.round(n))}
 function hueOf(s){let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))>>>0;return SVC_COLORS[h%SVC_COLORS.length]}
+// for searching: "jose" finds "José"
+const fold=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const initials=n=>String(n||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
 const avatar=(c,cls='')=>`<span class="av ${cls}" style="--hue:${hueOf(c?.name||'')}">${esc(initials(c?.name))}</span>`;
 const getClient=id=>S.clients.find(c=>c.id===id);
@@ -765,6 +961,7 @@ window.addEventListener('hashchange',()=>{UI.histAll=false;if(route().tab==='cal
 /* ================= render ================= */
 function render(){
   const r=route();
+  if(document.documentElement.lang!==uiLang())document.documentElement.lang=uiLang();
   const tabs=[['today','home','Today'],['calendar','cal','Calendar'],['clients','users','Clients'],['money','wallet','Money'],['setup','gear','Settings']];
   const active=r.tab==='client'||r.tab==='library'?'clients':(tabs.some(t=>t[0]===r.tab)?r.tab:'today');
   const link=([h,i,l])=>`<a href="#${h}" class="${active===h?'on':''}">${ic(i,21)}<span>${l}</span></a>`;
@@ -833,7 +1030,7 @@ function viewToday(){
   const earnedToday=sum(todays.filter(countsIncome),earn),bookedToday=sum(todays.filter(a=>a.status==='scheduled'),earn);
   let out=`<section class="today-hero">
     <div class="hero-top"><div><div class="eyebrow">${esc(fmtD(t,{weekday:'long',day:'numeric',month:'long'}))}</div>
-      <h1 class="h1">${greet}${st.therapist?', '+esc(st.therapist.split(' ')[0]):''}</h1></div>
+      <h1 class="h1">${greet}${st.therapist?', '+esc(firstName(st.therapist)):''}</h1></div>
       <div class="btn-row" style="gap:6px;flex-wrap:nowrap;align-items:center">${cloudBadge()}<a class="icon-btn" href="#setup" aria-label="Settings">${ic('gear',20)}</a></div></div>
     ${dayDial(todays)}
     <div class="hero-stats">
@@ -841,7 +1038,7 @@ function viewToday(){
       <div><b>${money(earnedToday)}</b><span>${bookedToday?'+'+money(bookedToday)+' to come':'earned today'}</span></div>
       <div><b>${tomorrow}</b><span>booked tomorrow</span></div></div>
   </section>`;
-  out+=trialBanner();
+  out+=trialBanner()+countryBanner()+tzBanner();
   if(backupDue)out+=`<div class="banner">${ic('alert')}<div style="flex:1;min-width:0"><b>${lastB?'Last backup was '+Math.round((pd(t)-pd(lastB))/864e5)+' days ago':'Your data has no backup yet'}</b><span class="small">${signedIn()?'Your data is saved in your account as well as on this phone. A backup file is one more copy that you keep yourself.':'Everything is saved on this phone only. Send a backup file to your email or Drive in case the phone is lost.'}</span></div><button class="btn sm" data-act="exportBackup">Back up</button></div>`;
   if(review.length)out+=`<section class="card"><div class="card-head"><div><h2 class="h2">How did these go?</h2><div class="muted small">${review.length} past session${review.length>1?'s':''} still marked as booked. Mark them so your income is right.</div></div>
     ${review.length>1?`<button class="btn sm ok" data-act="reviewAllDone">${ic('check',16)} All done & paid</button>`:''}</div>
@@ -958,7 +1155,7 @@ function chart6(){
     const cx=L+gw*i+gw/2;
     g+=`<rect x="${(cx-bw-2).toFixed(1)}" y="${y(Math.max(0,d.inc)).toFixed(1)}" width="${bw}" height="${Math.max(0,y(0)-y(d.inc)).toFixed(1)}" rx="4" fill="var(--chart-a)"><title>${monthLabel(d.m)} income ${money(d.inc)}</title></rect>`;
     g+=`<rect x="${(cx+2).toFixed(1)}" y="${y(Math.max(0,d.exp)).toFixed(1)}" width="${bw}" height="${Math.max(0,y(0)-y(d.exp)).toFixed(1)}" rx="4" fill="var(--chart-b)"><title>${monthLabel(d.m)} costs & expenses ${money(d.exp)}</title></rect>`;
-    g+=`<text x="${cx.toFixed(1)}" y="${H-12}" text-anchor="middle" font-size="12" font-weight="${i===5?700:500}" fill="${i===5?'var(--text)':'var(--muted)'}">${pd(d.m+'-01').toLocaleDateString('en-GB',{month:'short'})}</text>`;
+    g+=`<text x="${cx.toFixed(1)}" y="${H-12}" text-anchor="middle" font-size="12" font-weight="${i===5?700:500}" fill="${i===5?'var(--text)':'var(--muted)'}">${pd(d.m+'-01').toLocaleDateString(dateLoc(),{month:'short'})}</text>`;
     pts.push([cx,y(d.net)]);
   });
   g+=`<polyline points="${pts.map(p=>p.map(v=>v.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="var(--chart-c)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
@@ -975,7 +1172,7 @@ function viewCal(){
   let ttl,sub='';
   if(mode==='month'){ttl=monthLabel(d.slice(0,7))}
   else if(mode==='agenda'){ttl='Coming up';sub='Next 30 days from '+fmtD(d,{day:'numeric',month:'short'})}
-  else{ttl=relDay(d);sub=fmtD(d,{weekday:'long',day:'numeric',month:'long',year:'numeric'})}
+  else{ttl=relLabel(d);sub=fmtD(d,{weekday:'long',day:'numeric',month:'long',year:'numeric'})}
   let out=`<div class="cal-head">
     <button class="btn icon" data-act="calStep" data-v="-1" aria-label="Previous">${ic('left')}</button>
     <div class="ttl">${esc(ttl)}<small>${esc(sub)}</small></div>
@@ -991,7 +1188,7 @@ function viewCal(){
 function weekStrip(d){
   const f=weekStartOf(d),t=today();let h='<div class="strip">';
   for(let i=0;i<7;i++){const x=addDays(f,i);const n=S.appts.filter(a=>a.date===x&&a.status!=='cancelled').length;
-    h+=`<button data-act="calPick" data-v="${x}" class="${x===d?'on':''} ${x===t?'today':''}"><span class="wd">${pd(x).toLocaleDateString('en-GB',{weekday:'narrow'})}</span><span class="dn">${pd(x).getDate()}</span><span class="dots">${'<i></i>'.repeat(Math.min(n,4))}</span></button>`}
+    h+=`<button data-act="calPick" data-v="${x}" class="${x===d?'on':''} ${x===t?'today':''}"><span class="wd">${pd(x).toLocaleDateString(dateLoc(),{weekday:'narrow'})}</span><span class="dn">${pd(x).getDate()}</span><span class="dots">${'<i></i>'.repeat(Math.min(n,4))}</span></button>`}
   return h+'</div>';
 }
 function daySummary(d){
@@ -1042,7 +1239,7 @@ function monthGrid(d){
   const ym=d.slice(0,7),first=ym+'-01',t=today();
   const start=weekStartOf(first);
   let g='<div class="month">';
-  for(let i=0;i<7;i++)g+=`<div class="wd">${pd(addDays(start,i)).toLocaleDateString('en-GB',{weekday:'short'}).slice(0,2)}</div>`;
+  for(let i=0;i<7;i++)g+=`<div class="wd">${pd(addDays(start,i)).toLocaleDateString(dateLoc(),{weekday:'short'})}</div>`;
   const cells=Math.ceil(((pd(first).getDay()-S.settings.weekStart+7)%7+dim(ym))/7)*7;
   for(let i=0;i<cells;i++){const x=addDays(start,i);
     const A=S.appts.filter(a=>a.date===x&&a.status!=='cancelled');
@@ -1056,7 +1253,7 @@ function agenda(d){
   const A=S.appts.filter(a=>a.date>=d&&a.date<=to&&a.status!=='cancelled').sort(byTime);
   if(!A.length)return`<div class="empty"><div class="h2">Nothing booked</div><p>No sessions in the next 30 days.</p></div>`;
   let h='<div class="list">',last='';
-  for(const a of A){if(a.date!==last){h+=`<div class="date-sep">${esc(relDay(a.date)===fmtD(a.date)?fmtD(a.date,{weekday:'long',day:'numeric',month:'short'}):relDay(a.date)+' · '+fmtD(a.date,{day:'numeric',month:'short'}))}</div>`;last=a.date}h+=apptRow(a)}
+  for(const a of A){if(a.date!==last){h+=`<div class="date-sep">${esc(relDay(a.date)?relLabel(a.date)+' · '+fmtD(a.date,{day:'numeric',month:'short'}):fmtD(a.date,{weekday:'long',day:'numeric',month:'short'}))}</div>`;last=a.date}h+=apptRow(a)}
   return h+'</div>';
 }
 function calStep(n){
@@ -1075,13 +1272,13 @@ function viewClients(){
     <section class="card" style="padding-block:6px"><div class="list" id="client-list">${clientList()}</div></section>`;
 }
 function clientList(){
-  const q=UI.q.trim().toLowerCase();
-  const L=S.clients.filter(c=>!q||[c.name,c.phone,c.condition,c.email].some(v=>String(v||'').toLowerCase().includes(q)))
+  const q=fold(UI.q.trim());
+  const L=S.clients.filter(c=>!q||[c.name,c.phone,c.condition,c.email].some(v=>fold(v).includes(q)))
     .map(c=>({c,st:clientStats(c.id)}))
     .sort((a,b)=>{const an=a.st.next?.date||'9',bn=b.st.next?.date||'9';return an===bn?a.c.name.localeCompare(b.c.name):an.localeCompare(bn)});
   if(!L.length)return`<div class="empty">${S.clients.length?'No client matches that search.':'<div class="h2">No clients yet</div><p>They are added when you book their first session, or tap New client.</p>'}</div>`;
   return L.map(({c,st})=>`<a class="row" href="#client-${esc(c.id)}">${avatar(c)}
-    <div class="info"><b>${esc(c.name)}</b><span>${esc([c.condition,st.next?'Next '+relDay(st.next.date)+' '+fmtT(st.next.time):st.last?'Last seen '+fmtD(st.last.date,{day:'numeric',month:'short'}):''].filter(Boolean).join(' · ')||c.phone||'')}</span></div>
+    <div class="info"><b>${esc(c.name)}</b><span>${esc([c.condition,st.next?'Next '+relLabel(st.next.date)+' '+fmtT(st.next.time):st.last?'Last seen '+fmtD(st.last.date,{day:'numeric',month:'short'}):''].filter(Boolean).join(' · ')||c.phone||'')}</span></div>
     <div class="end">${st.owed?`<span class="badge b-unpaid">Owes ${money(st.owed)}</span>`:''}<span class="muted small">${st.done} session${st.done===1?'':'s'}</span></div></a>`).join('');
 }
 function viewClient(id){
@@ -1100,7 +1297,7 @@ function viewClient(id){
       <button class="btn primary" data-act="newAppt" data-client="${esc(c.id)}">${ic('plus',16)} Book</button>
       <button class="btn" data-act="editClient" data-id="${esc(c.id)}">${ic('edit',16)} Edit</button>
       <button class="btn" data-act="invoiceClient" data-id="${esc(c.id)}">${ic('wallet',16)} Invoice</button></div>
-    ${c.consent?'':`<button class="banner" style="border:0;text-align:left;width:100%" data-act="consent" data-id="${esc(c.id)}">${ic('edit')}<div style="flex:1"><b>No signed consent yet</b><span class="small">Hand the phone to ${esc(c.name.split(' ')[0])} to read and sign.</span></div>${ic('right',18)}</button>`}
+    ${c.consent?'':`<button class="banner" style="border:0;text-align:left;width:100%" data-act="consent" data-id="${esc(c.id)}">${ic('edit')}<div style="flex:1"><b>No signed consent yet</b><span class="small">Hand the phone to ${esc(firstName(c))} to read and sign.</span></div>${ic('right',18)}</button>`}
     <div class="stat4"><div><b>${st.done}</b><span>sessions</span></div><div><b>${money(st.paid)}</b><span>paid</span></div>
       <div><b style="${st.owed?'color:var(--warn)':''}">${money(st.owed)}</b><span>owes</span></div><div><b>${since?esc(fmtD(since,{month:'short',year:'2-digit'})):'–'}</b><span>client since</span></div></div>
     ${st.owed?`<button class="btn ok block" data-act="payAllClient" data-id="${esc(c.id)}">${ic('check',16)} Mark ${money(st.owed)} as paid</button>`:''}
@@ -1187,15 +1384,20 @@ function viewSettings(){
   ${accountCard()}
   <div class="grid2">
   <section class="card set-list"><h2 class="h2">You</h2>
-    ${fld('therapist','Your name','text','placeholder="e.g. Karim"')}
+    ${fld('therapist','Your name','text','placeholder="e.g. Alex Martin"')}
     <div class="svc-row" style="border:0;padding:0"><span class="info"><b>Monthly income goal</b><div class="muted small">${+s.goal?money(s.goal)+' a month':'Not set'}</div></span><button class="btn sm" data-act="setGoal">${+s.goal?'Change':'Set goal'}</button></div>
-    <div class="r2">${fld('currency','Currency','text','maxlength="4"')}${fld('cc','WhatsApp country code','text','inputmode="numeric" maxlength="4"')}</div>
-    <p class="hint">Numbers saved like 03 123 456 get this code added for WhatsApp (961 is Lebanon).</p></section>
+    <div class="r2"><label class="fld"><span>Country</span><select id="set-country" data-change="country">${s.country?'':`<option value="" selected>Choose your country</option>`}${countryOptions(s.country)}</select></label>
+      <label class="fld"><span>Currency</span><select id="set-currencyCode" data-change="currencyCode">${s.currencyCode?'':`<option value="" selected>My own sign: ${esc(s.currency||'$')}</option>`}${currencyOptions(s.currencyCode)}</select></label></div>
+    ${s.country&&s.currencyCode?'':`<div class="r2">${s.currencyCode?'':fld('currency','Currency sign','text','maxlength="4"')}${s.country?'':fld('cc','Country code for phone numbers','text','inputmode="numeric" maxlength="4"')}</div>`}
+    <p class="hint" id="cc-hint">${s.country?`A client’s number written the usual way in ${esc(REGIONS[s.country][0])} gets +${esc(s.cc)} in front for WhatsApp and reminders. Write a number from another country with + and its country code.`:`Choose your country so that a client’s number written the local way gets the right country code for WhatsApp and reminders.${s.cc?' Until then +'+esc(s.cc)+' is added, as before.':''}`}</p></section>
   <section class="card set-list"><h2 class="h2">Calendar</h2>
     <div class="r2"><label class="fld"><span>Day starts</span><select id="set-startHour" data-change="setting" data-k="startHour" data-num>${hours.map(h=>`<option value="${h}" ${+s.startHour===h?'selected':''}>${fmtT(pad(h)+':00')}</option>`).join('')}</select></label>
     <label class="fld"><span>Day ends</span><select id="set-endHour" data-change="setting" data-k="endHour" data-num>${hours.slice(1).concat(24).map(h=>`<option value="${h}" ${+s.endHour===h?'selected':''}>${h===24?'Midnight':fmtT(pad(h)+':00')}</option>`).join('')}</select></label></div>
     <div class="r2"><label class="fld"><span>Week starts on</span><select id="set-weekStart" data-change="setting" data-k="weekStart" data-num><option value="1" ${s.weekStart==1?'selected':''}>Monday</option><option value="0" ${s.weekStart==0?'selected':''}>Sunday</option><option value="6" ${s.weekStart==6?'selected':''}>Saturday</option></select></label>
-    <label class="fld"><span>Clock</span><select id="set-clock" data-change="setting" data-k="clock"><option value="12" ${s.clock==='12'?'selected':''}>2:30 pm</option><option value="24" ${s.clock==='24'?'selected':''}>14:30</option></select></label></div></section>
+    <label class="fld"><span>Clock</span><select id="set-clock" data-change="setting" data-k="clock"><option value="12" ${s.clock==='12'?'selected':''}>2:30 pm</option><option value="24" ${s.clock==='24'?'selected':''}>14:30</option></select></label></div>
+    <div class="r2"><label class="fld"><span>Dates</span><select id="set-dateFmt" data-change="setting" data-k="dateFmt">${[['dmy','en-GB'],['mdy','en-US']].map(([v,l])=>`<option value="${v}" ${(s.dateFmt||'dmy')===v?'selected':''}>${esc(new Date().toLocaleDateString(l,{day:'numeric',month:'short',year:'numeric'}))}</option>`).join('')}</select></label>
+    ${tzOptions(s.tz)?`<label class="fld"><span>Practice time zone</span><select id="set-tz" data-change="setting" data-k="tz">${tzOptions(s.tz)}</select></label>`:fld('tz','Practice time zone','text','placeholder="e.g. Europe/Paris"')}</div>
+    <p class="hint">The practice time zone is where your sessions take place. Automatic reminders are timed by it, also when your phone is in another time zone.</p></section>
   </div>
   <section class="card"><div class="card-head"><div><h2 class="h2">Clinics you work at</h2><div class="muted small">What each clinic keeps from your own clients, and what it pays you for its clients</div></div><button class="btn sm soft" data-act="newPlace">${ic('plus',14)} Add clinic</button></div>
     <div>${S.places.map(p=>`<div class="svc-row" style="--svc:${p.own?SVC_COLORS[0]:SVC_COLORS[1]}"><span class="dot"></span><div class="info"><b>${esc(p.name)}</b><div class="muted small">${p.own?'Your own clients, home visits: you keep 100%':`Keeps ${+p.cut}% of your clients · pays you ${money(p.fee)} per clinic client`}</div></div>${p.own?'':`<button class="btn sm ghost icon" data-act="editPlace" data-id="${esc(p.id)}" aria-label="Edit ${esc(p.name)}">${ic('edit',16)}</button>`}</div>`).join('')}</div></section>
@@ -1204,25 +1406,33 @@ function viewSettings(){
   <div class="grid2">
   <section class="card set-list"><h2 class="h2">Client reminders</h2>
     ${autoRemindSettings()}
-    ${autoRemindOn()?`<p class="hint" style="margin:0">Your phone's own reminders are off while Junctura sends them. The WhatsApp message uses Junctura's approved wording, with your client's name, the day, time and place, and your name and number.</p>`:`
-    <label class="fld"><span>Remind me to message the client</span><select id="set-remindBefore" data-change="setting" data-k="remindBefore">${[['0','Off'],['30','30 minutes before'],['60','1 hour before'],['120','2 hours before'],['180','3 hours before'],['eve','The evening before, at 8 pm']].map(([v,l])=>`<option value="${v}" ${String(s.remindBefore)===v?'selected':''}>${l}</option>`).join('')}</select></label>
+    <label class="fld"><span>Language of messages to clients</span><select id="set-msgLang" data-change="setting" data-k="msgLang">${MSG_LANGS.map(l=>`<option value="${l}" ${msgLang()===l?'selected':''}>${esc(MSG[l].label)}</option>`).join('')}</select></label>
+    <p class="hint" style="margin:0">Reminders, receipts, exercise links and the other messages your clients get are written in this language, with the day and the time too.</p>
+    ${autoRemindOn()?`<p class="hint" style="margin:0">Your phone's own reminders are off while Junctura sends them. The WhatsApp message uses Junctura's approved wording, with your client's name, the day, time and place, and your name and number. It goes out in the language chosen above once WhatsApp has approved that translation, and in English until then.</p>`:`
+    <label class="fld"><span>Remind me to message the client</span><select id="set-remindBefore" data-change="setting" data-k="remindBefore">${[['0','Off'],['30','30 minutes before'],['60','1 hour before'],['120','2 hours before'],['180','3 hours before'],['eve','The evening before, at '+fmtT('20:00')]].map(([v,l])=>`<option value="${v}" ${String(s.remindBefore)===v?'selected':''}>${l}</option>`).join('')}</select></label>
     ${smsAvailable()?`<label class="fld"><span>How</span><select id="set-remindMode" data-change="setting" data-k="remindMode"><option value="sms" ${s.remindMode==='sms'?'selected':''}>Send an SMS automatically</option><option value="whatsapp" ${s.remindMode!=='sms'?'selected':''}>Notify me to send it on WhatsApp</option></select></label>`:''}
     ${s.remindMode==='sms'&&smsAvailable()?`<p class="hint">The phone sends the SMS by itself from your number, even when the app is closed, and shows you a "Reminder SMS sent" notification. Normal SMS rates of your line apply.${isNative()?'':' (Works in the installed app.)'}</p>
       ${isNative()&&!smsGranted?`<div class="banner">${ic('alert')}<div style="flex:1;min-width:0"><b>Junctura isn't allowed to send SMS yet</b><span class="small">Until you allow it, you get the WhatsApp notification instead.</span></div><button class="btn sm" data-act="smsAllow">Allow</button></div>`:''}
-      <div class="r2" style="align-items:end"><label class="fld"><span>Test it on your own number</span><input id="sms-test" type="tel" inputmode="tel" placeholder="e.g. 03 123 456"></label><button class="btn" data-act="smsTest">Send test SMS</button></div>`
+      <div class="r2" style="align-items:end"><label class="fld"><span>Test it on your own number</span><input id="sms-test" type="tel" inputmode="tel"></label><button class="btn" data-act="smsTest">Send test SMS</button></div>`
     :`<p class="hint">At that time the phone shows a notification. Tap it and WhatsApp opens with the message ready; tap send. WhatsApp doesn't let apps send messages on their own.${isNative()?'':' (Notifications work in the installed app.)'}</p>`}
-    <label class="fld"><span>Message</span><textarea id="set-reminder" rows="3" data-change="setting" data-k="reminder">${esc(s.reminder)}</textarea></label>
-    <p class="hint">{name}, {day}, {time} and {place} are filled in for each client.</p>`}</section>
+    <label class="fld"><span>Reminder message</span><textarea id="set-reminder" rows="3" data-change="setting" data-k="reminder">${esc(reminderTpl())}</textarea></label>
+    <p class="hint">{name}, {day}, {time} and {place} are filled in for each client.${reminderOwn()?' This is your own wording: it stays as you wrote it, whatever the language above.':''}</p>
+    ${reminderOwn()||(String(s.reminder||'').trim()===OLD_REMINDER&&reminderTpl()!==MSG[msgLang()].reminder)?`<div><button type="button" class="btn sm ghost" data-act="remStd" style="padding-left:0">Use the standard wording in ${esc(MSG[msgLang()].label)}</button></div>`:''}`}</section>
   <section class="card set-list"><div><h2 class="h2">Invoices, letters and consent</h2><div class="muted small">Printed at the top of receipts, invoices and letters to doctors</div></div>
-    <div class="r2">${fld('docName','Name on documents','text',`placeholder="${esc(s.therapist||'e.g. Karim Haddad')}"`)}${fld('docTitle','Title','text','placeholder="Physiotherapist"')}</div>
-    <div class="r2">${fld('docReg','Registration number','text','placeholder="Order of Physiotherapists no."')}${fld('docPhone','Phone','tel')}</div>
-    <div class="r2">${fld('docEmail','Email','email')}${fld('docAddress','Address','text')}</div>
+    <div class="r2">${fld('docName','Name on documents','text',`placeholder="${esc(s.therapist||'e.g. Alex Martin')}"`)}${fld('docTitle','Title','text','placeholder="e.g. Physiotherapist"')}</div>
+    <div class="r2">${fld('docReg','Registration number','text','placeholder="Licence or registration no."')}${fld('docPhone','Phone','tel','data-input="phonePrev"')}</div>
+    ${phonePrev('set-docPhone',s.docPhone)}
+    ${fld('docEmail','Email','email')}
+    <label class="fld"><span>Business address</span><textarea id="set-docAddress" rows="2" data-change="setting" data-k="docAddress" placeholder="Street and number&#10;Postcode and city">${esc(s.docAddress||'')}</textarea></label>
+    <div class="r3">${fld('docTaxLabel','Tax name','text','placeholder="e.g. VAT" maxlength="12"')}${fld('docTaxId','Tax number','text','maxlength="40"')}<label class="fld"><span>Tax rate %</span><input id="set-taxRate" type="number" min="0" max="99" step="any" inputmode="decimal" value="${+s.taxRate||''}" placeholder="0" data-change="setting" data-k="taxRate" data-num></label></div>
+    <p class="hint">Leave the tax fields empty if your sessions carry no tax. With a rate, invoices and receipts show the amount before tax, the tax and the total; your prices are taken as including the tax.</p>
     <div class="svc-row" style="border:0;padding:0"><span class="info"><b>Your signature</b><div class="muted small">${s.sig?'Saved. It is added to invoices and letters.':'Not set yet'}</div></span>${s.sig?`<img src="${okSig(s.sig)}" alt="Your signature" style="height:34px;background:#fff;border-radius:6px;padding:2px">`:''}<button class="btn sm" data-act="mySig">${s.sig?'Change':'Sign'}</button></div>
-    <label class="fld"><span>Consent text clients sign</span><textarea id="set-consent" rows="4" data-change="setting" data-k="consent">${esc(s.consent||CONSENT_DEFAULT)}</textarea></label>
+    <label class="fld"><span>Consent text clients sign</span><textarea id="set-consent" rows="4" data-change="setting" data-k="consent">${esc(s.consent||consentDefault())}</textarea></label>
     <label class="fld" style="max-width:220px"><span>Next invoice number</span><input id="set-invNext" type="number" min="1" value="${+s.invNext||1}" data-change="setting" data-k="invNext" data-num></label></section>
   <section class="card set-list"><h2 class="h2">Privacy & look</h2>
     <div class="svc-row" style="border:0;padding:0"><span class="info"><b>PIN lock</b><div class="muted small">${s.pinHash?'On: the app asks for your PIN when opened':'Off: anyone holding the phone can open client files'}</div></span>
       ${s.pinHash?`<button class="btn sm" data-act="removePin">Turn off</button>`:`<button class="btn sm primary" data-act="setPin">${ic('lock',14)} Set PIN</button>`}</div>
+    ${Object.keys(T).length?`<label class="fld"><span>${t('Language of the app')}</span><select id="set-lang" data-change="setting" data-k="lang"><option value="en">English</option>${Object.keys(T).map(l=>`<option value="${esc(l)}" ${uiLang()===l?'selected':''}>${esc(typeof T[l]._name==='string'?T[l]._name:l)}</option>`).join('')}</select></label>`:''}
     <label class="fld"><span>Theme</span><select id="set-theme" data-change="setting" data-k="theme"><option value="auto" ${s.theme==='auto'?'selected':''}>Same as phone</option><option value="light" ${s.theme==='light'?'selected':''}>Light</option><option value="dark" ${s.theme==='dark'?'selected':''}>Dark</option></select></label></section>
   </div>
   <section class="card set-list"><div><h2 class="h2">Phone calendar</h2><div class="muted small">Sessions go into your Google calendar, so they also show in Gmail and on your computer</div></div>
@@ -1291,7 +1501,7 @@ function apptDetail(a){
     ${a.kind==='clinic'&&!pl.own?`<dt>Clinic pays you</dt><dd>${money(a.price)}</dd>`:`<dt>Client pays</dt><dd>${money(a.price)}</dd>${+a.cut?`<dt>Clinic keeps</dt><dd>−${money(a.cut)}${+a.cutPct?` (${+a.cutPct}%)`:''}</dd><dt>You get</dt><dd>${money(earn(a))}</dd>`:''}`}
     ${+a.cost?`<dt>Session cost</dt><dd>−${money(a.cost)}</dd>`:''}<dt>Your profit</dt><dd>${money(profit)}</dd>
     ${a.sms?'':remStatusDt(a)}
-    ${a.sms?`<dt>Reminder</dt><dd style="color:${a.sms.ok?'var(--ok)':'var(--bad)'}">${a.sms.ok?'SMS sent':'SMS not sent'} ${esc(/^(Today|Yesterday|Tomorrow)$/.test(relDay(ymd(new Date(a.sms.at))))?relDay(ymd(new Date(a.sms.at))).toLowerCase():'on '+relDay(ymd(new Date(a.sms.at))))} at ${fmtT(pad(new Date(a.sms.at).getHours())+':'+pad(new Date(a.sms.at).getMinutes()))}${a.sms.ok?'':' · '+esc(a.sms.error)}</dd>`:''}<dt>Length</dt><dd>${+a.duration||0} min</dd>${c?.phone?`<dt>Phone</dt><dd>${esc(c.phone)}</dd>`:''}${a.notes?`<dt>Notes</dt><dd style="font-weight:500;white-space:pre-wrap">${esc(a.notes)}</dd>`:''}</dl>
+    ${a.sms?`<dt>Reminder</dt><dd style="color:${a.sms.ok?'var(--ok)':'var(--bad)'}">${a.sms.ok?'SMS sent':'SMS not sent'} ${esc((d=>(relDay(d)?relLabel(d).toLowerCase():'on '+fmtD(d)))(ymd(new Date(a.sms.at))))} at ${fmtT(pad(new Date(a.sms.at).getHours())+':'+pad(new Date(a.sms.at).getMinutes()))}${a.sms.ok?'':' · '+esc(a.sms.error)}</dd>`:''}<dt>Length</dt><dd>${+a.duration||0} min</dd>${c?.phone?`<dt>Phone</dt><dd>${esc(c.phone)}</dd>`:''}${a.notes?`<dt>Notes</dt><dd style="font-weight:500;white-space:pre-wrap">${esc(a.notes)}</dd>`:''}</dl>
   <div class="btn-row">
     ${c?.phone?`<a class="btn soft" href="${waHref(c.phone,reminderText(a))}" data-ext target="_blank" rel="noopener">${ic('chat',16)} Remind</a><a class="btn soft" href="${telHref(c.phone)}" data-ext>${ic('phone',16)} Call</a>`:''}
     ${c?.phone&&countsIncome(a)&&a.paid&&a.kind!=='clinic'?`<a class="btn soft" href="${waHref(c.phone,receiptText(a))}" data-ext target="_blank" rel="noopener">${ic('wallet',16)} Receipt</a>`:''}
@@ -1302,14 +1512,132 @@ function apptDetail(a){
     <button class="btn bad icon" data-act="apptDelete" data-id="${esc(a.id)}" aria-label="Delete">${ic('trash',16)}</button></div>
   </div>`;
 }
-function reminderText(a,at){const c=getClient(a.clientId),p=getPlace(a.placeId),rd=relDay(a.date,at);
-  const day=rd==='Today'||rd==='Tomorrow'?rd.toLowerCase():'on '+fmtD(a.date,{weekday:'long',day:'numeric',month:'long'});
-  return(S.settings.reminder||'').replaceAll('{name}',(c?.name||'').split(' ')[0]).replaceAll('{place}',p.own?'':p.name).replaceAll('{clinic}',p.own?'':p.name)
-    .replaceAll('{day}',day).replaceAll('{time}',fmtT(a.time)).replace(/ at \.|\s+\./g,'.').replace(/ {2,}/g,' ')}
-function receiptText(a){const c=getClient(a.clientId);
-  return`Receipt\n${getSvc(a.serviceId).name}\n${fmtD(a.date,{weekday:'long',day:'numeric',month:'long',year:'numeric'})}, ${fmtT(a.time)}\nAmount: ${money(a.price)}\nPaid by: ${a.method||'Cash'}\n\nThank you, ${(c?.name||'').split(' ')[0]}!${S.settings.therapist?'\n'+S.settings.therapist:''}`}
-function waNum(p){let d=String(p||'').replace(/[^\d+]/g,'');const cc=String(S.settings.cc||'').replace(/\D/g,'');
-  if(d.startsWith('+'))return d.slice(1);if(d.startsWith('00'))return d.slice(2);if(d.startsWith('0'))return cc+d.slice(1);if(cc&&d.length<=8)return cc+d;return d}
+/* ================= messages to clients =================
+   What a client reads (reminder, receipt, birthday wish, check-in, exercise link, waitlist offer) is written in the language
+   chosen in Settings (settings.msgLang), and the day and the time are written in that language too. The polite form is
+   used throughout. The server's automatic reminder has its own approved wording per language (_shared/reminders.js). */
+const MSG={
+  en:{label:'English',today:'today',tomorrow:'tomorrow',on:d=>'on '+d,
+    reminder:'Hello {name}, just a reminder of your appointment {day} at {time}. See you soon!',
+    receipt:'Receipt\n{service}\n{date}, {time}\nAmount: {amount}\nPaid by: {method}\n\nThank you, {name}!',
+    birthday:'Happy birthday {name}! Wishing you a healthy year ahead.',
+    checkin:'Hi {name}, it\'s {me}. How are you feeling since your last session{cond}? If you\'d like a follow-up, reply and I\'ll find you a time.',
+    checkinNoName:'Hi {name}, how are you feeling since your last session{cond}? If you\'d like a follow-up, reply and I\'ll find you a time.',
+    program:'Hi {name}, here are your home exercises. Open the link to see how to do each one, step by step, and tick them off when they’re done:\n{link}',
+    progTitle:'Home exercises for {name}',often:'How often: {freq}',stop:'Stop any exercise that causes sharp pain and tell me.',
+    waitlist:'Hello {name}, an appointment just opened {day} at {time}. Would you like it? Reply to confirm.',
+    freq:{},methods:{}},
+  fr:{label:'Français',today:'aujourd’hui',tomorrow:'demain',on:d=>'le '+d,
+    reminder:'Bonjour {name}, petit rappel de votre rendez-vous {day} à {time}. À bientôt !',
+    receipt:'Reçu\n{service}\n{date}, {time}\nMontant : {amount}\nMode de paiement : {method}\n\nMerci, {name} !',
+    birthday:'Joyeux anniversaire {name} ! Je vous souhaite une année en pleine santé.',
+    checkin:'Bonjour {name}, c’est {me}. Comment vous sentez-vous depuis votre dernière séance ? Si vous souhaitez un rendez-vous de suivi, répondez à ce message et je vous proposerai un créneau.',
+    checkinNoName:'Bonjour {name}, comment vous sentez-vous depuis votre dernière séance ? Si vous souhaitez un rendez-vous de suivi, répondez à ce message et je vous proposerai un créneau.',
+    program:'Bonjour {name}, voici vos exercices à faire à la maison. Ouvrez le lien pour voir comment réaliser chaque exercice, étape par étape, et cochez-les une fois faits :\n{link}',
+    progTitle:'Exercices à domicile pour {name}',often:'Fréquence : {freq}',stop:'Arrêtez tout exercice qui provoque une douleur vive et prévenez-moi.',
+    waitlist:'Bonjour {name}, un rendez-vous vient de se libérer {day} à {time}. Souhaitez-vous le prendre ? Répondez à ce message pour confirmer.',
+    freq:{'Every day':'tous les jours','Twice a day':'deux fois par jour','3 times a day':'3 fois par jour','Every other day':'un jour sur deux','3 times a week':'3 fois par semaine'},
+    methods:{Cash:'espèces',Card:'carte','Bank transfer':'virement bancaire','Wallet app':'paiement mobile',Insurance:'assurance',Package:'forfait',Clinic:'cabinet'}},
+  es:{label:'Español',today:'hoy',tomorrow:'mañana',on:d=>'el '+d,
+    reminder:'Hola {name}, le recuerdo su cita {day} a las {time}. ¡Hasta pronto!',
+    receipt:'Recibo\n{service}\n{date}, {time}\nImporte: {amount}\nForma de pago: {method}\n\n¡Gracias, {name}!',
+    birthday:'¡Feliz cumpleaños, {name}! Le deseo un año lleno de salud.',
+    checkin:'Hola {name}, soy {me}. ¿Cómo se encuentra desde su última sesión? Si desea una cita de seguimiento, responda a este mensaje y le propongo una hora.',
+    checkinNoName:'Hola {name}, ¿cómo se encuentra desde su última sesión? Si desea una cita de seguimiento, responda a este mensaje y le propongo una hora.',
+    program:'Hola {name}, aquí tiene sus ejercicios para casa. Abra el enlace para ver cómo hacer cada uno, paso a paso, y márquelos cuando los termine:\n{link}',
+    progTitle:'Ejercicios en casa para {name}',often:'Frecuencia: {freq}',stop:'Deje cualquier ejercicio que le cause un dolor agudo y avíseme.',
+    waitlist:'Hola {name}, acaba de quedar libre una cita {day} a las {time}. ¿Le interesa? Responda a este mensaje para confirmar.',
+    freq:{'Every day':'todos los días','Twice a day':'dos veces al día','3 times a day':'3 veces al día','Every other day':'cada dos días','3 times a week':'3 veces por semana'},
+    methods:{Cash:'efectivo',Card:'tarjeta','Bank transfer':'transferencia bancaria','Wallet app':'pago móvil',Insurance:'seguro',Package:'bono de sesiones',Clinic:'clínica'},
+    fix:s=>s.replace(/\ba las (0?1:\d\d)/g,'a la $1')},
+  de:{label:'Deutsch',today:'heute',tomorrow:'morgen',on:d=>'am '+d,
+    reminder:'Guten Tag {name}, ich möchte Sie an Ihren Termin {day} um {time} Uhr erinnern. Bis bald!',
+    receipt:'Quittung\n{service}\n{date}, {time}\nBetrag: {amount}\nZahlungsart: {method}\n\nVielen Dank, {name}!',
+    birthday:'Alles Gute zum Geburtstag, {name}! Ich wünsche Ihnen ein gesundes neues Lebensjahr.',
+    checkin:'Guten Tag {name}, hier ist {me}. Wie geht es Ihnen seit Ihrer letzten Behandlung? Wenn Sie einen Folgetermin wünschen, antworten Sie einfach auf diese Nachricht, und ich schlage Ihnen einen Termin vor.',
+    checkinNoName:'Guten Tag {name}, wie geht es Ihnen seit Ihrer letzten Behandlung? Wenn Sie einen Folgetermin wünschen, antworten Sie einfach auf diese Nachricht, und ich schlage Ihnen einen Termin vor.',
+    program:'Guten Tag {name}, hier sind Ihre Übungen für zu Hause. Öffnen Sie den Link, um jede Übung Schritt für Schritt zu sehen, und haken Sie sie ab, wenn Sie fertig sind:\n{link}',
+    progTitle:'Übungen für zu Hause für {name}',often:'Häufigkeit: {freq}',stop:'Brechen Sie jede Übung ab, die einen stechenden Schmerz auslöst, und geben Sie mir Bescheid.',
+    waitlist:'Guten Tag {name}, {day} um {time} Uhr ist kurzfristig ein Termin frei geworden. Möchten Sie ihn übernehmen? Antworten Sie zur Bestätigung bitte auf diese Nachricht.',
+    freq:{'Every day':'täglich','Twice a day':'zweimal täglich','3 times a day':'dreimal täglich','Every other day':'jeden zweiten Tag','3 times a week':'dreimal pro Woche'},
+    methods:{Cash:'bar',Card:'Karte','Bank transfer':'Überweisung','Wallet app':'mobile Zahlung',Insurance:'Versicherung',Package:'Behandlungspaket',Clinic:'Praxis'},
+    fix:s=>s.replace(/ (AM|PM) Uhr/g,' $1')},
+  pt:{label:'Português',today:'hoje',tomorrow:'amanhã',on:d=>(/^(s[áa]bado|domingo)/i.test(d)?'no ':'na ')+d,
+    reminder:'Olá {name}, este é um lembrete da sua consulta {day} às {time}. Até breve!',
+    receipt:'Recibo\n{service}\n{date}, {time}\nValor: {amount}\nForma de pagamento: {method}\n\nAgradeço a confiança, {name}!',
+    birthday:'Feliz aniversário, {name}! Desejo a você um ano com muita saúde.',
+    checkin:'Olá {name}, aqui é {me}. Como você está se sentindo desde a última sessão? Se quiser marcar um retorno, responda a esta mensagem e eu encontro um horário para você.',
+    checkinNoName:'Olá {name}, como você está se sentindo desde a última sessão? Se quiser marcar um retorno, responda a esta mensagem e eu encontro um horário para você.',
+    program:'Olá {name}, aqui estão os seus exercícios para fazer em casa. Abra o link para ver como fazer cada um, passo a passo, e marque quando terminar:\n{link}',
+    progTitle:'Exercícios em casa para {name}',often:'Frequência: {freq}',stop:'Pare qualquer exercício que cause dor forte e me avise.',
+    waitlist:'Olá {name}, acabou de surgir um horário {day} às {time}. Você tem interesse? Responda a esta mensagem para confirmar.',
+    freq:{'Every day':'todos os dias','Twice a day':'duas vezes por dia','3 times a day':'3 vezes por dia','Every other day':'dia sim, dia não','3 times a week':'3 vezes por semana'},
+    methods:{Cash:'dinheiro',Card:'cartão','Bank transfer':'transferência bancária','Wallet app':'carteira digital',Insurance:'seguro ou convênio',Package:'pacote de sessões',Clinic:'clínica'},
+    fix:s=>s.replace(/(^|\s)às (0?1:\d\d)/g,'$1à $2')},
+  ar:{label:'العربية',today:'اليوم',tomorrow:'غدًا',on:d=>'يوم '+d,
+    reminder:'مرحبًا {name}، نذكّركم بموعدكم {day} الساعة {time}. إلى اللقاء قريبًا!',
+    receipt:'إيصال\n{service}\n{date}، {time}\nالمبلغ: {amount}\nطريقة الدفع: {method}\n\nشكرًا لكم، {name}!',
+    birthday:'عيد ميلاد سعيد {name}! أتمنى لكم عامًا مليئًا بالصحة والعافية.',
+    checkin:'مرحبًا {name}، معكم {me}. كيف حالكم منذ جلستكم الأخيرة؟ إذا رغبتم في موعد متابعة، يكفي الرد على هذه الرسالة وسأقترح عليكم موعدًا.',
+    checkinNoName:'مرحبًا {name}، كيف حالكم منذ جلستكم الأخيرة؟ إذا رغبتم في موعد متابعة، يكفي الرد على هذه الرسالة وسأقترح عليكم موعدًا.',
+    program:'مرحبًا {name}، هذه تمارينكم المنزلية. افتحوا الرابط لمشاهدة طريقة أداء كل تمرين خطوة بخطوة، وضعوا علامة عند الانتهاء منها:\n{link}',
+    progTitle:'التمارين المنزلية لـ {name}',often:'عدد المرات: {freq}',stop:'توقفوا عن أي تمرين يسبب ألمًا حادًا وأخبروني.',
+    waitlist:'مرحبًا {name}، أصبح لدينا موعد متاح {day} الساعة {time}. هل ترغبون فيه؟ يُرجى الرد على هذه الرسالة للتأكيد.',
+    freq:{'Every day':'كل يوم','Twice a day':'مرتين في اليوم','3 times a day':'3 مرات في اليوم','Every other day':'يومًا بعد يوم','3 times a week':'3 مرات في الأسبوع'},
+    methods:{Cash:'نقدًا',Card:'بطاقة','Bank transfer':'تحويل مصرفي','Wallet app':'محفظة إلكترونية',Insurance:'تأمين',Package:'باقة جلسات',Clinic:'العيادة'}},
+};
+const msgLang=()=>MSG[S.settings.msgLang]?S.settings.msgLang:'en';
+const fill=(s,v)=>String(s).replace(/\{(\w+)\}/g,(m,k)=>k in v?v[k]:m);
+// dates in a message: English as the app shows them; other languages in the way of the practice's country, always with
+// the usual calendar and Western digits so they match the time and the phone number
+const msgLoc=l=>l==='en'?dateLoc():l+(S.settings.country?'-'+S.settings.country:'')+'-u-ca-gregory-nu-latn';
+function msgDate(d,o,l=msgLang()){try{return pd(d).toLocaleDateString(msgLoc(l),o)}catch(e){return pd(d).toLocaleDateString('en-GB',o)}}
+function msgTime(tm,l=msgLang()){if(l==='en'||S.settings.clock==='24')return fmtT(tm);const[h,m]=String(tm).split(':').map(Number);
+  try{return new Date(2000,0,1,h,m||0).toLocaleTimeString(msgLoc(l),{hour:'numeric',minute:'2-digit',hour12:true})}catch(e){return fmtT(tm)}}
+// "today", "tomorrow" or "on Thursday 10 December" in the message language; at: when the message will be read
+function msgDay(d,at,l=msgLang()){const M=MSG[l],r=relDay(d,at);return r==='today'?M.today:r==='tomorrow'?M.tomorrow:M.on(msgDate(d,{weekday:'long',day:'numeric',month:'long'},l))}
+const msgTidy=(s,l=msgLang())=>{s=s.replace(/ ([,،])/g,'$1').replace(/ {2,}/g,' ').replace(/([^.])\.\.(?!\.)/g,'$1.');return MSG[l].fix?MSG[l].fix(s):s};   // "1:00 p. m.." → one full stop
+const capFirst=s=>s?s.charAt(0).toUpperCase()+s.slice(1):s;
+const msgFreq=(f,l=msgLang())=>MSG[l].freq[f||'Every day']||f||'Every day';
+// The reminder wording in use. A text the therapist wrote stays as written, in every language. The wording that came with
+// earlier versions stays too while messages are in English; nothing saved yet means the standard wording of the language.
+const OLD_REMINDER='Hello {name}, just a reminder of your physiotherapy session {day} at {time}. See you soon!';
+const stdReminder=r=>!r||Object.values(MSG).some(m=>m.reminder===r);
+function reminderTpl(){const r=String(S.settings.reminder||'').trim(),l=msgLang();return stdReminder(r)||(r===OLD_REMINDER&&l!=='en')?MSG[l].reminder:r}
+const reminderOwn=()=>{const r=String(S.settings.reminder||'').trim();return!stdReminder(r)&&r!==OLD_REMINDER};
+function reminderText(a,at){const c=getClient(a.clientId),p=getPlace(a.placeId);
+  return msgTidy(reminderTpl().replaceAll('{name}',firstName(c)).replaceAll('{place}',p.own?'':p.name).replaceAll('{clinic}',p.own?'':p.name)
+    .replaceAll('{day}',msgDay(a.date,at)).replaceAll('{time}',msgTime(a.time)).replace(/ at \.|\s+\./g,'.'))}
+function receiptText(a){const c=getClient(a.clientId),M=MSG[msgLang()],m=a.method||'Cash';
+  return msgTidy(fill(M.receipt,{service:getSvc(a.serviceId).name,date:capFirst(msgDate(a.date,{weekday:'long',day:'numeric',month:'long',year:'numeric'})),time:msgTime(a.time),amount:money(a.price),method:M.methods[m]||m,name:firstName(c)}))+(S.settings.therapist?'\n'+S.settings.therapist:'')}
+// A phone number as WhatsApp wants it: country code first, digits only. The same rule as waNumber() on the server
+// (supabase/functions/_shared/reminders.js), so a reminder sent by hand and one sent automatically reach the same number.
+// Written with + or 00: used as it is. Otherwise the country's own prefix for calls inside the country (0 in most, 1 in
+// the USA, 8 in Russia, none in Spain or Italy) is taken off and the calling code put in front; a number without that
+// prefix gets the calling code when it is not longer than a number of that country can be. Data from before countries
+// were asked has no length or prefix saved and keeps the old rule (0, and 8 digits).
+function waNum(p){const raw=String(p||'').replace(/[^\d+]/g,''),d=(raw.startsWith('+')?'+':'')+raw.replace(/\D/g,''),s=S.settings,cc=String(s.cc||'').replace(/\D/g,'');
+  if(d.startsWith('+'))return d.slice(1);if(d.startsWith('00'))return d.slice(2);
+  const t=s.trunk===undefined||s.trunk===null?'0':String(s.trunk),n=Number(s.nsn)||8;
+  if(t&&d.startsWith(t))return cc+d.slice(t.length);if(cc&&d.length<=n)return cc+d;return d}
+const CC_SET=new Set(Object.values(REGIONS).map(r=>r[1]));
+const ccOf=n=>{for(let k=3;k>=1;k--)if(CC_SET.has(n.slice(0,k)))return n.slice(0,k);return''};
+const nsnMax=cc=>Math.max(0,...ccCountries(cc).map(c=>REGIONS[c][2]));
+function groupDigits(d){const n=d.length;if(n<5)return d;const out=[];let i=0;if(n%3===2){out.push(d.slice(0,2));i=2}while(n-i>4){out.push(d.slice(i,i+3));i+=3}out.push(d.slice(i));return out.join(' ')}
+// What a typed number becomes: {n: the digits WhatsApp gets, text: "+34 612 345 678", ok: looks like a complete number}
+function phoneInfo(p){
+  const raw=String(p||'').replace(/[^\d+]/g,''),dg=raw.replace(/\D/g,'');if(!dg)return null;
+  const n=waNum(p),intl=raw.startsWith('+')||dg.startsWith('00'),mine=String(S.settings.cc||'').replace(/\D/g,'');
+  const cc=intl?ccOf(n):mine&&n.startsWith(mine)?mine:'',nat=n.slice(cc.length),max=cc?nsnMax(cc):0;
+  const ok=!!cc&&nat.length>=4&&n.length>=7&&n.length<=15&&(!max||nat.length<=max)&&(intl||n!==dg||dg.startsWith(mine));
+  return{n,cc,nat,intl,ok,noCode:!intl&&!mine,text:cc?'+'+cc+' '+groupDigits(nat):'+'+n};
+}
+function phoneHint(p){const i=phoneInfo(p);if(!i)return'';
+  if(i.ok)return'WhatsApp: '+i.text;
+  if(i.noCode)return'No country code is added yet. Choose your country in Settings, or write the number with + and its country code.';
+  return'Check this number: WhatsApp would get '+i.text+'. For a number from another country, write it with + and its country code.'}
+// the line under a phone field that shows the number WhatsApp and reminders will use; kept current by INPUT.phonePrev
+const phonePrev=(id,val)=>{const h=phoneHint(val),i=phoneInfo(val);return`<small class="hint phprev${i&&!i.ok?' warn':''}" id="${id}-prev" aria-live="polite" ${h?'':'hidden'}>${esc(h)}</small>`};
 const waHref=(p,t)=>`https://wa.me/${waNum(p)}${t?'?text='+encodeURIComponent(t):''}`;
 const telHref=p=>'tel:'+String(p).replace(/[^\d+]/g,'');
 
@@ -1322,7 +1650,7 @@ function apptForm(a,isNew){
   <div class="fld"><span>Client</span><div class="ac">
     <input id="f-client" name="clientName" required value="${esc(c?.name||'')}" placeholder="Search or type a new name" data-input="clientAc" class="inp" autocomplete="off">
     <input type="hidden" name="clientId" id="f-clientId" value="${a.clientId||''}"><div class="ac-list" id="ac-list" hidden></div></div></div>
-  <label class="fld" id="f-phone-wrap" ${c||!isNew?'hidden':''}><span>Phone <i>(new client)</i></span><input id="f-phone" name="phone" type="tel" inputmode="tel" placeholder="e.g. 03 123 456"></label>
+  <label class="fld" id="f-phone-wrap" ${c||!isNew?'hidden':''}><span>Phone <i>(new client)</i></span><input id="f-phone" name="phone" type="tel" inputmode="tel" data-input="phonePrev">${phonePrev('f-phone','')}</label>
   <label class="fld"><span>Service</span><select id="f-service" name="serviceId" data-change="svcPick">${S.services.map(s=>`<option value="${s.id}" ${s.id===a.serviceId?'selected':''}>${esc(s.name)} · ${money(s.price)}</option>`).join('')}</select></label>
   <div class="r2"><label class="fld"><span>Where</span><select id="f-place" name="placeId" data-change="placePick">${S.places.map(p=>`<option value="${p.id}" ${p.id===a.placeId?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
     <label class="fld" id="f-kind-wrap" ${getPlace(a.placeId).own?'hidden':''}><span>Whose client</span><select id="f-kind" name="kind" data-change="kindPick"><option value="private" ${a.kind!=='clinic'?'selected':''}>Mine (clinic takes %)</option><option value="clinic" ${a.kind==='clinic'?'selected':''}>Clinic’s (fixed fee)</option></select></label></div>
@@ -1349,9 +1677,9 @@ function updateSplit(){
   $('#f-price-lbl').textContent=kind==='clinic'?'You get':'Client pays';
   let t;
   if(kind==='clinic')t=`${esc(pl.name)} pays you a fixed ${money(price)} for its clients.`;
-  else if(+pl.cut)t=`${esc(pl.name)} keeps ${pl.cut}% (${money(r2(price*pl.cut/100))}), you get <b>${money(r2(price-price*pl.cut/100))}</b>.`;
+  else if(+pl.cut)t=`${esc(pl.name)} keeps ${pl.cut}% (${money(rMoney(price*pl.cut/100))}), you get <b>${money(rMoney(price-price*pl.cut/100))}</b>.`;
   else t=`You keep the full ${money(price)}.`;
-  $('#f-split').innerHTML=t+(cost?` After the ${money(cost)} cost: <b>${money(r2((kind==='clinic'?price:price-price*(+pl.cut||0)/100)-cost))}</b> profit.`:' Cost is anything this session costs you, like transport or tape.');
+  $('#f-split').innerHTML=t+(cost?` After the ${money(cost)} cost: <b>${money(rMoney((kind==='clinic'?price:price-price*(+pl.cut||0)/100)-cost))}</b> profit.`:' Cost is anything this session costs you, like transport or tape.');
 }
 function mountApptForm(el){
   updateSplit();
@@ -1360,7 +1688,7 @@ function mountApptForm(el){
 }
 function acRender(q){
   const list=$('#ac-list');q=q.trim().toLowerCase();
-  const m=S.clients.filter(c=>!q||c.name.toLowerCase().includes(q)||String(c.phone||'').replace(/\D/g,'').includes(q.replace(/\D/g,'')||'§')).slice(0,7);
+  const m=S.clients.filter(c=>!q||fold(c.name).includes(fold(q))||String(c.phone||'').replace(/\D/g,'').includes(q.replace(/\D/g,'')||'§')).slice(0,7);
   const exact=S.clients.some(c=>c.name.toLowerCase()===q);
   let h=m.map(c=>`<button type="button" data-act="acPick" data-id="${esc(c.id)}">${avatar(c)}<span><b>${esc(c.name)}</b><br><span class="muted small">${esc(c.phone||c.condition||'')}</span></span></button>`).join('');
   if(q&&!exact)h+=`<button type="button" data-act="acNew">${ic('plus',18)}<span>New client: <b>${esc(q.replace(/\b\w/g,x=>x.toUpperCase()))}</b></span></button>`;
@@ -1388,7 +1716,8 @@ function clientForm(c){
   return`<form class="form" data-form="client" data-id="${esc(c.id||'')}" autocomplete="off">
   <div class="card-head" style="margin:0"><h2 class="h2">${c.id?'Edit client':'New client'}</h2><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   ${f('name','Full name','text','required')}
-  <div class="r2">${f('phone','Phone','tel','inputmode="tel"')}${f('email','Email','email')}</div>
+  <div class="r2">${f('phone','Phone','tel','inputmode="tel" data-input="phonePrev"')}${f('email','Email','email')}</div>
+  ${phonePrev('c-phone',c.phone)}
   <div class="r2">${f('dob','Date of birth','date')}<label class="fld"><span>Gender</span><select id="c-gender" name="gender">${['','Female','Male','Other'].map(g=>`<option value="${g}" ${c.gender===g?'selected':''}>${g||'–'}</option>`).join('')}</select></label></div>
   ${f('condition','Condition / reason for coming','text','placeholder="e.g. Lower back pain, post-op knee"')}
   ${f('referral','Referred by','text','placeholder="Doctor, friend, Instagram…"')}
@@ -1418,9 +1747,9 @@ function expenseForm(e){
 function placeForm(p){
   return`<form class="form" data-form="place" data-id="${esc(p.id||'')}">
   <div class="card-head" style="margin:0"><h2 class="h2">${p.id?'Edit clinic':'New clinic'}</h2><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
-  <label class="fld"><span>Clinic name</span><input id="pl-name" name="name" value="${esc(p.name||'')}" required placeholder="e.g. Hamra Physio Center"></label>
-  <div class="r2"><label class="fld"><span>% it keeps from your clients</span><input id="pl-cut" type="number" name="cut" min="0" max="100" step="any" inputmode="decimal" value="${p.cut??30}" required></label>
-  <label class="fld"><span>It pays you per clinic client</span><input id="pl-fee" type="number" name="fee" min="0" step="any" inputmode="decimal" value="${p.fee??15}" required></label></div>
+  <label class="fld"><span>Clinic name</span><input id="pl-name" name="name" value="${esc(p.name||'')}" required placeholder="e.g. City Rehab Centre"></label>
+  <div class="r2"><label class="fld"><span>% it keeps from your clients</span><input id="pl-cut" type="number" name="cut" min="0" max="100" step="any" inputmode="decimal" value="${p.cut??''}" placeholder="0" ></label>
+  <label class="fld"><span>It pays you per clinic client</span><input id="pl-fee" type="number" name="fee" min="0" step="any" inputmode="decimal" value="${p.fee??''}" placeholder="0"></label></div>
   <p class="hint">Your clients: the client pays the session price and the clinic keeps this %. Clinic’s clients: you get the fixed amount. Changing these numbers only affects new bookings.</p>
   <div class="sheet-actions">${p.id?`<button type="button" class="btn bad icon" data-act="deletePlace" data-id="${esc(p.id)}" aria-label="Delete clinic">${ic('trash',16)}</button><span style="flex:1"></span>`:''}<button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('check',16)} Save</button></div></form>`;
 }
@@ -1505,18 +1834,38 @@ const ACT={
   eraseAll:()=>{const acct=signedIn(),own=x=>!x.demo,n=S.clients.filter(own).length,m=S.appts.filter(own).length,k=S.notes.filter(own).length;
     ask('Erase everything?',(acct?`You are signed in, so this is not only about this phone: all ${n} client${n===1?'':'s'}, ${m} session${m===1?'':'s'}, ${k} note${k===1?'':'s'}, the measurements and the expenses are deleted from your account <b>${esc(SESSION.user.email)}</b>, on all your devices. It can’t be undone. `:'All clients, sessions, notes, measurements and expenses on this phone are deleted. ')+'The sessions Junctura added to your calendar are removed from it. Your settings, services and clinics stay. Back up first if you might need the data.',
       [{label:acct?'Erase from my account':'Erase everything',cls:'bad',run:()=>{trashCal(S.appts);const keep=S.settings,places=S.places,services=S.services,trash=S.calTrash,rev=S.rev;S=defaults();S.settings={...keep,lastBackup:''};S.places=places;S.services=services;S.calTrash=trash;S.rev=rev;MASS_OK=true;mirrorDelete();save();toast('Everything erased')}}])},
-  onbStart:el=>{const f=el.closest('.form');const pn=f.querySelector('#o-place').value.trim();let pl=S.places.find(p=>!p.own);if(!pl){pl={id:'p1'};S.places.push(pl)}
-    Object.assign(pl,{name:pn||pl.name||'Clinic',cut:+f.querySelector('#o-cut').value||0,fee:+f.querySelector('#o-fee').value||0});S.settings.therapist=f.querySelector('#o-name').value.trim();S.settings.currency=cleanCur(f.querySelector('#o-cur').value);S.settings.onboarded=true;if(el.dataset.demo)loadDemo();save();closeModal();render()},
+  onbStart:el=>{const f=el.closest('.sheet-body'),q=x=>f.querySelector(x),s=S.settings,fresh=!!s.ww&&!s.onboarded;
+    s.therapist=q('#o-name').value.trim();
+    // the country the user confirms sets the calling code; on a new install also the clock, week and date order of that country
+    const c=q('#o-country').value,cur=q('#o-cur');
+    if(REGIONS[c]){if(c!==s.country){setCountry(s,c);if(fresh)localeDefaults(s,c)}s.countryAsked=true}
+    if(/^[A-Z]{3}$/.test(cur.value)){s.currencyCode=cur.value;if(cur.dataset.touched)s.curAuto=false}
+    const price=Math.max(0,rMoney(q('#o-price').value));
+    if(price&&S.services.length){for(const v of S.services)if(!+v.price)v.price=price;S.services[0].price=price}
+    if(q('#o-clinic').checked){let pl=S.places.find(p=>!p.own);if(!pl){pl={id:'p1'};S.places.push(pl)}
+      Object.assign(pl,{name:q('#o-place').value.trim()||pl.name||'Clinic',cut:Math.min(100,Math.max(0,+q('#o-cut').value||0)),fee:Math.max(0,rMoney(q('#o-fee').value))})}
+    s.onboarded=true;if(el.dataset.demo)loadDemo();save();closeModal();render()},
 };
 const INPUT={
   clientSearch:el=>{UI.q=el.value;$('#client-list').innerHTML=clientList()},
   clientAc:el=>{$('#f-clientId').value='';const exact=S.clients.find(c=>c.name.toLowerCase()===el.value.trim().toLowerCase());if(exact)$('#f-clientId').value=exact.id;$('#f-phone-wrap').hidden=!!exact||!el.value.trim()||el.closest('form').dataset.id!=='';acRender(el.value)},
   split:()=>updateSplit(),
   painOut:el=>{$('#n-pain-out').textContent=el.value+'/10';$('#n-nopain').checked=false},
+  phonePrev:el=>{const h=document.getElementById(el.id+'-prev');if(!h)return;const t=phoneHint(el.value),i=phoneInfo(el.value);h.textContent=t;h.hidden=!t;h.classList.toggle('warn',!!i&&!i.ok)},
 };
 const CHANGE={
-  setting:el=>{const k=el.dataset.k;let v=el.value;if('num'in el.dataset)v=+v;if(k==='currency')v=cleanCur(v);S.settings[k]=v;
-    if(['docName','docTitle','docReg','docPhone','docEmail','docAddress','consent','invNext'].includes(k)){save();toast('Saved');return}
+  country:el=>{if(!setCountry(S.settings,el.value))return;S.settings.countryAsked=true;save();render();toast('Saved. Local numbers now get +'+S.settings.cc)},
+  currencyCode:el=>{S.settings.currencyCode=/^[A-Z]{3}$/.test(el.value)?el.value:'';S.settings.curAuto=false;save();render();toast('Saved')},
+  onbCountry:el=>{const r=REGIONS[el.value],cur=$('#o-cur');if(r&&cur&&!cur.dataset.touched&&[...cur.options].some(o=>o.value===r[4])){cur.value=r[4]}onbPrice()},
+  onbCur:el=>{el.dataset.touched='1';onbPrice()},
+  onbClinic:el=>{$('#o-clinic-box').style.display=el.checked?'flex':'none';$('#o-solo').hidden=el.checked},
+  setting:el=>{const k=el.dataset.k;let v=el.value;if('num'in el.dataset)v=+v;if(k==='currency')v=cleanCur(v);
+    if(k==='reminder'){v=String(v).trim();if(v===MSG[msgLang()].reminder)v=''}     // the standard wording is not saved as "my own text"
+    if(k==='msgLang'&&!MSG[v])v='en';
+    if(k==='tz'){v=String(v).trim();try{new Intl.DateTimeFormat('en',{timeZone:v})}catch(e){toast('That time zone is not known. Write it like Europe/Paris.');render();return}S.settings.tzSeen=''}
+    S.settings[k]=v;
+    if(k==='taxRate')S.settings[k]=v>0&&v<100?v:0;
+    if(['docName','docTitle','docReg','docPhone','docEmail','docAddress','consent','invNext','docTaxLabel','docTaxId','taxRate'].includes(k)){save();toast('Saved');return}
     if(k==='startHour'&&S.settings.endHour<=v)S.settings.endHour=Math.min(24,v+1);if(k==='endHour'&&S.settings.startHour>=v)S.settings.startHour=Math.max(0,v-1);
     save();if(k==='theme')applyTheme();if(k!=='reminder'&&k!=='therapist'&&k!=='cc')render();
     if(k==='remindMode'&&v==='sms'&&isNative()){smsAsk().then(ok=>{render();toast(ok?'Saved. Reminders go out by SMS automatically':'SMS not allowed. You get the WhatsApp notification instead')})}
@@ -1547,10 +1896,10 @@ const FORMS={
     if(!c||c.name.toLowerCase()!==name.toLowerCase()){c=S.clients.find(x=>x.name.toLowerCase()===name.toLowerCase());
       if(!c){if(!canAddClient())return;
         c={id:uid(),name,phone:String(fd.get('phone')||'').trim(),createdAt:today()};S.clients.push(c)}}
-    const pl=getPlace(fd.get('placeId')),kind=pl.own?'private':(fd.get('kind')||'private'),price=+fd.get('price')||0;
+    const pl=getPlace(fd.get('placeId')),kind=pl.own?'private':(fd.get('kind')||'private'),price=rMoney(fd.get('price'));
     const pct=kind==='private'?(+pl.cut||0):0;
     const base={clientId:c.id,serviceId:fd.get('serviceId'),placeId:pl.id,kind,date:fd.get('date'),time:fd.get('time'),duration:Math.max(5,+fd.get('duration')||45),
-      price,cut:r2(price*pct/100),cutPct:pct,cost:+fd.get('cost')||0,paid:fd.get('paid')==='on',method:fd.get('method')||'Cash',notes:String(fd.get('notes')||'').trim()};
+      price,cut:rMoney(price*pct/100),cutPct:pct,cost:rMoney(fd.get('cost')),paid:fd.get('paid')==='on',method:fd.get('method')||'Cash',notes:String(fd.get('notes')||'').trim()};
     S.settings.lastPlace=pl.id;
     if(!base.date||!base.time){toast('Pick a date and time');return}
     const id=f.dataset.id;
@@ -1564,7 +1913,7 @@ const FORMS={
     }
     save();closeModal();
     if(route().tab==='calendar'){UI.calDate=base.date}
-    render();toast(count>1?`${count} sessions booked for ${c.name}`:`Booked ${c.name}, ${relDay(base.date)} ${fmtT(base.time)}`);
+    render();toast(count>1?`${count} sessions booked for ${c.name}`:`Booked ${c.name}, ${relLabel(base.date)} ${fmtT(base.time)}`);
   },
   client:(f,fd)=>{
     const o={};for(const k of['name','phone','email','dob','gender','condition','referral','address','notes'])o[k]=String(fd.get(k)||'').trim();
@@ -1581,19 +1930,19 @@ const FORMS={
     save();closeModal();render();toast('Note saved');
   },
   expense:(f,fd)=>{
-    const o={date:fd.get('date'),amount:+fd.get('amount')||0,category:fd.get('category'),note:String(fd.get('note')||'').trim()};
+    const o={date:fd.get('date'),amount:rMoney(fd.get('amount')),category:fd.get('category'),note:String(fd.get('note')||'').trim()};
     if(f.dataset.id)Object.assign(S.expenses.find(e=>e.id===f.dataset.id),o);
     else{const n=+fd.get('rep')||1;const day=+o.date.slice(8);for(let i=0;i<n;i++){const ym=addMonths(o.date.slice(0,7),i);S.expenses.push({...o,id:uid(),date:ym+'-'+pad(Math.min(day,dim(ym)))})}}
     save();closeModal();render();toast('Expense saved');
   },
   place:(f,fd)=>{
-    const o={name:String(fd.get('name')).trim(),cut:Math.min(100,Math.max(0,+fd.get('cut')||0)),fee:Math.max(0,+fd.get('fee')||0)};
+    const o={name:String(fd.get('name')).trim(),cut:Math.min(100,Math.max(0,+fd.get('cut')||0)),fee:Math.max(0,rMoney(fd.get('fee')))};
     if(!o.name){toast('Type the clinic name');return}
     if(f.dataset.id)Object.assign(S.places.find(x=>x.id===f.dataset.id),o);else S.places.push({id:uid(),...o});
     save();closeModal();render();toast('Saved');
   },
   service:(f,fd)=>{
-    const o={name:String(fd.get('name')).trim(),price:+fd.get('price')||0,duration:+fd.get('duration')||45,color:fd.get('color')||SVC_COLORS[0]};
+    const o={name:String(fd.get('name')).trim(),price:rMoney(fd.get('price')),duration:+fd.get('duration')||45,color:fd.get('color')||SVC_COLORS[0]};
     if(f.dataset.id)Object.assign(S.services.find(v=>v.id===f.dataset.id),o);else S.services.push({id:uid(),...o});
     save();closeModal();render();toast('Saved');
   },
@@ -1607,7 +1956,7 @@ function keypad(title,sub,onDone,opts={}){
   root.innerHTML=`<div class="lock" role="dialog" aria-label="${esc(title)}"><span class="logo" style="width:52px;height:52px;border-radius:16px">${ic('lock',26)}</span>
     <div style="text-align:center"><div class="h2">${esc(title)}</div><div class="muted small" id="pin-sub">${esc(sub)}</div></div>
     <div class="pin-dots" id="pin-dots">${'<i></i>'.repeat(4)}</div>
-    <div class="pad">${[1,2,3,4,5,6,7,8,9].map(n=>`<button data-k="${n}">${n}</button>`).join('')}<button class="ghost" data-k="c">${opts.cancel?'Cancel':''}</button><button data-k="0">0</button><button class="ghost" data-k="b">Delete</button></div>${opts.foot||''}</div>`;
+    <div class="pad">${[1,2,3,4,5,6,7,8,9].map(n=>`<button data-k="${n}">${n}</button>`).join('')}<button class="ghost" data-k="c">${opts.cancel?t('Cancel'):''}</button><button data-k="0">0</button><button class="ghost" data-k="b">${t('Delete')}</button></div>${opts.foot||''}</div>`;
   const dots=()=>root.querySelectorAll('#pin-dots i').forEach((d,i)=>d.classList.toggle('f',i<pin.length));
   const fail=msg=>{pin='';dots();const d=$('#pin-dots');d.classList.remove('shake');void d.offsetWidth;d.classList.add('shake');if(msg)$('#pin-sub').textContent=msg};
   const press=async k=>{if(k==='b'){pin=pin.slice(0,-1);dots();return}if(k==='c'){if(opts.cancel)close();return}
@@ -1628,24 +1977,24 @@ function pinFailed(){const t=pinTries();t.n++;const w=t.n<5?0:t.n===5?30:t.n===6
 function pinClear(){try{localStorage.removeItem(LOCK_KEY)}catch(e){}}
 // seconds still to wait; never more than the longest wait, even if the phone's clock was changed
 function pinWait(){return Math.max(0,Math.min(900,Math.ceil((pinTries().until-Date.now())/1000)))}
-const waitWords=s=>s>=90?Math.ceil(s/60)+' minutes':s+' second'+(s===1?'':'s');
+const waitWords=s=>s>=90?tn(Math.ceil(s/60),'{n} minute','{n} minutes'):tn(s,'{n} second','{n} seconds');
 function lockNow(){if(!S.settings.pinHash||LOCKED||$('#lock-root').innerHTML)return;
   LOCKED=true;let tick=null;
-  const ASKPIN='Enter your 4-digit PIN',waitMsg=()=>`Too many wrong PINs. Try again in ${waitWords(pinWait())}.`;
+  const ASKPIN=t('Enter your 4-digit PIN'),waitMsg=()=>t('Too many wrong PINs. Try again in {time}.',{time:waitWords(pinWait())});let waiting=false;
   const open=()=>{clearInterval(tick);LOCKED=false;for(const f of UNLOCK_Q.splice(0)){try{f()}catch(e){}}if(signedIn()&&CLOUD.state==='held'&&!stack.length)ACT.syncReview()};
-  const close=keypad('Junctura is locked',pinWait()?waitMsg():ASKPIN,async(p,fail)=>{
-    if(pinWait()>0){fail(waitMsg());return false}
+  const close=keypad(t('Junctura is locked'),pinWait()?waitMsg():ASKPIN,async(p,fail)=>{
+    if(pinWait()>0){waiting=true;fail(waitMsg());return false}
     if(await hashPin(p)===S.settings.pinHash){pinClear();open();return true}
-    const t=pinFailed();fail(t.until?waitMsg():t.n>=3?`Wrong PIN. ${5-t.n} more ${5-t.n===1?'try':'tries'} before you have to wait.`:'Wrong PIN, try again');return false},
-    {foot:`<button type="button" class="btn sm ghost" id="pin-forgot">Forgot your PIN?</button><div id="pin-help" class="pin-help" hidden></div>`});
-  tick=setInterval(()=>{const s=$('#pin-sub');if(!LOCKED||!s){clearInterval(tick);return}const w=pinWait();if(w>0)s.textContent=waitMsg();else if(/^Too many/.test(s.textContent))s.textContent=ASKPIN},1000);
+    const tr=pinFailed();waiting=!!tr.until;fail(tr.until?waitMsg():tr.n>=3?t('Wrong PIN.')+' '+tn(5-tr.n,'{n} more try before you have to wait.','{n} more tries before you have to wait.'):t('Wrong PIN, try again'));return false},
+    {foot:`<button type="button" class="btn sm ghost" id="pin-forgot">${t('Forgot your PIN?')}</button><div id="pin-help" class="pin-help" hidden></div>`});
+  tick=setInterval(()=>{const s=$('#pin-sub');if(!LOCKED||!s){clearInterval(tick);return}const w=pinWait();if(w>0){waiting=true;s.textContent=waitMsg()}else if(waiting){waiting=false;s.textContent=ASKPIN}},1000);
   // A forgotten PIN: with an account, signing out removes the phone's copy (and the PIN with it) and signing in again
   // brings everything back from the account. A copy without accounts has no second door, and says so.
   $('#pin-forgot').addEventListener('click',()=>{const box=$('#pin-help');if(!box.hidden){box.hidden=true;return}
-    box.innerHTML=signedIn()?`<p>Sign out to remove the PIN. Your clients, sessions and notes stay in your account <b>${esc(SESSION.user.email)}</b>: sign in again with your email and password and they come back on this phone, without a PIN. Anything entered while offline that was not uploaded yet is lost.</p><button type="button" class="btn sm bad" id="pin-out">Sign out and remove the PIN</button>`
-      :`<p>This copy of Junctura keeps everything on this phone only, so a forgotten PIN can’t be reset. If you have a backup file: remove the app, install it again and restore the backup.</p>`;
+    box.innerHTML=signedIn()?`<p>${t('Sign out to remove the PIN. Your clients, sessions and notes stay in your account <b>{email}</b>: sign in again with your email and password and they come back on this phone, without a PIN. Anything entered while offline that was not uploaded yet is lost.',{email:esc(SESSION.user.email)})}</p><button type="button" class="btn sm bad" id="pin-out">${t('Sign out and remove the PIN')}</button>`
+      :`<p>${t('This copy of Junctura keeps everything on this phone only, so a forgotten PIN can’t be reset. If you have a backup file: remove the app, install it again and restore the backup.')}</p>`;
     box.hidden=false;const out=$('#pin-out');
-    if(out)out.addEventListener('click',async()=>{out.disabled=true;out.textContent='Signing out…';
+    if(out)out.addEventListener('click',async()=>{out.disabled=true;out.textContent=t('Signing out…');
       try{await cloudSync()}catch(e){}try{await sb().auth.signOut()}catch(e){}
       wipeLocal();SESSION=null;SIGNIN_UID=null;clearInterval(tick);UNLOCK_Q.length=0;LOCKED=false;close();render();authScreen()})});
 }
@@ -1672,15 +2021,19 @@ async function exportBackup(){
   const ok=await saveFile(name,JSON.stringify({app:'Junctura',exported:new Date().toISOString(),data:{...S,settings:{...S.settings,pinHash:''}}},null,1),'application/json');
   if(ok){S.settings.lastBackup=today();save();render();toast('Backup ready: '+name)}
 }
-function csvCell(v){v=String(v??'');return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
-function exportCsv(){
+// Spreadsheet apps read a file by the computer's own habits: where decimals are written with a comma, columns are split
+// by semicolons. So the export follows the phone: "12,5" and ";" there, "12.5" and "," elsewhere.
+const csvComma=()=>{try{return(1.1).toLocaleString().includes(',')}catch(e){return false}};
+function csvCell(v,comma){const num=typeof v==='number'&&comma;if(num)v=String(v).replace('.',',');v=String(v??'');return!num&&/[",\n\r;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
+function csvText(comma=csvComma()){
   const rows=[['Type','Date','Time','Client','Phone','Service / category','Place','Client of','Status','Minutes','Price','Clinic share','Your income','Session cost','Profit','Paid','Payment method','Notes']];
   S.appts.slice().sort(byTime).forEach(a=>{const c=getClient(a.clientId)||{};const inc=countsIncome(a);
     const pl=getPlace(a.placeId);
     rows.push(['Session',a.date,a.time,c.name,c.phone,getSvc(a.serviceId).name,pl.name,pl.own?'':a.kind==='clinic'?'Clinic':'Me',STATUS[a.status][0],a.duration,a.price,+a.cut||0,earn(a),a.cost||0,inc?earn(a)-(+a.cost||0):0,inc?(a.paid?'Yes':'No'):'',a.paid?(a.kind==='clinic'?'Clinic':a.method):'',a.notes])});
   S.expenses.slice().sort((a,b)=>a.date.localeCompare(b.date)).forEach(e=>rows.push(['Expense',e.date,'','','',e.category,'','','','',-e.amount,'',-e.amount,'',-e.amount,'','',e.note]));
-  saveFile(`Junctura-${today()}.csv`,'﻿'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n'),'text/csv');
+  return rows.map(r=>r.map(v=>csvCell(v,comma)).join(comma?';':',')).join('\r\n');
 }
+function exportCsv(){saveFile(`Junctura-${today()}.csv`,'﻿'+csvText(),'text/csv')}
 let pickMode='';
 function pickFile(mode){pickMode=mode;const i=$('#file-in');i.value='';i.click()}
 $('#file-in').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();
@@ -1813,7 +2166,7 @@ ACT.impGo=()=>{
     const nm=cleanName(i.title);let c=S.clients.find(x=>x.name.toLowerCase()===nm.toLowerCase());
     if(!c){const ph=(String(i.desc||'').match(/(\+?\d[\d \-]{6,}\d)/)||[])[1]||'';c={id:uid(),name:nm,phone:ph.trim(),createdAt:t};S.clients.push(c);nc++}
     const past=i.date<t;
-    S.appts.push({id:uid(),clientId:c.id,serviceId:svc.id||'',placeId:pl.id,kind,date:i.date,time:i.time,duration:i.dur,price,cut:r2(price*pct/100),cutPct:pct,cost:0,
+    S.appts.push({id:uid(),clientId:c.id,serviceId:svc.id||'',placeId:pl.id,kind,date:i.date,time:i.time,duration:i.dur,price,cut:rMoney(price*pct/100),cutPct:pct,cost:0,
       status:past&&pastDone?'done':'scheduled',paid:past&&pastDone,method:'Cash',notes:String(i.desc||'').slice(0,400),importKey:i.key,calSource:'import',createdAt:t});
   }
   S.settings.lastPlace=pl.id;S.settings.onboarded=true;save();closeModal();render();toast(`Imported ${L.length} appointments and ${nc} new clients`);
@@ -1837,9 +2190,9 @@ async function importFromPhone(){
 
 
 /* ================= follow-ups: birthdays and clients who stopped coming ================= */
-function followText(c,kind){const first=(c.name||'').split(' ')[0],me=S.settings.therapist||'your physiotherapist';
-  if(kind==='bday')return`Happy birthday ${first}! Wishing you a healthy year ahead. ${S.settings.therapist||''}`.trim();
-  return`Hi ${first}, it's ${me}. How are you feeling since your last session${c.condition?` for your ${c.condition.toLowerCase()}`:''}? If you'd like a follow-up, reply and I'll find you a time.`}
+function followText(c,kind){const l=msgLang(),M=MSG[l],me=S.settings.therapist||'',v={name:firstName(c),me,cond:c.condition?` for your ${c.condition.toLowerCase()}`:''};
+  if(kind==='bday')return msgTidy(fill(M.birthday,v)+(me?' '+me:''));
+  return msgTidy(fill(me?M.checkin:M.checkinNoName,v))}
 function followUps(){
   const t=today(),md=t.slice(5),L=[];
   for(const c of S.clients)if(c.dob&&c.dob.slice(5)===md)L.push({c,kind:'bday',sub:'Birthday today'+(age(c.dob)!==''?` · turns ${age(c.dob)}`:'')});
@@ -1923,8 +2276,8 @@ const exAnim=n=>EXN[n]?EXN[n][5]:'';
 const thumb=(n,cls='exthumb')=>EXN[n]?`<span class="${cls}" data-anim="${EXN[n][5]}" data-off="${(n*397)%3200}"></span>`:`<span class="${cls} exnone">${ic('move',22)}</span>`;
 const exLabels=r=>(r[4].includes('S')?`<span class="badge b-unpaid">Needs supervision</span>`:'')+(r[4].includes('A')?`<span class="badge b-noshow">Advanced stage</span>`:'');
 function exFind(name){const k=String(name||'').toLowerCase();return EXA.find(r=>r[2].toLowerCase()===k)}
-function progText(c){const p=c.program||{items:[]},first=(c.name||'').split(' ')[0];
-  return`Home exercises for ${first}\nHow often: ${p.freq||'Every day'}\n\n${p.items.map((x,i)=>{const r=EXN[x.n];return`${i+1}. ${x.name}: ${x.dose||EX_DOSE}${r?`\n   ${r[3]}`:''}`}).join('\n')}${p.note?`\n\n${p.note}`:''}\n\nStop any exercise that causes sharp pain and tell me.${S.settings.therapist?`\n${S.settings.therapist}`:''}`}
+function progText(c){const p=c.program||{items:[]},M=MSG[msgLang()];
+  return`${fill(M.progTitle,{name:firstName(c)})}\n${fill(M.often,{freq:msgFreq(p.freq)})}\n\n${p.items.map((x,i)=>{const r=EXN[x.n];return`${i+1}. ${x.name}: ${x.dose||EX_DOSE}${r?`\n   ${r[3]}`:''}`}).join('\n')}${p.note?`\n\n${p.note}`:''}\n\n${M.stop}${S.settings.therapist?`\n${S.settings.therapist}`:''}`}
 function exDetail(n,canAdd){const r=EXN[n];if(!r)return'';
   return`<div class="form"><div class="card-head" style="margin:0"><div><div class="eyebrow">#${r[0]} · ${esc(EXC[r[1]])}</div><h2 class="h2">${esc(r[2])}</h2></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
     <div class="exbig"><div class="exfigwrap" data-anim="${r[5]}" data-guide="1"></div><span class="exstep">${esc(stepWord(r[5],.1))}</span></div>
@@ -1933,7 +2286,7 @@ function exDetail(n,canAdd){const r=EXN[n];if(!r)return'';
     ${PhysioAnim.muscles(r[5]).length?`<p class="muted small" style="margin:0">Works: ${esc(PhysioAnim.muscles(r[5]).join(' · '))}</p>`:''}
     <p class="hint">The coral areas are the muscles doing the work; they glow brighter with the effort. The faint figure and the arrow show where the movement goes. Adjust range, support and load to the client.</p>
     ${canAdd?`<div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Back</button><button type="button" class="btn primary" data-act="exAddDetail" data-n="${r[0]}" ${PROG&&PROG.items.some(x=>x.n===r[0])?'disabled':''}>${ic('plus',16)} ${PROG&&PROG.items.some(x=>x.n===r[0])?'In the program':'Add to program'}</button></div>`:''}</div>`}
-ACT.exInfo=el=>openModal(exDetail(+el.dataset.n,!!el.dataset.add),m=>{const f=m.querySelector('.exfigwrap'),cap=m.querySelector('.exstep');if(f&&cap){let last='';f.onphase=p=>{const w=stepWord(f.dataset.anim,p);if(w!==last){last=w;cap.textContent=w;cap.classList.toggle('hold',/Hold|Pause/.test(w))}}}PhysioAnim.watch(m)});
+ACT.exInfo=el=>openModal(exDetail(+el.dataset.n,!!el.dataset.add),m=>{const f=m.querySelector('.exfigwrap'),cap=m.querySelector('.exstep');if(f&&cap){let last='';f.onphase=p=>{const w=stepWord(f.dataset.anim,p);if(w!==last){last=w;cap.textContent=w;cap.classList.toggle('hold',stepHolds(f.dataset.anim,p))}}}PhysioAnim.watch(m)});
 ACT.exAddDetail=el=>{const r=EXN[+el.dataset.n];PROG.items.push({n:r[0],name:r[2],dose:EX_DOSE});closeModal(()=>{progRefresh();toast(r[2]+' added')})};
 function programCard(c){
   const p=c.program;
@@ -1941,9 +2294,9 @@ function programCard(c){
   return`<section class="card"><div class="card-head"><div><h2 class="h2">Home exercises</h2><div class="muted small">${esc(p.freq||'Every day')} · updated ${esc(fmtD(p.at||today(),{day:'numeric',month:'short'}))}</div></div><button class="btn sm" data-act="editProg" data-id="${esc(c.id)}">${ic('edit',14)} Edit</button></div>
     <div class="prog">${p.items.map((x,i)=>`<div class="ex"><button type="button" class="exthumb-btn" ${x.n?`data-act="exInfo" data-n="${x.n}"`:''} aria-label="Show ${esc(x.name)}">${thumb(x.n)}</button><div class="info"><b>${i+1}. ${esc(x.name)}</b><span>${esc(x.dose||EX_DOSE)}${EXN[x.n]?' · '+esc(EXN[x.n][3]):''}</span></div></div>`).join('')}</div>
     ${p.note?`<p class="hint" style="margin-top:8px;white-space:pre-wrap">${esc(p.note)}</p>`:''}
-    ${p.token?`<div class="adh" id="adh-${esc(p.token)}"><span class="muted">Checking what ${esc((c.name||'').split(' ')[0])} has done…</span></div>`:''}
-    <div class="btn-row" style="margin-top:12px">${c.phone?`<button class="btn primary" style="flex:1" data-act="progSend" data-id="${esc(c.id)}">${ic('chat',16)} Send to ${esc((c.name||'').split(' ')[0])}</button>`:''}<button class="btn soft" ${c.phone?'':'style="flex:1"'} data-act="progShare" data-id="${esc(c.id)}">${ic('share',16)} ${c.phone?'Link':'Share the link'}</button><button class="btn soft icon" data-act="progPreview" data-id="${esc(c.id)}" aria-label="See what ${esc((c.name||'').split(' ')[0])} sees">${ic('eye',16)}</button></div>
-    <p class="hint" style="margin:8px 0 0">${esc((c.name||'').split(' ')[0])} gets a page with each exercise animated step by step, a guided session that counts the reps, and a tick for each day it’s done.</p></section>`;
+    ${p.token?`<div class="adh" id="adh-${esc(p.token)}"><span class="muted">Checking what ${esc(firstName(c))} has done…</span></div>`:''}
+    <div class="btn-row" style="margin-top:12px">${c.phone?`<button class="btn primary" style="flex:1" data-act="progSend" data-id="${esc(c.id)}">${ic('chat',16)} Send to ${esc(firstName(c))}</button>`:''}<button class="btn soft" ${c.phone?'':'style="flex:1"'} data-act="progShare" data-id="${esc(c.id)}">${ic('share',16)} ${c.phone?'Link':'Share the link'}</button><button class="btn soft icon" data-act="progPreview" data-id="${esc(c.id)}" aria-label="See what ${esc(firstName(c))} sees">${ic('eye',16)}</button></div>
+    <p class="hint" style="margin:8px 0 0">${esc(firstName(c))} gets a page with each exercise animated step by step, a guided session that counts the reps, and a tick for each day it’s done.</p></section>`;
 }
 function progItemsHtml(){return PROG.items.length?PROG.items.map((x,i)=>`<div class="ex">${thumb(x.n)}<div class="info"><b>${esc(x.name)}</b>${x.n?`<span>#${x.n}</span>`:''}</div><input value="${esc(x.dose||EX_DOSE)}" data-input="progDose" data-i="${i}" aria-label="Sets and reps for ${esc(x.name)}"><button type="button" class="btn sm ghost icon" data-act="progDel" data-i="${i}" aria-label="Remove ${esc(x.name)}">${ic('x',15)}</button></div>`).join(''):`<p class="muted small" style="margin:0">No exercises yet. Pick a body area or search below.</p>`}
 function exMatches(cat,q){q=String(q||'').trim().toLowerCase();return EXA.filter(r=>(q?(r[2].toLowerCase().includes(q)||r[3].toLowerCase().includes(q)||String(r[0])===q):true)&&(q&&cat==='all'?true:cat==='all'?false:r[1]===+cat))}
@@ -1968,7 +2321,7 @@ ACT.progAdd=el=>{const r=EXN[+el.dataset.n];PROG.items.push({n:r[0],name:r[2],do
 ACT.progDel=el=>{PROG.items.splice(+el.dataset.i,1);progRefresh()};
 ACT.progCustom=()=>{const v=$('#prog-custom').value.trim();if(!v){toast('Type the exercise name');return}const r=exFind(v);PROG.items.push(r?{n:r[0],name:r[2],dose:EX_DOSE}:{name:v,dose:EX_DOSE});$('#prog-custom').value='';progRefresh()};
 ACT.progSave=()=>{const c=getClient(PROG.cid);const tok=c.program&&c.program.token;c.program={items:PROG.items.filter(x=>x.name),freq:$('#prog-freq').value,note:$('#prog-note').value.trim(),at:today()};
-  if(tok&&c.program.items.length){c.program.token=tok;if(planPro())progPublish(c).then(ok=>ok&&toast(`${(c.name||'').split(' ')[0]}’s exercise page is updated`))}else if(tok)progUnpublish(tok);
+  if(tok&&c.program.items.length){c.program.token=tok;if(planPro())progPublish(c).then(ok=>ok&&toast(`${firstName(c)}’s exercise page is updated`))}else if(tok)progUnpublish(tok);
   save();closeModal();render();toast(c.program.items.length?'Program saved':'Program cleared')};
 INPUT.progDose=el=>{PROG.items[+el.dataset.i].dose=el.value};
 const EX_FREQ=['Every day','Twice a day','3 times a day','Every other day','3 times a week'];
@@ -1981,11 +2334,20 @@ let PROG=null;
    Without the cloud (or offline) the link carries the program itself after the #. */
 const SITE=String((window.PD_CONFIG||{}).siteUrl||'https://akiki-joseph.github.io/Junctura/').replace(/\/?$/,'/');
 const STEP_WORDS={move:{go:'Move slowly',hold:'Pause',back:'Return slowly',rest:'Relax'},stretch:{go:'Ease into the stretch',hold:'Hold and breathe',back:'Release slowly',rest:'Relax'},iso:{go:'Tighten',hold:'Hold',back:'Let go',rest:'Relax'}};
-function stepWord(key,p){if(!PhysioAnim.motions[key])return'';const ph=PhysioAnim.phase(key,p);if(ph.kind==='loop')return'Keep a steady rhythm';const w=STEP_WORDS[ph.kind][ph.step];return ph.two&&ph.side?w+' · other side':w}
+function stepWord(key,p){if(!PhysioAnim.motions[key])return'';const ph=PhysioAnim.phase(key,p);if(ph.kind==='loop')return t('Keep a steady rhythm');const w=t(STEP_WORDS[ph.kind][ph.step]);return ph.two&&ph.side?w+' · '+t('other side'):w}
+// is this moment of the exercise a hold? Asked of the movement itself, not of the caption's wording
+function stepHolds(key,p){if(!PhysioAnim.motions[key])return false;const ph=PhysioAnim.phase(key,p);return ph.kind!=='loop'&&ph.step==='hold'}
 function newToken(){const A='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789',b=new Uint8Array(24);crypto.getRandomValues(b);return[...b].map(x=>A[x%A.length]).join('')}
 function progPayload(c){const p=c.program||{items:[]},st=S.settings;
-  return{v:1,who:(c.name||'').split(' ')[0],by:st.docName||st.therapist||'',title:st.docTitle||'',tel:st.docPhone?waNum(st.docPhone):'',freq:p.freq||'Every day',note:p.note||'',at:p.at||today(),
-    items:p.items.map(x=>x.n?{n:x.n,d:x.dose||EX_DOSE}:{name:x.name,d:x.dose||EX_DOSE})}}
+  return{v:1,lang:msgLang(),who:firstName(c),by:st.docName||st.therapist||'',title:st.docTitle||'',tel:st.docPhone?waNum(st.docPhone):'',freq:p.freq||'Every day',note:p.note||'',at:p.at||today(),
+    items:p.items.map(x=>{const o=x.n?{n:x.n,d:x.dose||EX_DOSE}:{name:x.name,d:x.dose||EX_DOSE},rx=rxOf(x);if(rx)o.rx=rx;return o})}}
+// The dose as numbers, for the client page to count with and to word in the client's language. Sent only for an item that
+// has one (x.rx); the text (d) always goes too, and an older page simply ignores rx.
+function rxOf(x){const r=x&&x.rx;if(!isObj(r))return null;const o={};
+  for(const k of['sets','reps','hold','secs','perDay']){const v=Math.round(+r[k]);if(v>0&&v<1000)o[k]=v}
+  if(['L','R','both'].includes(r.side))o.side=r.side;
+  if(typeof r.note==='string'&&r.note.trim())o.note=r.note.trim().slice(0,200);
+  return Object.keys(o).length?o:null}
 async function progPublish(c){
   if(!cloudOn()||!SESSION||!c.program||!c.program.token)return false;
   try{const{error}=await sb().from('shared_programs').upsert({token:c.program.token,data:progPayload(c),updated_at:new Date().toISOString()});if(error)throw error;return true}
@@ -1996,8 +2358,8 @@ function b64url(o){const u=new TextEncoder().encode(JSON.stringify(o));let s='';
 async function progLink(c){
   if(!c.program.token){c.program.token=newToken();save()}
   return await progPublish(c)?`${SITE}p/#t=${c.program.token}`:`${SITE}p/#d=${b64url(progPayload(c))}`}
-function progMessage(c,link){const p=c.program,first=(c.name||'').split(' ')[0],me=S.settings.docName||S.settings.therapist||'';
-  return`Hi ${first}, here are your home exercises. Open the link to see how to do each one, step by step, and tick them off when they’re done:\n${link}\n\nHow often: ${p.freq||'Every day'}.${p.note?`\n${p.note}`:''}\nStop any exercise that causes sharp pain and tell me.${me?`\n${me}`:''}`}
+function progMessage(c,link){const p=c.program,M=MSG[msgLang()],me=S.settings.docName||S.settings.therapist||'';
+  return`${msgTidy(fill(M.program,{name:firstName(c),link}))}\n\n${fill(M.often,{freq:msgFreq(p.freq)})}.${p.note?`\n${p.note}`:''}\n${M.stop}${me?`\n${me}`:''}`}
 function openExt(url){if(isNative()){location.href=url;return}const w=window.open(url,'_blank');if(w)w.opener=null;else location.href=url}
 ACT.progSend=async el=>{if(!needPro('pages'))return;const c=getClient(el.dataset.id);el.disabled=true;
   try{const link=await progLink(c);openExt(waHref(c.phone,progMessage(c,link)));if(!link.includes('#t='))toast('Sent with the program inside the link (no cloud connection)')}
@@ -2121,7 +2483,7 @@ ACT.newPlan=el=>openModal(planForm(getClient(el.dataset.id)));
 // The discharge record itself (diagnosis, goals, dates) is not edited afterwards; only the wording of its summary can be corrected.
 ACT.editDischarge=el=>{const c=getClient(el.dataset.id);if(!c.plan||c.plan.status!=='discharged')return;openModal(`<form class="form" data-form="dischargeEdit" data-id="${esc(c.id)}"><div class="card-head" style="margin:0"><div><h2 class="h2">Edit discharge summary</h2><div class="muted small">${esc(c.name)} · discharged ${esc(fmtD(c.plan.dischargedAt||today(),{day:'numeric',month:'short',year:'numeric'}))}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   <label class="fld"><span>Discharge summary</span><textarea id="de-sum" name="summary" rows="6">${esc(c.plan.summary||'')}</textarea></label>
-  <p class="hint">The diagnosis, goals, sessions and the discharge date stay as they were recorded. To treat ${esc(c.name.split(' ')[0])} again, start a new plan.</p>
+  <p class="hint">The diagnosis, goals, sessions and the discharge date stay as they were recorded. To treat ${esc(firstName(c))} again, start a new plan.</p>
   <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('check',16)} Save</button></div></form>`)};
 FORMS.dischargeEdit=(f,fd)=>{const c=getClient(f.dataset.id);if(!c||!c.plan||c.plan.status!=='discharged')return;c.plan.summary=String(fd.get('summary')||'').trim();save();closeModal();render();toast('Summary saved')};
 ACT.toggleGoal=el=>{const c=getClient(el.dataset.id);const g=c.plan.goals.find(x=>x.id===el.dataset.g);g.done=!g.done;g.doneAt=g.done?today():'';save();render();if(g.done)toast('Goal met')};
@@ -2155,7 +2517,7 @@ function outcomesCard(c){
     return`<div class="row" style="cursor:default"><div class="info"><b>${esc(s.name)}</b><span>${esc(d.label)} · ${s.pts.length} reading${s.pts.length>1?'s':''} · last ${esc(fmtD(l.date,{day:'numeric',month:'short'}))}</span></div>${spark(s.pts,d.max,d.lower)}<div class="end"><span class="amt">${fmtNum(l.value)}${d.unit}</span>${s.pts.length>1&&ch?`<span class="small" style="color:${good?'var(--ok)':'var(--bad)'};font-weight:700">${ch>0?'+':''}${fmtNum(ch)}${d.unit==='/10'||d.unit==='/5'?'':d.unit}</span>`:'<span class="small muted">first</span>'}</div></div>`}).join('')}</div>`
   :`<p class="muted" style="margin:0">Record a baseline at the first session, then re-measure at each review to show progress.</p>`}</section>`;
 }
-const fmtNum=v=>(Math.round(+v*10)/10).toLocaleString('en-US');
+const fmtNum=v=>(Math.round(+v*10)/10).toLocaleString(numLoc());
 const fx=n=>(+n).toFixed(1);
 ACT.addMeasure=el=>{const c=getClient(el.dataset.id);openModal(`<form class="form" data-form="measure" data-id="${esc(c.id)}"><div class="card-head" style="margin:0"><div><h2 class="h2">New measurement</h2><div class="muted small">${esc(c.name)}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   <div class="r2"><label class="fld"><span>Type</span><select id="ms-kind" name="kind" data-change="msKind">${MEASURES.map(m=>`<option value="${m.k}">${m.label}</option>`).join('')}</select></label>
@@ -2183,7 +2545,7 @@ function applyPackages(){
     const pk=byC[a.clientId].packages.find(p=>a.date>=(p.bought||'0')&&pkgUsed(p)<+p.sessions);
     if(!pk)continue;
     a.pkg=pk.id;a.paid=true;a.method='Package';
-    if(a.kind!=='clinic'){a.price=r2(+pk.price/+pk.sessions);a.cut=r2(a.price*(+a.cutPct||0)/100)}
+    if(a.kind!=='clinic'){a.price=rMoney(+pk.price/+pk.sessions);a.cut=rMoney(a.price*(+a.cutPct||0)/100)}
   }
 }
 function packagesCard(c){
@@ -2193,14 +2555,14 @@ function packagesCard(c){
     <div class="pbar-wrap"><div class="pbar"><i style="width:${(u/(+pk.sessions)*100).toFixed(0)}%"></i></div><span class="small"><b>${left}</b> left of ${pk.sessions}</span></div>
     <div class="btn-row">${pk.paid?'':`<button class="btn sm ok" data-act="pkgPaid" data-id="${esc(c.id)}" data-p="${esc(pk.id)}">${ic('check',14)} Mark paid</button>`}<button class="btn sm ghost" data-act="pkgDel" data-id="${esc(c.id)}" data-p="${esc(pk.id)}">Remove</button></div></div>`}).join(''):`<p class="muted" style="margin:0">Sell a course like 10 sessions for a set price. Each done session is counted off.</p>`}</section>`;
 }
-ACT.addPkg=el=>{const c=getClient(el.dataset.id);const sv=S.services[0]||{price:30};openModal(`<form class="form" data-form="pkg" data-id="${esc(c.id)}"><div class="card-head" style="margin:0"><div><h2 class="h2">New package</h2><div class="muted small">${esc(c.name)}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
-  <div class="r2"><label class="fld"><span>Sessions</span><input id="pk-n" type="number" min="1" name="sessions" value="10" inputmode="numeric" data-input="pkName"></label><label class="fld"><span>Price</span><input id="pk-price" type="number" min="0" step="any" name="price" value="${+sv.price*9}" inputmode="decimal"></label></div>
+ACT.addPkg=el=>{const c=getClient(el.dataset.id);const sv=S.services[0]||{price:0};openModal(`<form class="form" data-form="pkg" data-id="${esc(c.id)}"><div class="card-head" style="margin:0"><div><h2 class="h2">New package</h2><div class="muted small">${esc(c.name)}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
+  <div class="r2"><label class="fld"><span>Sessions</span><input id="pk-n" type="number" min="1" name="sessions" value="10" inputmode="numeric" data-input="pkName"></label><label class="fld"><span>Price</span><input id="pk-price" type="number" min="0" step="any" name="price" value="${+sv.price?rMoney(+sv.price*9):''}" inputmode="decimal"></label></div>
   <label class="fld"><span>Name</span><input id="pk-name" name="name" value="10 sessions"></label>
   <div class="r2" style="align-items:center"><label class="chk"><input type="checkbox" id="pk-paid" name="paid" checked> Paid now</label><label class="fld"><select id="pk-method" name="method" aria-label="Payment method">${METHODS.map(m=>`<option>${m}</option>`).join('')}</select></label></div>
   <p class="hint">Unpaid done sessions from today on are counted off this package, oldest first.</p>
   <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('check',16)} Save</button></div></form>`)};
 INPUT.pkName=el=>{$('#pk-name').value=el.value+' sessions'};
-FORMS.pkg=(f,fd)=>{const c=getClient(f.dataset.id);c.packages=c.packages||[];c.packages.push({id:uid(),name:String(fd.get('name')||'').trim()||fd.get('sessions')+' sessions',sessions:Math.max(1,+fd.get('sessions')||1),price:+fd.get('price')||0,paid:fd.get('paid')==='on',method:fd.get('method'),bought:today()});save();closeModal();render();toast('Package added')};
+FORMS.pkg=(f,fd)=>{const c=getClient(f.dataset.id);c.packages=c.packages||[];c.packages.push({id:uid(),name:String(fd.get('name')||'').trim()||fd.get('sessions')+' sessions',sessions:Math.max(1,+fd.get('sessions')||1),price:rMoney(fd.get('price')),paid:fd.get('paid')==='on',method:fd.get('method'),bought:today()});save();closeModal();render();toast('Package added')};
 ACT.pkgPaid=el=>{const pk=getClient(el.dataset.id).packages.find(p=>p.id===el.dataset.p);pk.paid=true;save();render();toast('Package marked paid')};
 ACT.pkgDel=el=>{const c=getClient(el.dataset.id);ask('Remove this package?','Sessions already counted off it go back to unpaid.',[{label:'Remove',cls:'bad',run:()=>{const id=el.dataset.p;for(const a of S.appts)if(a.pkg===id){a.pkg='';a.paid=false;a.method='Cash'}c.packages=c.packages.filter(p=>p.id!==id);save();toast('Package removed')}}])};
 
@@ -2217,8 +2579,10 @@ async function renderDoc(d){
     x.font=F(24);
     // header band
     if(on){x.fillStyle='#ffffff';x.fillRect(0,0,W,c.height);x.fillStyle=INK;x.fillRect(0,0,W,210);x.fillStyle='#5b4bff';x.fillRect(0,206,W,6)}
-    T(st.docName||st.therapist||'Physiotherapy',M,96,F(40,700,'Unbounded'),'#eef3ff');
-    T([st.docTitle||'Physiotherapist',st.docReg?'Reg. '+st.docReg:''].filter(Boolean).join(' · '),M,140,F(26),'#a9b8d8');
+    // data from before the country was asked keeps the words its documents always had; a new install names no profession
+    const old=!st.ww,taxId=String(st.docTaxId||'').trim();
+    T(st.docName||st.therapist||(old?'Physiotherapy':''),M,96,F(40,700,'Unbounded'),'#eef3ff');
+    T([st.docTitle||(old?'Physiotherapist':''),st.docReg?'Reg. '+st.docReg:'',taxId?(String(st.docTaxLabel||'').trim()||'Tax ID')+' '+taxId:''].filter(Boolean).join(' · '),M,140,F(26),'#a9b8d8');
     T([st.docPhone,st.docEmail].filter(Boolean).join('   '),M,176,F(22),'#a9b8d8');
     T(d.title,W-M,96,F(36,700,'Unbounded'),'#eef3ff','right');
     if(d.number)T(d.number,W-M,140,F(26,600),'#a9b8d8','right');
@@ -2241,9 +2605,13 @@ async function renderDoc(d){
     }
     y+=40;
     if(d.sign){if(sig&&sig.width){if(on)x.drawImage(sig,M,y,300,300*sig.height/sig.width);y+=Math.min(140,300*sig.height/sig.width)+6}else y+=50;
-      if(on){x.fillStyle=INK;x.fillRect(M,y,320,2)}y+=34;T(st.docName||st.therapist||'',M,y,F(24,700));y+=32;T(st.docTitle||'Physiotherapist',M,y,F(21),MUT);y+=20}
+      if(on){x.fillStyle=INK;x.fillRect(M,y,320,2)}y+=34;T(st.docName||st.therapist||'',M,y,F(24,700));y+=32;T(st.docTitle||(st.ww?'':'Physiotherapist'),M,y,F(21),MUT);y+=20}
     y+=50;if(on){x.fillStyle=LINE;x.fillRect(M,y,W-2*M,2)}y+=40;
-    T(d.footer||[st.docAddress,'Thank you'].filter(Boolean).join(' · '),W/2,y,F(20),MUT,'center');
+    // one address line shares the footer line with "Thank you", as before; several lines each get their own
+    const addr=String(st.docAddress||'').split('\n').map(l=>l.trim()).filter(Boolean);
+    if(d.footer||addr.length<2){T(d.footer||[addr[0],'Thank you'].filter(Boolean).join(' · '),W/2,y,F(20),MUT,'center');return y+60}
+    for(const l of addr){T(l,W/2,y,F(20),MUT,'center');y+=30}
+    T('Thank you',W/2,y,F(20),MUT,'center');
     return y+60;
   };
   c.width=W;c.height=2000;const h=draw(false);c.height=Math.max(900,h);draw(true);return c;
@@ -2265,9 +2633,14 @@ async function makeInvoice(c,appts,kind){
   const total=sum(appts,a=>+a.price),paid=sum(appts.filter(a=>a.paid),a=>+a.price);
   const isRec=kind==='receipt'||paidAll;
   const num=nextNumber();
+  // With a tax rate in Settings the prices are taken as including the tax, and the document shows what is before tax, the
+  // tax and the total. With a currency code the total names it. With neither, the document is as it always was.
+  const rate=+st.taxRate>0&&+st.taxRate<100?+st.taxRate:0,taxName=String(st.docTaxLabel||'').trim()||'Tax',code=/^[A-Z]{3}$/.test(st.currencyCode||'')?st.currencyCode:'';
+  const net=rMoney(total/(1+rate/100)),totalRows=[...(rate?[['Before '+taxName,money(net)],[taxName+' '+rate+'%',money(rMoney(total-net))]]:[]),['Total'+(code?' ('+code+')':''),money(total),1]];
+  const formal=!!(rate||String(st.docTaxId||'').trim());
   const d={title:isRec?'RECEIPT':'INVOICE',number:num,
-    left:[['BILLED TO',c.name],['PHONE',c.phone||'–']],right:[['DATE',fmtD(today(),{day:'numeric',month:'short',year:'numeric'})],['SESSIONS',String(appts.length)]],
-    blocks:[{table:{cols:['DATE','DESCRIPTION','AMOUNT'],rows,totals:[['Total',money(total),1],...(paid&&!paidAll?[['Paid',money(paid)],['Balance due',money(total-paid),1]]:[])]}},
+    left:[['BILLED TO',c.name],...(formal&&c.address?[['ADDRESS',String(c.address).split('\n')[0].slice(0,40)]]:[]),['PHONE',c.phone||'–']],right:[['DATE',fmtD(today(),{day:'numeric',month:'short',year:'numeric'})],['SESSIONS',String(appts.length)]],
+    blocks:[{table:{cols:['DATE','DESCRIPTION','AMOUNT'],rows,totals:[...totalRows,...(paid&&!paidAll?[['Paid',money(paid)],['Balance due',money(total-paid),1]]:[])]}},
       {stamp:paidAll?{t:'PAID',col:'#11845a'}:null},
       ...(paidAll?[{p:'Paid by '+[...new Set(appts.map(a=>a.method||'Cash'))].join(', ')+'.'}]:[{p:'Please settle the balance at your next session or by transfer. Thank you.'}])].filter(b=>!b.stamp||b.stamp),
     sign:true};
@@ -2285,7 +2658,7 @@ ACT.invPick=el=>{const c=getClient(el.dataset.id),st=clientStats(c.id),m=today()
 function letterModal(c,kind,ep){
   const pl=ep!=null&&ep!==''?(c.planHistory||[])[+ep]:c.plan;
   openModal(`<form class="form" data-form="letter" data-id="${esc(c.id)}" data-kind="${kind}" data-ep="${ep!=null&&ep!==''?+ep:''}"><div class="card-head" style="margin:0"><div><h2 class="h2">${kind==='discharge'?'Discharge letter':'Progress report'}</h2><div class="muted small">${esc(c.name)}${pl&&ep!=null&&ep!==''?' · episode from '+esc(fmtD(pl.start,{day:'numeric',month:'short',year:'numeric'})):''}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
-    <label class="fld"><span>To</span><input id="lt-to" name="to" value="${esc(c.referral?(/^dr/i.test(c.referral)?c.referral:c.referral):'')}" placeholder="e.g. Dr. Sami Khoury, orthopaedics"></label>
+    <label class="fld"><span>To</span><input id="lt-to" name="to" value="${esc(c.referral?(/^dr/i.test(c.referral)?c.referral:c.referral):'')}" placeholder="e.g. Dr. Rossi, orthopaedics"></label>
     <label class="fld"><span>${kind==='discharge'?'Summary and advice':'Assessment and plan'}</span><textarea id="lt-body" name="body" rows="5">${esc(kind==='discharge'?(pl&&pl.summary)||'':'')}</textarea></label>
     <p class="hint">The letter adds the diagnosis, sessions attended, outcome measures, goals and home program by itself.</p>
     <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('note',16)} Make letter</button></div></form>`);
@@ -2306,6 +2679,8 @@ FORMS.letter=async(f,fd)=>{
 };
 
 /* ---------- consent and signatures ---------- */
+// The consent wording a new install starts with names no profession; data from earlier versions keeps the wording it had.
+const consentDefault=()=>S.settings.ww?CONSENT_DEFAULT.replace('physiotherapy assessment','assessment').replace('my physiotherapist','my therapist'):CONSENT_DEFAULT;
 const CONSENT_DEFAULT='I agree to receive physiotherapy assessment and treatment. The treatment, its expected benefits and possible risks have been explained to me, and I had the chance to ask questions. I understand that I can stop treatment at any time. I agree that my personal and health information is kept securely by my physiotherapist and is only shared with my consent or when the law requires it.';
 function sigPad(id){return`<div class="sigbox"><canvas id="${id}" class="sigpad" width="900" height="300" aria-label="Signature area"></canvas><button type="button" class="btn sm ghost" data-act="sigClear" data-c="${id}">Clear</button><span class="sighint">Sign here with your finger</span></div>`}
 function mountSig(root,id){const cv=root.querySelector('#'+id);if(!cv)return;const x=cv.getContext('2d');x.lineWidth=5;x.lineCap='round';x.lineJoin='round';x.strokeStyle='#0f1b2d';cv.dataset.empty='1';let d=false,l=null;
@@ -2324,18 +2699,18 @@ function sigData(cv){if(!cv||cv.dataset.empty==='1')return'';
 const SIG_MAX_W=450;
 ACT.sigClear=el=>{const cv=$('#'+el.dataset.c);cv.getContext('2d').clearRect(0,0,cv.width,cv.height);cv.dataset.empty='1';cv.parentNode.classList.remove('signed')};
 ACT.consent=el=>{const c=getClient(el.dataset.id);openModal(`<div class="form"><div class="card-head" style="margin:0"><div><h2 class="h2">Consent to treatment</h2><div class="muted small">${esc(c.name)} · ${esc(fmtD(today(),{day:'numeric',month:'long',year:'numeric'}))}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
-  <p style="margin:0;white-space:pre-wrap">${esc(S.settings.consent||CONSENT_DEFAULT)}</p>${sigPad('sig-c')}
+  <p style="margin:0;white-space:pre-wrap">${esc(S.settings.consent||consentDefault())}</p>${sigPad('sig-c')}
   <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button type="button" class="btn primary" data-act="consentSave" data-id="${esc(c.id)}">${ic('check',16)} I agree and sign</button></div></div>`,m=>mountSig(m,'sig-c'))};
-ACT.consentSave=el=>{const s=sigData($('#sig-c'));if(!s){toast('Please sign in the box first');return}const c=getClient(el.dataset.id);c.consent={at:today(),sig:s,text:S.settings.consent||CONSENT_DEFAULT};save();closeModal();render();toast('Consent signed')};
+ACT.consentSave=el=>{const s=sigData($('#sig-c'));if(!s){toast('Please sign in the box first');return}const c=getClient(el.dataset.id);c.consent={at:today(),sig:s,text:S.settings.consent||consentDefault()};save();closeModal();render();toast('Consent signed')};
 ACT.consentView=el=>{const c=getClient(el.dataset.id);openModal(`<div class="form"><div class="card-head" style="margin:0"><div><h2 class="h2">Signed consent</h2><div class="muted small">${esc(c.name)} · ${esc(fmtD(c.consent.at,{day:'numeric',month:'long',year:'numeric'}))}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   <p style="margin:0;white-space:pre-wrap">${esc(c.consent.text||'')}</p><div class="sigbox signed"><img src="${okSig(c.consent.sig)}" alt="Signature of ${esc(c.name)}" style="max-width:100%;max-height:120px"></div>
   <div class="sheet-actions"><button type="button" class="btn bad" data-act="consentRedo" data-id="${esc(c.id)}">Sign again</button><button type="button" class="btn" data-act="close">Close</button></div></div>`)};
-ACT.consentRedo=el=>{const c=getClient(el.dataset.id);replaceModal(`<div class="form"><h2 class="h2">Consent to treatment</h2><p style="margin:0;white-space:pre-wrap">${esc(S.settings.consent||CONSENT_DEFAULT)}</p>${sigPad('sig-c')}<div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button type="button" class="btn primary" data-act="consentSave" data-id="${esc(c.id)}">${ic('check',16)} I agree and sign</button></div></div>`,m=>mountSig(m,'sig-c'))};
+ACT.consentRedo=el=>{const c=getClient(el.dataset.id);replaceModal(`<div class="form"><h2 class="h2">Consent to treatment</h2><p style="margin:0;white-space:pre-wrap">${esc(S.settings.consent||consentDefault())}</p>${sigPad('sig-c')}<div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button type="button" class="btn primary" data-act="consentSave" data-id="${esc(c.id)}">${ic('check',16)} I agree and sign</button></div></div>`,m=>mountSig(m,'sig-c'))};
 ACT.mySig=()=>openModal(`<div class="form"><div class="card-head" style="margin:0"><h2 class="h2">Your signature</h2><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div><p class="hint">It goes at the bottom of invoices, receipts and letters.</p>${sigPad('sig-me')}<div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button type="button" class="btn primary" data-act="mySigSave">${ic('check',16)} Save</button></div></div>`,m=>mountSig(m,'sig-me'));
 ACT.mySigSave=()=>{const s=sigData($('#sig-me'));if(!s){toast('Sign in the box first');return}S.settings.sig=s;save();closeModal();render();toast('Signature saved')};
 
 /* ---------- waitlist ---------- */
-function waitText(w,a){const first=String(w.name||'').split(' ')[0];return`Hello ${first}, a physiotherapy session just opened on ${fmtD(a.date,{weekday:'long',day:'numeric',month:'long'})} at ${fmtT(a.time)}. Would you like it? Reply to confirm.${S.settings.therapist?' '+S.settings.therapist:''}`}
+function waitText(w,a){return msgTidy(fill(MSG[msgLang()].waitlist,{name:firstName(w),day:msgDay(a.date),time:msgTime(a.time)}))+(S.settings.therapist?' '+S.settings.therapist:'')}
 function waitlistCard(){
   const L=S.waitlist||[];
   return`<section class="card"><div class="card-head"><div><h2 class="h2">Waitlist</h2><div class="muted small">Clients who want an earlier or extra session</div></div><button class="btn sm soft" data-act="addWait">${ic('plus',14)} Add</button></div>
@@ -2343,7 +2718,7 @@ function waitlistCard(){
 }
 ACT.addWait=()=>openModal(`<form class="form" data-form="wait" autocomplete="off"><div class="card-head" style="margin:0"><h2 class="h2">Add to waitlist</h2><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   <label class="fld"><span>Client</span><input id="wt-name" name="name" list="wt-clients" required placeholder="Name"><datalist id="wt-clients">${S.clients.map(c=>`<option value="${esc(c.name)}">`).join('')}</datalist></label>
-  <label class="fld"><span>Phone <i>(if new)</i></span><input id="wt-phone" name="phone" type="tel" inputmode="tel"></label>
+  <label class="fld"><span>Phone <i>(if new)</i></span><input id="wt-phone" name="phone" type="tel" inputmode="tel" data-input="phonePrev">${phonePrev('wt-phone','')}</label>
   <label class="fld"><span>Preferred time</span><select id="wt-pref" name="pref">${['Any time','Mornings','Afternoons','Evenings','Weekends'].map(x=>`<option>${x}</option>`).join('')}</select></label>
   <label class="fld"><span>Note</span><input id="wt-note" name="note" placeholder="e.g. Needs a session before Friday"></label>
   <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('check',16)} Add</button></div></form>`);
@@ -2366,7 +2741,7 @@ function sb(){if(!SB&&cloudOn())SB=window.supabase.createClient(CFG.supabaseUrl,
 const SYNC_KEY='physiodesk.sync';
 const CLOUD_KINDS=DATA_KINDS;
 // Settings that belong to one phone, not to the account
-const DEVICE_SETTINGS=['pinHash','autoLock','theme','calSync','calId','calName','notifAsked','smsAsked','remindMode','remindBefore','lastBackup','onboarded','lastPlace','orphansDone'];
+const DEVICE_SETTINGS=['pinHash','autoLock','theme','calSync','calId','calName','notifAsked','smsAsked','remindMode','remindBefore','lastBackup','onboarded','lastPlace','orphansDone','tzSeen','lang'];
 const DEVICE_APPT_FIELDS=['calEventId','calSig','calCal','sms'];
 function loadSync(){try{const s=JSON.parse(localStorage.getItem(SYNC_KEY));if(s&&typeof s==='object')return{uid:'',lastPull:'',...s,hashes:s.hashes&&typeof s.hashes==='object'?s.hashes:{}}}catch(e){}return{uid:'',lastPull:'',hashes:{}}}
 let SYNC=loadSync();
@@ -2751,32 +3126,32 @@ function paySaving(){
   const s=Math.floor((1-ap/(12*mp))*100);return s>=5?`Save ${s}%`:'';
 }
 function paywallHtml(){
-  const live=sellingLive(),sells=live&&storeReady(),pk=PAY.pkgs||{},unit={annual:'year',monthly:'month'},name={annual:'Yearly',monthly:'Monthly'};
+  const live=sellingLive(),sells=live&&storeReady(),pk=PAY.pkgs||{},unit={annual:t('year'),monthly:t('month')},name={annual:t('Yearly'),monthly:t('Monthly')},plan={annual:t('yearly plan'),monthly:t('monthly plan')};
   const price=k=>pk[k]?String(pk[k].product.priceString):'';
   const opt=(k,note)=>pk[k]?`<button type="button" class="plan-opt ${PAY.pick===k?'on':''}" data-act="payPick" data-k="${k}" aria-pressed="${PAY.pick===k}"><span class="radio"></span><span class="info"><b>${name[k]}</b><span>${esc(price(k))} / ${unit[k]}</span></span>${note?`<span class="badge b-paid">${esc(note)}</span>`:''}</button>`:'';
-  const why={clients:`Free plan: up to ${FREE_CLIENTS} clients. Your existing clients and notes always stay.`,pages:'Client exercise pages are part of Pro.',docs:'Invoices, receipts and letters are part of Pro.',remind:'Automatic WhatsApp reminders are part of Pro.'}[PAY.why]||'';
-  const legal=`<a href="${SITE}terms.html" data-ext target="_blank" rel="noopener">Terms of Use</a> · <a href="${SITE}privacy.html" data-ext target="_blank" rel="noopener">Privacy Policy</a>`;
+  const why={clients:t('Free plan: up to {n} clients. Your existing clients and notes always stay.',{n:FREE_CLIENTS}),pages:t('Client exercise pages are part of Pro.'),docs:t('Invoices, receipts and letters are part of Pro.'),remind:t('Automatic WhatsApp reminders are part of Pro.')}[PAY.why]||'';
+  const legal=`<a href="${SITE}terms.html" data-ext target="_blank" rel="noopener">${t('Terms of Use')}</a> · <a href="${SITE}privacy.html" data-ext target="_blank" rel="noopener">${t('Privacy Policy')}</a>`;
   const note=(title,text)=>`<div class="banner">${ic('info')}<div style="flex:1;min-width:0"><b>${title}</b><span class="small">${text}</span></div></div>`;
   let buy;
-  if(!live)buy=note('Subscriptions are not open yet',`Until they are, every feature of the app is open to you at no charge.${PAY.why==='remind'?' Automatic WhatsApp reminders are the exception: Junctura’s server sends them during the free trial and with Junctura Pro.':''}`)
-    +`<button type="button" class="btn primary block" data-act="close">OK</button>`;
+  if(!live)buy=note(t('Subscriptions are not open yet'),t('Until they are, every feature of the app is open to you at no charge.')+(PAY.why==='remind'?' '+t('Automatic WhatsApp reminders are the exception: Junctura’s server sends them during the free trial and with Junctura Pro.'):''))
+    +`<button type="button" class="btn primary block" data-act="close">${t('OK')}</button>`;
   else if(sells){
-    const k=PAY.pick,ready=!!pk[k],trial=trialOn()?`Your free trial runs until ${esc(fmtD(ymd(new Date(tms(PROFILE.trial_ends))),{day:'numeric',month:'long'}))}; a subscription starts, and is charged, on the day you confirm it. `:'';
+    const k=PAY.pick,ready=!!pk[k],trial=trialOn()?t('Your free trial runs until {date}; a subscription starts, and is charged, on the day you confirm it.',{date:esc(fmtD(ymd(new Date(tms(PROFILE.trial_ends))),{day:'numeric',month:'long'}))})+' ':'';
     buy=(PAY.pkgs?`<div class="plan-opts">${opt('annual',paySaving())}${opt('monthly','')}</div>`
-        :PAY.err?`<div class="banner" id="pay-err">${ic('alert')}<div style="flex:1;min-width:0"><b>The prices could not be loaded</b><span class="small">Check the connection, then try again.</span></div><button type="button" class="btn sm" data-act="payRetry">Try again</button></div>`
-        :`<p class="hint" id="pay-load" style="text-align:center;margin:0">Loading the prices from ${storeName()}…</p>`)
-      +`<button type="button" class="btn primary block" data-act="payBuy" ${ready&&!PAY.busy?'':'disabled'}>${PAY.busy?`Opening ${storeName()}…`:'Continue'}</button>
-      <button type="button" class="btn ghost block" data-act="payRestore">Restore purchases</button>
-      <p class="hint" id="pay-terms" style="text-align:center;margin:0">${trial}${ready?`Junctura Pro, ${name[k].toLowerCase()} plan: ${esc(price(k))} per ${unit[k]}. `:''}Billed by ${storeName()} to your ${storeShort()} account when you confirm. It renews automatically at the same price until cancelled; cancel any time in your ${storeShort()} subscriptions, at least 24 hours before the period ends. ${legal}</p>`;
-  }else if(storeBuild())buy=note('This copy of Junctura cannot take payments','Install the latest version from '+storeName()+' to subscribe.');
+        :PAY.err?`<div class="banner" id="pay-err">${ic('alert')}<div style="flex:1;min-width:0"><b>${t('The prices could not be loaded')}</b><span class="small">${t('Check the connection, then try again.')}</span></div><button type="button" class="btn sm" data-act="payRetry">${t('Try again')}</button></div>`
+        :`<p class="hint" id="pay-load" style="text-align:center;margin:0">${t('Loading the prices from {store}…',{store:storeName()})}</p>`)
+      +`<button type="button" class="btn primary block" data-act="payBuy" ${ready&&!PAY.busy?'':'disabled'}>${PAY.busy?t('Opening {store}…',{store:storeName()}):t('Continue')}</button>
+      <button type="button" class="btn ghost block" data-act="payRestore">${t('Restore purchases')}</button>
+      <p class="hint" id="pay-terms" style="text-align:center;margin:0">${trial}${ready?t('Junctura Pro, {plan}: {price} per {unit}.',{plan:plan[k],price:esc(price(k)),unit:unit[k]})+' ':''}${t('Billed by {store} to your {account} account when you confirm. It renews automatically at the same price until cancelled; cancel any time in your {account} subscriptions, at least 24 hours before the period ends.',{store:storeName(),account:storeShort()})} ${legal}</p>`;
+  }else if(storeBuild())buy=note(t('This copy of Junctura cannot take payments'),t('Install the latest version from {store} to subscribe.',{store:storeName()}));
   else{
-    const where=platform()==='android'||!CFG.revenuecatKeyIos?'the Google Play version':CFG.revenuecatKey?'the Google Play and App Store versions':'the App Store version';
-    buy=note('Pro is sold in '+where,`This copy of Junctura cannot take payments. From ${PLAN_PRICES.monthly.replace(' / ',' a ')} or ${PLAN_PRICES.annual.replace(' / ',' a ')}; the price in your country may differ. Write to <a href="mailto:junctura.app@gmail.com">junctura.app@gmail.com</a> to upgrade.`);
+    const where=platform()==='android'||!CFG.revenuecatKeyIos?t('the Google Play version'):CFG.revenuecatKey?t('the Google Play and App Store versions'):t('the App Store version');
+    buy=note(t('Pro is sold in {where}',{where}),t('This copy of Junctura cannot take payments. From {monthly} or {yearly}; the price in your country may differ. Write to {email} to upgrade.',{monthly:PLAN_PRICES.monthly.replace(' / ',' a '),yearly:PLAN_PRICES.annual.replace(' / ',' a '),email:'<a href="mailto:junctura.app@gmail.com">junctura.app@gmail.com</a>'}));
   }
   return`<div class="form paywall">
-    <div class="pay-hero"><button type="button" class="btn icon ghost pay-x" data-act="close" aria-label="Close">${ic('x')}</button>
-      <span class="logo pay-logo">${jmark(26)}</span><h2>Junctura Pro</h2><p>${why?esc(why)+' ':''}Run your whole practice from your phone.</p></div>
-    <ul class="pay-list">${PRO_FEATURES.map(([i,t,s])=>`<li><span class="pay-ic">${ic(i,18)}</span><span><b>${t}</b><span>${i==='chat'&&!autoRemindLive()?'Coming soon. ':''}${s}</span></span></li>`).join('')}</ul>
+    <div class="pay-hero"><button type="button" class="btn icon ghost pay-x" data-act="close" aria-label="${esc(t('Close'))}">${ic('x')}</button>
+      <span class="logo pay-logo">${jmark(26)}</span><h2>Junctura Pro</h2><p>${why?esc(why)+' ':''}${t('Run your whole practice from your phone.')}</p></div>
+    <ul class="pay-list">${PRO_FEATURES.map(([i,h,d])=>`<li><span class="pay-ic">${ic(i,18)}</span><span><b>${t(h)}</b><span>${i==='chat'&&!autoRemindLive()?t('Coming soon.')+' ':''}${i==='users'?t('The Free plan has up to {n}',{n:FREE_CLIENTS}):t(d)}</span></span></li>`).join('')}</ul>
     ${buy}
   </div>`;
 }
@@ -2899,7 +3274,7 @@ async function loadRemLog(){
     if(error)throw error;REMLOG=new Map((data||[]).map(r=>[r.appt_id,r]))}catch(e){}
 }
 function remStatusDt(a){
-  const r=autoSent(a),when=t=>{const d=new Date(t),rd=relDay(ymd(d));return(/^(Today|Yesterday|Tomorrow)$/.test(rd)?rd.toLowerCase():fmtD(ymd(d),{day:'numeric',month:'short'}))+' '+fmtT(String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'))};
+  const r=autoSent(a),when=whenText;
   if(r)return`<dt>Reminder</dt><dd style="color:${r.status==='sent'?'var(--ok)':'var(--bad)'}">${r.status==='sent'?'WhatsApp sent by Junctura '+esc(when(r.sent_at)):'Not sent: '+esc(r.error||'WhatsApp refused it')}</dd>`;
   if(a.reminded===remKey(a))return`<dt>Reminder</dt><dd style="color:var(--ok)">Sent</dd>`;
   return'';
@@ -2932,7 +3307,7 @@ function autoRemindSettings(){
   return`<div class="auto-rem ${on?'on':''}" id="auto-rem">
     <label class="chk"><input type="checkbox" id="set-autoRemind" data-change="autoRemind" ${on?'checked':''}> <span><b>Junctura sends them on WhatsApp</b> <span class="badge b-paid">Pro</span></span></label>
     <p class="hint" style="margin:0">Sent by Junctura's server, even when your phone is off. The message comes from Junctura's WhatsApp number, with your name and your number in it, so clients reply to you.</p>
-    ${on?`<label class="fld"><span>When</span><select id="set-autoBefore" data-change="setting" data-k="autoBefore">${[['120','2 hours before'],['180','3 hours before'],['eve','The evening before, at 8 pm'],['1440','24 hours before']].map(([v,l])=>`<option value="${v}" ${String(s.autoBefore||'eve')===v?'selected':''}>${l}</option>`).join('')}</select></label>
+    ${on?`<label class="fld"><span>When</span><select id="set-autoBefore" data-change="setting" data-k="autoBefore">${[['120','2 hours before'],['180','3 hours before'],['eve','The evening before, at '+fmtT('20:00')],['1440','24 hours before']].map(([v,l])=>`<option value="${v}" ${String(s.autoBefore||'eve')===v?'selected':''}>${l}</option>`).join('')}</select></label>
       <p class="hint" id="auto-limits" style="margin:0">Up to ${trialOn()&&!paidSub()?'10 reminders a day and 20 in 30 days during the free trial (60 a day and 300 in 30 days with Junctura Pro)':'60 reminders a day and 300 in 30 days'}. One phone number receives at most 3 a day.</p>
       ${s.docPhone?'':`<div class="banner">${ic('alert')}<div style="flex:1;min-width:0"><b>Add your phone number</b><span class="small">It goes in each reminder so clients can reach you. Settings → Documents → Phone.</span></div></div>`}
       ${planPro()?'':`<div class="banner" id="auto-paused">${ic('alert')}<div style="flex:1;min-width:0"><b>Paused: ${PROFILE&&PROFILE.plan==='trial'?'your free trial has ended':'your Pro plan has ended'}</b><span class="small">${sellingLive()?'Automatic reminders start again with Junctura Pro.':'Automatic reminders return with Junctura Pro, which is not on sale yet.'} Until then, send them with one tap from Today.</span></div>${sellingLive()?`<button class="btn sm" data-act="openPaywall">See Pro</button>`:''}</div>`}`:''}
@@ -2945,7 +3320,42 @@ CHANGE.autoRemind=el=>{
 };
 ACT.openPaywall=()=>paywall('');
 // the server needs the phone's time zone to send reminders at the right local time
-function keepTimeZone(){try{const z=Intl.DateTimeFormat().resolvedOptions().timeZone;if(z&&S.settings.tz!==z){S.settings.tz=z;saveQuiet()}}catch(e){}}
+// The practice's time zone is set once, from the phone, and afterwards changed only by the user (Settings, or the notice
+// on Today when the phone is in another zone): the server times automatic reminders by it.
+function keepTimeZone(){const z=deviceTz();if(z&&!S.settings.tz){S.settings.tz=z;saveQuiet()}}
+const tzCity=z=>String(z||'').split('/').pop().replace(/_/g,' ');
+function tzOptions(sel){let L=[];try{L=Intl.supportedValuesOf('timeZone')}catch(e){}if(!L.length)return'';if(sel&&!L.includes(sel))L=[sel,...L];
+  return L.map(z=>`<option value="${esc(z)}" ${z===sel?'selected':''}>${esc(z.replace(/_/g,' '))}</option>`).join('')}
+function tzBanner(){
+  const dz=deviceTz(),s=S.settings;if(!cloudOn()||!dz||!s.tz||dz===s.tz||(TZ_SAME[dz]||dz)===(TZ_SAME[s.tz]||s.tz)||s.tzSeen===dz)return'';
+  return`<div class="banner" id="tz-banner">${ic('info')}<div style="flex:1;min-width:0"><b>Your phone is on ${esc(tzCity(dz))} time</b><span class="small">Your sessions and automatic reminders stay on ${esc(tzCity(s.tz))} time, the time zone of your practice. Reminders this phone shows or sends itself follow the phone’s clock.</span>
+    <div class="btn-row" style="margin-top:8px"><button class="btn sm" data-act="tzSwitch">Switch to ${esc(tzCity(dz))} time</button><button class="btn sm ghost" data-act="tzKeep">Keep ${esc(tzCity(s.tz))} time</button></div></div></div>`;
+}
+ACT.tzSwitch=()=>{const dz=deviceTz();if(!dz)return;S.settings.tz=dz;S.settings.tzSeen='';save();render();toast('Your practice is now on '+tzCity(dz)+' time')};
+ACT.remStd=()=>{S.settings.reminder='';save();render();toast('Saved')};
+ACT.tzKeep=()=>{S.settings.tzSeen=deviceTz();saveQuiet();render()};
+/* ---------- country ---------- */
+const countryOptions=sel=>COUNTRY_LIST.map(c=>`<option value="${c}" ${c===sel?'selected':''}>${esc(REGIONS[c][0])}</option>`).join('');
+const CUR_CODES=[...new Set(Object.values(REGIONS).map(r=>r[4]).concat('LBP'))].sort();
+function currencyOptions(sel){let dn=null;try{dn=new Intl.DisplayNames('en',{type:'currency'})}catch(e){}
+  return CUR_CODES.map(c=>{let n='';try{n=dn?dn.of(c):''}catch(e){}return`<option value="${c}" ${c===sel?'selected':''}>${c}${n&&n!==c?' · '+esc(n):''}</option>`}).join('')}
+// For data from before the country was asked: the country the saved calling code points to, else where the phone is
+function suggestCountry(){const s=S.settings,g=guessCountry(),cc=String(s.cc||'').replace(/\D/g,'');
+  if(!cc)return g;if(g&&REGIONS[g][1]===cc)return g;return CC_MAIN[cc]||ccCountries(cc)[0]||g}
+// Shown once to people who used the app before it asked for the country. Nothing they saved changes.
+function countryBanner(){
+  const s=S.settings;if(s.country||s.countryAsked||!(s.onboarded||S.clients.length||S.appts.length))return'';
+  const g=suggestCountry(),r=REGIONS[g];
+  return`<div class="banner" id="country-banner" style="background:var(--primary-soft)">${ic('info')}<div style="flex:1;min-width:0"><b>${r?`Is your practice in ${esc(r[0])}?`:'Where is your practice?'}</b><span class="small">Junctura now works in every country. Confirm yours so that client phone numbers always get the right country code for WhatsApp and reminders. Nothing you saved changes.</span>
+    <div class="btn-row" style="margin-top:8px">${r?`<button class="btn sm" data-act="countryYes" data-v="${g}">Yes, ${esc(r[0])}</button>`:''}<button class="btn sm ${r?'ghost':''}" data-act="countryPick">${r?'Another country':'Choose my country'}</button><button class="btn sm ghost" data-act="countryLater">Not now</button></div></div></div>`;
+}
+ACT.countryYes=el=>{if(setCountry(S.settings,el.dataset.v)){S.settings.countryAsked=true;save();render();toast('Saved: '+REGIONS[el.dataset.v][0])}};
+ACT.countryLater=()=>{S.settings.countryAsked=true;save();render();toast('You can choose your country in Settings')};
+ACT.countryPick=()=>openModal(`<div class="form"><div class="card-head" style="margin:0"><h2 class="h2">Your country</h2><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
+  <label class="fld"><span>Country of your practice</span><select id="pick-country">${countryOptions(suggestCountry())}</select></label>
+  <p class="hint">A client’s number written the local way gets this country’s code in front for WhatsApp and reminders. Your currency, prices and dates stay as they are.</p>
+  <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button type="button" class="btn primary" data-act="countrySave">${ic('check',16)} Save</button></div></div>`);
+ACT.countrySave=()=>{const v=$('#pick-country').value;if(setCountry(S.settings,v)){S.settings.countryAsked=true;save();closeModal();render();toast('Saved: '+REGIONS[v][0])}};
 
 // Removes the practice data from this phone: the stored copy, the file copy and the sync notes, and cancels the phone's
 // scheduled reminders. keepDevice keeps what belongs to the phone itself (PIN lock, theme) for the person who uses it next.
@@ -2954,7 +3364,7 @@ function wipeLocal(keepDevice){
   try{localStorage.removeItem(KEY);localStorage.removeItem(SYNC_KEY);localStorage.removeItem(KEY+'.broken');if(!keepDevice)localStorage.removeItem(LOCK_KEY)}catch(e){}
   if(!(SESSION&&PLAN.uid===SESSION.user.id))dropPlan();      // the plan read for the account that is signed in right now stays
   mirrorDelete();
-  SYNC={uid:'',lastPull:'',hashes:{}};S=defaults();Object.assign(S.settings,dev);
+  SYNC={uid:'',lastPull:'',hashes:{}};S=freshState();Object.assign(S.settings,dev);
   LOAD_BROKEN=false;BROKEN_COPY=false;HELD=null;MASS_OK=false;MERGE_ASKED=false;REMLOG=new Map();
   saveQuiet();scheduleSync();
 }
@@ -3009,11 +3419,11 @@ function authScreen(msg){
   const root=$('#auth-root');if(!root)return;msg=msg||UI.authMsg;
   const m=AUTH_MODE;
   root.innerHTML=`<div class="auth"><div class="auth-card">
-    <div class="auth-brand"><span class="logo" style="width:46px;height:46px;border-radius:14px;color:#fff">${jmark(24)}</span><div><b>Junctura</b><span>Appointments, clients and income for physiotherapists</span></div></div>
+    <div class="auth-brand"><span class="logo" style="width:46px;height:46px;border-radius:14px;color:#fff">${jmark(24)}</span><div><b>Junctura</b><span>Appointments, clients and income for physiotherapists and rehab professionals</span></div></div>
     ${m==='code'?`<h1 class="h1">Sign in with a code</h1><p class="muted" style="margin:0">We email you a 6-digit code. Use it to sign in, then set a new password in Settings.</p>`
       :`<div class="seg auth-seg"><button data-act="authMode" data-v="in" class="${m==='in'?'on':''}">Sign in</button><button data-act="authMode" data-v="up" class="${m==='up'?'on':''}">Create account</button></div>`}
     <form class="form" data-form="auth" novalidate>
-      ${m==='up'?`<label class="fld"><span>Your name</span><input id="au-name" name="name" autocomplete="name" required placeholder="e.g. Karim Haddad"></label>`:''}
+      ${m==='up'?`<label class="fld"><span>Your name</span><input id="au-name" name="name" autocomplete="name" required placeholder="e.g. Alex Martin"></label>`:''}
       <label class="fld"><span>Email</span><input id="au-email" name="email" type="email" autocomplete="email" inputmode="email" required value="${esc(UI.authEmail||'')}"></label>
       ${m==='code'?(UI.codeSent?`<label class="fld"><span>Code from the email (if it shows one)</span><input id="au-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>`:'')
         :`<label class="fld"><span>Password</span><input id="au-pass" name="password" type="password" autocomplete="${m==='up'?'new-password':'current-password'}" required minlength="8" placeholder="${m==='up'?'At least 8 characters':''}"></label>`}
@@ -3166,7 +3576,7 @@ function confirmedScreen(name){
     root.innerHTML=`<div class="auth"><div class="auth-card" style="text-align:center;align-items:center">
       <span class="bigicon ok">${ic('check',38)}</span>
       <h1 class="h1">Email confirmed</h1>
-      <p style="margin:0">Welcome to Junctura${name?', '+esc(String(name).split(' ')[0]):''}. Your account is ready.</p>
+      <p style="margin:0">Welcome to Junctura${name?', '+esc(firstName(name)):''}. Your account is ready.</p>
       <button class="btn primary block" id="cf-go">Open Junctura</button></div></div>`;
     const done=()=>{clearTimeout(t);res()};const t=setTimeout(done,3500);$('#cf-go').onclick=done;
   });
@@ -3287,7 +3697,7 @@ async function syncReminders(){
     .filter(x=>x.t>now+20000&&x.t<now+30*864e5).sort((x,y)=>x.t-y.t).slice(0,60);
   if(!list.length)return;
   await L.schedule({notifications:list.map(({a,t})=>{const c=getClient(a.clientId);return{id:notifId(a.id),
-    title:`Remind ${c?.name||'your client'} · ${relDay(a.date,t)==='Today'?'':relDay(a.date,t)+' '}${fmtT(a.time)}`.replace('·  ','· '),
+    title:`Remind ${c?.name||'your client'} · ${relDay(a.date,t)==='today'?'':relLabel(a.date,t)+' '}${fmtT(a.time)}`.replace('·  ','· '),
     body:c?.phone?'Tap to open WhatsApp with the reminder ready to send.':'This client has no phone number saved.',
     schedule:{at:new Date(t),allowWhileIdle:true},extra:{apptId:a.id}}})});
 }
@@ -3327,16 +3737,27 @@ CHANGE.calSync=el=>{
 };
 
 /* ================= sample data ================= */
+// Sample phone numbers are written the way the practice's country writes them and are not real: Lebanon keeps its own
+// list, the USA, Canada, the UK and France use the ranges set aside for films, the rest a made-up "555 01…" number.
+function demoPhone(i){const s=S.settings,c=s.country,k=pad(10+i);
+  if(c==='US'||c==='CA')return'(212) 555-01'+k;if(c==='GB')return'07700 900 1'+k;if(c==='FR')return'06 39 98 01 '+k;
+  const n=Number(s.nsn)||8;return(s.trunk==null?'0':s.trunk)+groupDigits(('55501'+'0'.repeat(12)).slice(0,Math.max(4,n-2))+k)}
 function loadDemo(){
   clearDemo();
   let seed=7;const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
   const pick=a=>a[Math.floor(rnd()*a.length)];
+  // the first sample practice was Lebanese; everywhere else the names are from around the world and the amounts follow the user's own session price
+  const lb=!S.settings.country||S.settings.country==='LB',base=+(S.services[0]||{}).price||(lb?30:samplePrice());
+  const nice=v=>{if(!(v>0))return 0;const p=Math.pow(10,Math.floor(Math.log10(v))-1);return rMoney(Math.round(v/p)*p)},amt=v=>base===30?v:nice(v*base/30);
+  const SHARE={s1:1,s2:4/3,s3:5/3,s4:7/6},priceOf=s=>+s.price||nice(base*(SHARE[s.id]||1));
+  const world=['Daniel Weber','Sofia Martins','Omar Farouk','Emma Johnson','Mateo García','Aisha Khan','Lucas Dubois','Priya Nair','Liam O’Brien','Yuki Tanaka','Kwame Mensah','Ana Souza'];
   const people=[['Rami Haddad','03 412 558','Lower back pain (L4–L5)','M'],['Maya Khoury','71 230 914','ACL reconstruction rehab','F'],['Georges Nassar','76 118 302','Frozen shoulder','M'],['Lara Saab','03 905 771','Neck pain, desk posture','F'],
     ['Karim Fares','70 664 120','Ankle sprain, grade II','M'],['Nour El Hage','81 342 667','Post-natal pelvic floor','F'],['Elie Maalouf','03 778 410','Tennis elbow','M'],['Hiba Mansour','71 509 236','Knee osteoarthritis','F'],
-    ['Tony Azar','76 845 093','Hamstring strain','M'],['Rita Chahine','03 251 884','Sciatica','F'],['Sami Daher','70 393 517','Rotator cuff tendinopathy','M'],['Joelle Bou Khalil','81 127 640','Plantar fasciitis','F']];
+    ['Tony Azar','76 845 093','Hamstring strain','M'],['Rita Chahine','03 251 884','Sciatica','F'],['Sami Daher','70 393 517','Rotator cuff tendinopathy','M'],['Joelle Bou Khalil','81 127 640','Plantar fasciitis','F']]
+    .map((p,i)=>lb?p:[world[i],demoPhone(i),p[2],p[3]]);
   const t=today();
   const svc=id=>S.services.find(s=>s.id===id)||S.services[0];
-  let clinic=S.places.find(p=>!p.own);if(!clinic){clinic={id:'p1',name:'Clinic',cut:30,fee:15};S.places.push(clinic)}
+  let clinic=S.places.find(p=>!p.own);if(!clinic){clinic={id:'p1',name:'Clinic',cut:30,fee:amt(15)};S.places.push(clinic)}
   const placeOf=i=>[7,11].includes(i)?['own','private']:[6,8,9,10].includes(i)?[clinic.id,'clinic']:[clinic.id,'private'];
   const cl=people.map(([name,phone,condition,g],i)=>({id:'demo-c'+i,name,phone,condition,gender:g==='F'?'Female':'Male',dob:(1960+Math.floor(rnd()*40))+'-'+pad(1+Math.floor(rnd()*12))+'-'+pad(1+Math.floor(rnd()*27)),demo:true,createdAt:addDays(t,-150)}));
   S.clients.push(...cl);
@@ -3349,30 +3770,30 @@ function loadDemo(){
     for(let j=0;j<n;j++){
       let tm=pick(slots);if(used.has(tm))continue;used.add(tm);
       const c=cl[Math.floor(Math.pow(rnd(),1.3)*cl.length)];
-      const sid=!first[c.id]?'s2':c.name==='Hiba Mansour'?'s3':c.name==='Tony Azar'&&rnd()<.5?'s4':'s1';first[c.id]=true;
-      const s=svc(sid);const[placeId,kind]=placeOf(cl.indexOf(c));const pct=kind==='private'&&placeId!=='own'?+clinic.cut:0;const price=kind==='clinic'?+clinic.fee:s.price;const past=k<0||(k===0&&toMin(tm)+s.duration<nowMin());
+      const sid=!first[c.id]?'s2':c.id==='demo-c7'?'s3':c.id==='demo-c8'&&rnd()<.5?'s4':'s1';first[c.id]=true;
+      const s=svc(sid);const[placeId,kind]=placeOf(cl.indexOf(c));const pct=kind==='private'&&placeId!=='own'?+clinic.cut:0;const price=kind==='clinic'?+clinic.fee:priceOf(s);const past=k<0||(k===0&&toMin(tm)+s.duration<nowMin());
       let status='scheduled',paid=false;
       if(past){const r=rnd();status=r<.9?'done':r<.95?'noshow':'cancelled';paid=status==='done'&&(k<-10?rnd()<.97:rnd()<.75)}
-      S.appts.push({id:'demo-a'+k+'-'+j,clientId:c.id,serviceId:sid,placeId,kind,date:d,time:tm,duration:s.duration,price,cut:r2(price*pct/100),cutPct:pct,cost:sid==='s3'?5:0,status,paid,
+      S.appts.push({id:'demo-a'+k+'-'+j,clientId:c.id,serviceId:sid,placeId,kind,date:d,time:tm,duration:s.duration,price,cut:rMoney(price*pct/100),cutPct:pct,cost:sid==='s3'?amt(5):0,status,paid,
         method:paid?pick(['Cash','Cash','Cash','Bank transfer','Card','Wallet app']):'Cash',notes:'',demo:true,createdAt:d});
     }
   }
-  for(let i=5;i>=0;i--){const ym=addMonths(t.slice(0,7),-i);if(i===0&&+t.slice(8)<5){S.expenses.push({id:'demo-e10',date:ym+'-01',category:'Transport',amount:70,note:'Fuel',demo:true});continue}
-    S.expenses.push({id:'demo-e1'+i,date:ym+'-01',category:'Transport',amount:70,note:'Fuel',demo:true});
-    S.expenses.push({id:'demo-e2'+i,date:ym+'-05',category:'Utilities',amount:15+Math.round(rnd()*10),note:'Phone line',demo:true});
-    if(rnd()<.8)S.expenses.push({id:'demo-e3'+i,date:ym+'-12',category:'Supplies',amount:30+Math.round(rnd()*70),note:pick(['Kinesio tape & gel','Massage oil, towels','Exercise bands']),demo:true});
+  for(let i=5;i>=0;i--){const ym=addMonths(t.slice(0,7),-i);if(i===0&&+t.slice(8)<5){S.expenses.push({id:'demo-e10',date:ym+'-01',category:'Transport',amount:amt(70),note:'Fuel',demo:true});continue}
+    S.expenses.push({id:'demo-e1'+i,date:ym+'-01',category:'Transport',amount:amt(70),note:'Fuel',demo:true});
+    S.expenses.push({id:'demo-e2'+i,date:ym+'-05',category:'Utilities',amount:amt(15+Math.round(rnd()*10)),note:'Phone line',demo:true});
+    if(rnd()<.8)S.expenses.push({id:'demo-e3'+i,date:ym+'-12',category:'Supplies',amount:amt(30+Math.round(rnd()*70)),note:pick(['Kinesio tape & gel','Massage oil, towels','Exercise bands']),demo:true});
   }
   S.expenses=S.expenses.filter(e=>!e.demo||e.date<=t);
-  S.expenses.push({id:'demo-e9',date:addMonths(t.slice(0,7),-3)+'-18',category:'Equipment',amount:220,note:'Portable massage table',demo:true});
+  S.expenses.push({id:'demo-e9',date:addMonths(t.slice(0,7),-3)+'-18',category:'Equipment',amount:amt(220),note:'Portable massage table',demo:true});
   S.appts=S.appts.filter(a=>!(a.clientId==='demo-c11'&&a.date>addDays(t,-26)));
   const maya=cl.find(c=>c.id==='demo-c1');if(maya)maya.dob='1991-'+t.slice(5);
   const rami=cl.find(c=>c.id==='demo-c0');if(rami){rami.map={'b-abdomen':3,'b-hip-R':2,'b-thigh-R':1};rami.mapAt=addDays(t,-3);
     rami.program={items:[47,72,224,45].map(n=>({n,name:(window.EX_ALL||[]).find(r=>r[0]===n)?.[2]||'Exercise',dose:'3 × 12'})),freq:'Twice a day',note:'Walk 20 minutes a day. Avoid sitting more than 45 minutes in a row.',at:addDays(t,-3)}}
   if(rami){rami.plan={diag:'Mechanical low back pain, L4–L5',start:addDays(t,-60),total:30,every:6,reviewed:24,status:'active',flags:[],goals:[{id:'g1',t:'Sit for 1 hour at work without pain',done:true,doneAt:addDays(t,-12)},{id:'g2',t:'Lift his 3-year-old without back pain',done:false},{id:'g3',t:'Return to football twice a week',done:false}]};
-    rami.referral='Dr. Sami Khoury, orthopaedics';
-    rami.packages=[{id:'demo-pk1',name:'10 sessions',sessions:10,price:270,paid:true,method:'Bank transfer',bought:addDays(t,-20)}];
+    rami.referral=lb?'Dr. Sami Khoury, orthopaedics':'Dr. Elena Rossi, orthopaedics';
+    rami.packages=[{id:'demo-pk1',name:'10 sessions',sessions:10,price:amt(270),paid:true,method:'Bank transfer',bought:addDays(t,-20)}];
     [[-60,7,30,40,4],[-40,6,40,55,4],[-20,4,55,70,5],[-3,3,62,80,5]].forEach(([d,p,f,l,m],i)=>{S.measures.push({id:'demo-m'+i+'a',clientId:'demo-c0',kind:'pain',name:'Pain',value:p,date:addDays(t,d),demo:true},{id:'demo-m'+i+'b',clientId:'demo-c0',kind:'rom',name:'Lumbar flexion',value:f,date:addDays(t,d),demo:true},{id:'demo-m'+i+'c',clientId:'demo-c0',kind:'psfs',name:'Sitting at work',value:l/10,date:addDays(t,d),demo:true},{id:'demo-m'+i+'d',clientId:'demo-c0',kind:'mmt',name:'Gluteus medius',value:m,date:addDays(t,d),demo:true})});}
-  S.waitlist.push({id:'demo-w1',name:'Lea Haddad',phone:'03 222 111',pref:'Evenings',note:'Ankle sprain, wants a session this week',added:addDays(t,-1),demo:true});
+  S.waitlist.push({id:'demo-w1',name:lb?'Lea Haddad':'Nina Kovac',phone:lb?'03 222 111':demoPhone(20),pref:'Evenings',note:'Ankle sprain, wants a session this week',added:addDays(t,-1),demo:true});
   const txt=['Reports less stiffness in the morning. Manual therapy and core activation. Home: bird-dog 3×10, cat-camel.','Pain worse after long sitting. Soft tissue release, McKenzie extensions. Advised breaks every 45 min.','Good progress. Walking 30 min without pain. Progressed to bridges with band.','Range improving. Added resisted exercises. Review in 1 week.'];
   ['demo-c0','demo-c1','demo-c2'].forEach((cid,ci)=>{const A=S.appts.filter(a=>a.clientId===cid&&a.status==='done').sort(byTime);
     A.slice(-5).forEach((a,i)=>S.notes.push({id:'demo-n'+ci+i,clientId:cid,apptId:a.id,date:a.date,pain:Math.max(1,8-i-(ci%2)),text:txt[i%txt.length],demo:true}))});
@@ -3380,15 +3801,27 @@ function loadDemo(){
 function clearDemo(){const isD=x=>x.demo;S.measures=(S.measures||[]).filter(x=>!isD(x));S.waitlist=(S.waitlist||[]).filter(x=>!isD(x));S.clients=S.clients.filter(x=>!isD(x));S.appts=S.appts.filter(x=>!isD(x));S.expenses=S.expenses.filter(x=>!isD(x));S.notes=S.notes.filter(x=>!isD(x))}
 
 /* ================= welcome ================= */
+// The amount field of the welcome sheet shows an example in the chosen currency
+const SAMPLE_PRICE={JPY:5000,KRW:50000,IDR:150000,VND:300000,HUF:10000,CLP:25000,COP:80000,INR:800,PKR:2000,NGN:10000,EGP:500,TRY:800,RUB:2500,ARS:20000,PHP:800,THB:800,ZAR:500,MXN:600,BRL:150,SEK:600,NOK:700,DKK:500,CZK:800,PLN:150,AED:200,SAR:200,QAR:200,ILS:250,MAD:200,DZD:2000,KES:2000,LBP:2500000,IQD:25000,IRR:5000000,UAH:600,KZT:8000,LKR:3000,BDT:1000,TWD:1000,HKD:500,CNY:200,KWD:15,BHD:15,OMR:15,JOD:20,TND:40,XOF:10000,XAF:10000,RON:150,ISK:8000,UGX:50000,TZS:30000};
+const samplePrice=code=>SAMPLE_PRICE[code||S.settings.currencyCode]||50;
+function onbPrice(){const p=$('#o-price');if(p)p.placeholder=t('e.g. {n}',{n:samplePrice($('#o-cur').value)})}
 function welcome(){
+  // the clinic part is ticked only for data from before it became optional (it then holds the clinic that was always there)
+  const s=S.settings,c=s.country||suggestCountry(),cur=s.currencyCode||(s.curAuto&&REGIONS[c]?REGIONS[c][4]:''),clinic=s.ww?null:S.places.find(p=>!p.own)||null;
   openModal(`<div class="form"><span class="logo" style="width:48px;height:48px;border-radius:14px">${jmark(26)}</span>
-    <div><h2 class="h1" style="font-size:25px">Welcome to Junctura</h2><p class="muted" style="margin:6px 0 0">Your appointments, clients, treatment notes and income in one place, for the clinics you work at and your own clients. ${cloudOn()?'Saved to your account, and it works offline too.':'Everything stays on this phone.'}</p></div>
-    <div class="r2"><label class="fld"><span>Your name</span><input id="o-name" placeholder="e.g. Karim" value="${esc(S.settings.therapist)}"></label>
-    <label class="fld"><span>Currency</span><input id="o-cur" value="${esc(S.settings.currency)}" maxlength="4"></label></div>
-    <label class="fld"><span>Clinic you work at <i>(more in Settings)</i></span><input id="o-place" placeholder="e.g. Hamra Physio Center"></label>
-    <div class="r2"><label class="fld"><span>% it keeps from your clients</span><input id="o-cut" type="number" inputmode="decimal" value="30"></label>
-    <label class="fld"><span>It pays you per clinic client</span><input id="o-fee" type="number" inputmode="decimal" value="15"></label></div>
-    <div class="sheet-actions" style="flex-wrap:wrap"><button class="btn ghost" data-act="onbStart" data-demo="1">Try it with sample data</button><button class="btn primary" data-act="onbStart">Start</button></div></div>`);
+    <div><h2 class="h1" style="font-size:25px">${t('Welcome to Junctura')}</h2><p class="muted" style="margin:6px 0 0">${t('Your appointments, clients, treatment notes and income in one place.')} ${cloudOn()?t('Saved to your account, and it works offline too.'):t('Everything stays on this phone.')}</p></div>
+    <label class="fld"><span>${t('Your name')}</span><input id="o-name" placeholder="${esc(t('e.g. Alex Martin'))}" value="${esc(s.therapist)}" autocomplete="name"></label>
+    <div class="r2"><label class="fld"><span>${t('Country')}</span><select id="o-country" data-change="onbCountry">${c?'':`<option value="" selected>${t('Choose your country')}</option>`}${countryOptions(c)}</select></label>
+    <label class="fld"><span>${t('Currency')}</span><select id="o-cur" data-change="onbCur">${cur?'':`<option value="" selected>${t('My own sign: {sign}',{sign:esc(s.currency||'$')})}</option>`}${currencyOptions(cur)}</select></label></div>
+    <p class="hint">${t('Your country decides the code added to client phone numbers for WhatsApp and reminders.')}</p>
+    <label class="fld"><span>${t('Price of a usual session')} <i>${t('(change it any time in Settings)')}</i></span><input id="o-price" type="number" inputmode="decimal" min="0" step="any" value="${+(S.services[0]||{}).price||''}"></label>
+    <label class="chk"><input type="checkbox" id="o-clinic" data-change="onbClinic" ${clinic?'checked':''}> ${t('I also work at a clinic')}</label>
+    <p class="hint" id="o-solo" ${clinic?'hidden':''}>${t('Leave this off if you work for yourself. Clinics can be added later in Settings.')}</p>
+    <div id="o-clinic-box" style="display:${clinic?'flex':'none'};flex-direction:column;gap:10px">
+    <label class="fld"><span>${t('Clinic name')}</span><input id="o-place" placeholder="${esc(t('e.g. City Rehab Centre'))}" value="${esc(clinic&&clinic.name!=='Clinic'?clinic.name:'')}"></label>
+    <div class="r2"><label class="fld"><span>${t('% it keeps from your clients')}</span><input id="o-cut" type="number" inputmode="decimal" min="0" max="100" value="${clinic?+clinic.cut:''}" placeholder="0"></label>
+    <label class="fld"><span>${t('It pays you per clinic client')}</span><input id="o-fee" type="number" inputmode="decimal" min="0" value="${clinic?+clinic.fee:''}" placeholder="0"></label></div></div>
+    <div class="sheet-actions" style="flex-wrap:wrap"><button class="btn ghost" data-act="onbStart" data-demo="1">${t('Try it with sample data')}</button><button class="btn primary" data-act="onbStart">${t('Start')}</button></div></div>`,onbPrice);
 }
 
 /* ================= boot ================= */

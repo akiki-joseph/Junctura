@@ -44,7 +44,7 @@ test('an interrupted first download never pushes factory settings over the accou
   const { page, errors, ctx } = await start();
   await page.evaluate(() => {
     S.settings.currency = 'EUR'; S.settings.docName = 'Karim Haddad PT'; S.settings.reminder = 'My own wording {name}';
-    S.services.find(s => s.id === 's1').price = 85; S.places.find(p => p.id === 'p1').cut = 10;
+    S.services.find(s => s.id === 's1').price = 85; S.places.push({ id: 'p1', name: 'Clinic', cut: 10, fee: 15 });   // a new account starts without a clinic
     S.clients.push({ id: 'c1', name: 'Maya Khoury', phone: '' }); save();
   });
   await page.waitForTimeout(3200);
@@ -305,7 +305,7 @@ test('a long download in pages misses no row when another device saves in the mi
   assert.ok(srv.records.some(r => r.data.edited), 'the other device did save during the download');
   const want = srv.records.filter(r => r.kind === 'clients').map(r => r.id).sort().join();
   assert.equal(await page.evaluate(() => S.clients.map(c => c.id).sort().join()), want, 'all 12 clients arrived');
-  assert.equal(await page.evaluate(() => S.services.length + '|' + S.places.length), '4|2');
+  assert.equal(await page.evaluate(() => S.services.length + '|' + S.places.length), '4|1');   // the four services and the therapist's own place
   assert.deepEqual(errors, []);
   await ctx.close();
 });
