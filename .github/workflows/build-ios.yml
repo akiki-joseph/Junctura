@@ -195,7 +195,7 @@ jobs:
           [ -x "$A/Products/Applications/App.app/App" ] || { echo "::error::The app's program lost its 'executable' mark when packed."; exit 1; }
           ls -lh "$RUNNER_TEMP/rehearsal.tgz"
           xcrun --find altool || { echo "::error::This Xcode has no altool, which the TestFlight job uses to upload."; exit 1; }
-          xcrun altool --help 2>&1 | grep -E -- '--upload-app|--api-key|--api-issuer|--apiKey|--apiIssuer' | head -n 12 || true
+          xcrun altool --help 2>&1 | grep -E -- '--upload-app|--api-key|--api-issuer|--type|--file|private_keys|PRIVATE_KEYS' | head -n 20 || true
           xcrun altool --help 2>&1 | grep -q -- '--upload-app' || { echo "::error::altool no longer has --upload-app; the TestFlight job must change."; exit 1; }
           bash .github/scripts/export-options.sh ABCDE12345 "$RUNNER_TEMP/rehearsal/ExportOptions.plist"
           plutil -p "$RUNNER_TEMP/rehearsal/ExportOptions.plist"
@@ -266,6 +266,9 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/private_keys"
           python3 .github/scripts/write-asc-key.py "$RUNNER_TEMP/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          # altool looks for the key by its file name: in API_PRIVATE_KEYS_DIR, and in this folder
+          mkdir -p ~/.appstoreconnect/private_keys
+          cp "$RUNNER_TEMP/private_keys/AuthKey_${ASC_KEY_ID}.p8" ~/.appstoreconnect/private_keys/
 
       - name: Sign for the App Store
         env:
@@ -319,4 +322,4 @@ jobs:
 
       - name: Remove the key from the runner
         if: always()
-        run: rm -rf "$RUNNER_TEMP/private_keys"
+        run: rm -rf "$RUNNER_TEMP/private_keys" ~/.appstoreconnect/private_keys
