@@ -1,0 +1,333 @@
+// The account is the safety net: these tests check that a phone in trouble (interrupted download, full storage,
+// unreadable data, another person's data, an old backup) can never empty or overwrite it by accident.
+const { test, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { openApp, signUp, fakeServer, closeBrowser } = require('./helpers');
+
+after(closeBrowser);
+
+const start = async (opts = {}) => {
+  const o = await openApp({ cloud: true, ...opts });
+  await signUp(o.page);
+  await o.page.click('[data-act=onbStart]:not([data-demo])');
+  await o.page.waitForTimeout(400);
+  return o;
+};
+const synced = async page => { await page.evaluate(() => cloudSync()); await page.waitForTimeout(700); };
+const signOut = async page => {
+  await page.evaluate(() => go('setup'));
+  await page.waitForTimeout(300);
+  await page.click('[data-act=signOut]');
+  await page.waitForTimeout(700);
+  await page.click('.modal [data-act=askBtn]');
+  await page.waitForTimeout(1000);
+};
+const signIn = async (page, email = 'karim@example.com', pass = 'secret123') => {
+  await page.fill('#au-email', email);
+  await page.fill('#au-pass', pass);
+  await page.click('#au-go');
+  await page.waitForTimeout(1500);
+};
+// a change made on another device: edits the row in the fake cloud and gives it a newer time
+const otherDevice = (page, id, patch) => page.evaluate(([id, patch]) => {
+  const s = JSON.parse(localStorage.getItem('fakeServer')); s.t++;
+  const r = s.records.find(x => x.id === id); r.data = { ...r.data, ...patch }; r.updated_at = new Date(1700000000000 + s.t * 1000).toISOString();
+  localStorage.setItem('fakeServer', JSON.stringify(s));
+}, [id, patch]);
+const row = (srv, id) => srv.records.find(r => r.id === id);
+const addClients = (page, n, from = 1) => page.evaluate(([n, from]) => {
+  for (let i = from; i < from + n; i++) S.clients.push({ id: 'c' + i, name: 'Client ' + String(i).padStart(2, '0'), phone: '' });
+  save();
+}, [n, from]);
+
+test('an interrupted first download never pushes factory settings over the account', async () => {
+  const { page, errors, ctx } = await start();
+  await page.evaluate(() => {
+    S.settings.currency = 'EUR'; S.settings.docName = 'Karim Haddad PT'; S.settings.reminder = 'My own wording {name}';
+    S.services.find(s => s.id === 's1').price = 85; S.places.find(p => p.id === 'p1').cut = 10;
+    S.clients.push({ id: 'c1', name: 'Maya Khoury', phone: '' }); save();
+  });
+  await page.waitForTimeout(3200);
+  await signOut(page);
+  // sign in on a "new phone": the first download fails once, and the sync runs again by itself later
+  await page.evaluate(() => { window.__failReads = 1; });
+  await signIn(page);
+  assert.equal(await page.evaluate(() => CLOUD.state), 'error');
+  assert.equal(await page.evaluate(() => SYNC.first), true, 'the account does not count as synced yet');
+  let srv = await fakeServer(page);
+  assert.equal(row(srv, 'main').data.currency, 'EUR', 'nothing was uploaded after the failed download');
+  await synced(page);
+  await synced(page);
+  srv = await fakeServer(page);
+  assert.equal(row(srv, 'main').data.currency, 'EUR');
+  assert.equal(row(srv, 'main').data.docName, 'Karim Haddad PT');
+  assert.equal(row(srv, 'main').data.reminder, 'My own wording {name}');
+  assert.equal(row(srv, 's1').data.price, 85);
+  assert.equal(row(srv, 'p1').data.cut, 10);
+  assert.equal(await page.evaluate(() => S.settings.currency + '|' + S.services.find(s => s.id === 's1').price + '|' + S.clients.length), 'EUR|85|1');
+  assert.equal(await page.evaluate(() => !!SYNC.first), false);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('storage full, then a restart: what is missing on the phone is not deleted from the account', async () => {
+  const { page, errors, ctx } = await start();
+  await addClients(page, 1);
+  await page.waitForTimeout(3200);
+  // from now on the phone refuses to store the practice data (storage full); the small sync notes still save
+  await page.evaluate(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) { if (k === 'physiodesk.v1') throw new DOMException('full', 'QuotaExceededError'); return set.call(this, k, v); };
+    S.clients.push({ id: 'c2', name: 'Rami Aoun', phone: '' });
+    S.notes.push({ id: 'n2', clientId: 'c2', date: today(), text: 'Assessment', pain: 4 });
+    save();
+  });
+  await page.waitForTimeout(400);
+  assert.match(await page.textContent('#alerts'), /not being saved on this phone/, 'the warning is on screen');
+  await page.waitForTimeout(3200);
+  await page.evaluate(() => go('clients'));
+  await page.waitForTimeout(300);
+  assert.match(await page.textContent('#alerts'), /not being saved on this phone/, 'and stays there on every tab');
+  let srv = await fakeServer(page);
+  assert.equal(row(srv, 'c2').deleted, false, 'the new client reached the account');
+  // restart: the phone comes back with its older copy
+  await page.reload();
+  await page.waitForTimeout(1800);
+  await synced(page);
+  srv = await fakeServer(page);
+  assert.equal(row(srv, 'c2').deleted, false, 'still in the account');
+  assert.equal(row(srv, 'n2').deleted, false);
+  assert.equal(row(srv, 'n2').data.text, 'Assessment', 'with its content');
+  assert.equal(await page.evaluate(() => S.clients.map(c => c.id).sort().join()), 'c1,c2', 'and back on the phone');
+  assert.equal(await page.evaluate(() => document.getElementById('alerts').textContent), '', 'saving works again: the warning is gone');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('a push that would delete a large part of the account stops and asks', async () => {
+  const { page, errors, ctx } = await start();
+  await addClients(page, 40);
+  await page.waitForTimeout(3200);
+  // 35 clients vanish from the phone without the user deleting them
+  await page.evaluate(() => { S.clients = S.clients.slice(0, 5); save(); });
+  await page.waitForTimeout(3200);
+  let srv = await fakeServer(page);
+  assert.equal(srv.records.filter(r => r.deleted).length, 0, 'nothing was deleted');
+  assert.match(await page.textContent('.modal h2'), /Delete 35 records from your account\?/);
+  assert.match(await page.textContent('#cloud-state'), /Sync paused/);
+  await page.click('.modal [data-act=askBtn]:has-text("Keep them")');
+  await page.waitForTimeout(1500);
+  assert.equal(await page.evaluate(() => S.clients.length), 40, 'they are back on the phone');
+  srv = await fakeServer(page);
+  assert.equal(srv.records.filter(r => r.deleted).length, 0);
+  // the same again, but this time it was meant
+  await page.evaluate(() => { S.clients = S.clients.slice(0, 5); save(); });
+  await page.waitForTimeout(3200);
+  await page.click('.modal [data-act=askBtn]:has-text("Delete them")');
+  await page.waitForTimeout(1500);
+  srv = await fakeServer(page);
+  assert.equal(srv.records.filter(r => r.deleted).length, 35);
+  // deleting one client with many sessions was confirmed already and goes through without a second question
+  await page.evaluate(() => {
+    for (let i = 0; i < 30; i++) S.appts.push({ id: 'a' + i, clientId: 'c1', serviceId: 's1', placeId: 'own', kind: 'private', date: '2026-01-' + String(i % 28 + 1).padStart(2, '0'), time: '10:00', duration: 45, price: 30, cut: 0, status: 'done', paid: true });
+    save();
+  });
+  await page.waitForTimeout(3200);
+  await page.evaluate(() => go('client-c1'));
+  await page.waitForTimeout(300);
+  await page.click('[data-act=deleteClient]');
+  await page.waitForTimeout(500);
+  assert.match(await page.textContent('.modal'), /on all your devices/);
+  await page.click('.modal [data-act=askBtn]');
+  await page.waitForTimeout(3600);
+  srv = await fakeServer(page);
+  assert.equal(row(srv, 'a7').deleted, true);
+  assert.equal(await page.evaluate(() => CLOUD.state), 'ok');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('data on the phone that cannot be read: the copy is kept and the account is not emptied', async () => {
+  const { page, errors, ctx } = await start();
+  await addClients(page, 3);
+  await page.waitForTimeout(3200);
+  await page.evaluate(() => localStorage.setItem('physiodesk.v1', '{"clients":[{"id":"c1","na'));
+  await page.reload();
+  await page.waitForTimeout(1800);
+  await synced(page);
+  const srv = await fakeServer(page);
+  assert.equal(srv.records.filter(r => r.deleted).length, 0, 'nothing deleted in the account');
+  assert.equal(await page.evaluate(() => S.clients.length), 3, 'the account’s data is back on the phone');
+  assert.equal(await page.evaluate(() => localStorage.getItem('physiodesk.v1.broken')), '{"clients":[{"id":"c1","na', 'the unreadable data was kept');
+  assert.match(await page.textContent('#alerts'), /could not be read/);
+  await page.click('[data-act=brokenDrop]');
+  await page.waitForTimeout(500);
+  await page.click('.modal [data-act=askBtn]');
+  await page.waitForTimeout(600);
+  assert.equal(await page.evaluate(() => localStorage.getItem('physiodesk.v1.broken')), null);
+  assert.equal(await page.evaluate(() => document.getElementById('alerts').textContent), '');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('without an account: unreadable data starts empty, keeps the copy and says so', async () => {
+  const { page, errors, ctx } = await openApp();
+  await page.evaluate(() => localStorage.setItem('physiodesk.v1', 'not json at all'));
+  await page.reload();
+  await page.waitForTimeout(600);
+  assert.equal(await page.evaluate(() => localStorage.getItem('physiodesk.v1.broken')), 'not json at all');
+  await page.evaluate(() => { closeModal(); });
+  await page.waitForTimeout(500);
+  assert.match(await page.textContent('#alerts'), /could not be read.*Restore your latest backup/s);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('restore a backup while signed in: adds by default, replacing is a separate choice that says what goes', async () => {
+  const { page, errors, ctx } = await start();
+  await addClients(page, 2);
+  await page.evaluate(() => { S.notes.push({ id: 'n1', clientId: 'c2', date: today(), text: 'Keep me', pain: '' }); save(); });
+  await page.waitForTimeout(3200);
+  const backup = JSON.stringify({ app: 'Junctura', data: { settings: { currency: 'LL', therapist: 'Old name' }, clients: [{ id: 'c1', name: 'Client 01 (from the backup)' }, { id: 'c9', name: 'Only in the backup' }], appts: [], notes: [], expenses: [] } });
+  await page.evaluate(t => restoreFrom(t), backup);
+  await page.waitForTimeout(500);
+  const text = await page.textContent('.modal');
+  assert.match(text, /on all your devices/);
+  assert.match(text, /1 client, 1 note that are not in the file will be deleted/);
+  assert.deepEqual(await page.$$eval('.modal [data-act=askBtn]', b => b.map(x => x.textContent)), ['Replace everything', 'Add to my account']);
+  await page.click('.modal [data-act=askBtn]:has-text("Add to my account")');
+  await page.waitForTimeout(3600);
+  assert.equal(await page.evaluate(() => S.clients.map(c => c.id).sort().join()), 'c1,c2,c9');
+  assert.equal(await page.evaluate(() => getClient('c1').name), 'Client 01 (from the backup)');
+  assert.equal(await page.evaluate(() => S.settings.currency), '$', 'settings stay as they are');
+  let srv = await fakeServer(page);
+  assert.equal(srv.records.filter(r => r.deleted).length, 0, 'nothing was removed from the account');
+  assert.equal(row(srv, 'c9').data.name, 'Only in the backup');
+  // replace
+  await page.evaluate(t => restoreFrom(t), backup);
+  await page.waitForTimeout(500);
+  await page.click('.modal [data-act=askBtn]:has-text("Replace everything")');
+  await page.waitForTimeout(3600);
+  assert.equal(await page.evaluate(() => S.clients.map(c => c.id).sort().join()), 'c1,c9');
+  srv = await fakeServer(page);
+  assert.equal(row(srv, 'c2').deleted, true);
+  assert.equal(row(srv, 'n1').deleted, true);
+  assert.equal(row(srv, 'main').data.currency, 'LL');
+  // after a restart the restored data is not mistaken for an old copy
+  await page.reload();
+  await page.waitForTimeout(1800);
+  assert.equal(await page.evaluate(() => S.clients.map(c => c.id).sort().join()), 'c1,c9');
+  // erase everything says it is about the account
+  await page.evaluate(() => go('setup'));
+  await page.waitForTimeout(300);
+  await page.click('[data-act=eraseAll]');
+  await page.waitForTimeout(500);
+  assert.match(await page.textContent('.modal'), /deleted from your account karim@example\.com, on all your devices/);
+  assert.match(await page.textContent('.modal [data-act=askBtn]'), /Erase from my account/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('another account’s data left on the phone is never uploaded into the account that signs in next', async () => {
+  const { page, errors, ctx } = await start();
+  await page.evaluate(() => { S.clients.push({ id: 'cA', name: 'Patient of Karim', phone: '70 111 222', notes: 'Diabetes' }); S.settings.theme = 'dark'; save(); });
+  await page.waitForTimeout(3200);
+  // Karim's session ends without a sign-out (expired): his data is still on the phone
+  await page.evaluate(() => sb().auth.signOut());
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => S.clients.length), 1);
+  await signUp(page, 'Lara Saab', 'lara@example.com');
+  await page.waitForTimeout(2500);
+  assert.equal(await page.evaluate(() => S.clients.length), 0, 'the phone no longer shows the other account’s client');
+  assert.equal(await page.evaluate(() => S.settings.theme), 'dark', 'the phone’s own settings stay');
+  const srv = await fakeServer(page);
+  assert.equal(srv.records.filter(r => r.user_id === 'u-1' && r.kind === 'clients').length, 0, 'nothing of it went into the new account');
+  assert.equal(row(srv, 'cA').user_id, 'u-0');
+  assert.equal(row(srv, 'cA').deleted, false, 'and it is still safe in its own account');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('data typed into the phone before any account: an empty account takes it, an account with data asks first', async () => {
+  const { page, errors, ctx } = await start();
+  await addClients(page, 1);
+  await page.waitForTimeout(3200);
+  await signOut(page);
+  // the phone gets data of its own while nobody is signed in (as on a phone used before accounts existed)
+  const local = () => page.evaluate(() => { S.clients.push({ id: 'cL', name: 'Typed before signing in', phone: '' }); saveQuiet(); });
+  await local();
+  await signIn(page);
+  assert.match(await page.textContent('.modal h2'), /Add this phone’s data to your account\?/);
+  let srv = await fakeServer(page);
+  assert.equal(row(srv, 'cL'), undefined, 'nothing is uploaded before the answer');
+  assert.equal(await page.evaluate(() => S.clients.map(c => c.id).join()), 'cL', 'and nothing was mixed in yet');
+  await page.click('.modal [data-act=askBtn]:has-text("Add to my account")');
+  await page.waitForTimeout(1500);
+  assert.equal(await page.evaluate(() => S.clients.map(c => c.id).sort().join()), 'c1,cL');
+  srv = await fakeServer(page);
+  assert.equal(row(srv, 'cL').data.name, 'Typed before signing in');
+  // the other answer
+  await signOut(page);
+  await page.evaluate(() => { S.clients.push({ id: 'cM', name: 'Not wanted', phone: '' }); saveQuiet(); });
+  await signIn(page);
+  await page.click('.modal [data-act=askBtn]:has-text("Remove from this phone")');
+  await page.waitForTimeout(1500);
+  assert.equal(await page.evaluate(() => S.clients.map(c => c.id).sort().join()), 'c1,cL');
+  srv = await fakeServer(page);
+  assert.equal(row(srv, 'cM'), undefined);
+  // a new, empty account simply receives what is on the phone
+  await signOut(page);
+  await page.evaluate(() => { S.clients.push({ id: 'cN', name: 'First client', phone: '' }); saveQuiet(); });
+  await signUp(page, 'Lara Saab', 'lara@example.com');
+  await page.waitForTimeout(1500);
+  srv = await fakeServer(page);
+  assert.equal(row(srv, 'cN').user_id, 'u-1');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('a long download in pages misses no row when another device saves in the middle of it', async () => {
+  const { page, errors, ctx } = await start();
+  await addClients(page, 12);
+  await page.waitForTimeout(3200);
+  await signOut(page);
+  await page.evaluate(() => {
+    PULL_PAGE = 5;
+    // while the first page is being read, the other device edits a record that was on it
+    let done = false;
+    window.__onRead = L => { if (done || L.length < 5) return; done = true;
+      const s = JSON.parse(localStorage.getItem('fakeServer')); s.t++; const r = s.records.find(x => x.id === L[1].id);
+      r.data = { ...r.data, edited: true }; r.updated_at = new Date(1700000000000 + s.t * 1000).toISOString(); localStorage.setItem('fakeServer', JSON.stringify(s)); };
+  });
+  await signIn(page);
+  await synced(page);
+  const srv = await fakeServer(page);
+  assert.ok(srv.records.some(r => r.data.edited), 'the other device did save during the download');
+  const want = srv.records.filter(r => r.kind === 'clients').map(r => r.id).sort().join();
+  assert.equal(await page.evaluate(() => S.clients.map(c => c.id).sort().join()), want, 'all 12 clients arrived');
+  assert.equal(await page.evaluate(() => S.services.length + '|' + S.places.length), '4|2');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('two devices change different settings: both changes survive', async () => {
+  const { page, errors, ctx } = await start();
+  await synced(page);
+  await otherDevice(page, 'main', { reminder: 'Changed on the tablet {name}' });
+  await page.evaluate(() => { S.settings.clock = '24'; save(); });
+  await page.waitForTimeout(3200);
+  const srv = await fakeServer(page);
+  assert.equal(row(srv, 'main').data.clock, '24', 'the phone’s change is in the account');
+  assert.equal(row(srv, 'main').data.reminder, 'Changed on the tablet {name}', 'and the tablet’s change was not overwritten');
+  assert.equal(await page.evaluate(() => S.settings.reminder), 'Changed on the tablet {name}');
+  assert.equal(await page.evaluate(() => S.settings.clock), '24');
+  // an edit to one record on the phone and to another on the tablet: both kept
+  await addClients(page, 2);
+  await page.waitForTimeout(3200);
+  await otherDevice(page, 'c1', { phone: '03 111 111' });
+  await page.evaluate(() => { getClient('c2').phone = '03 222 222'; save(); });
+  await page.waitForTimeout(3200);
+  assert.equal(await page.evaluate(() => getClient('c1').phone + '|' + getClient('c2').phone), '03 111 111|03 222 222');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

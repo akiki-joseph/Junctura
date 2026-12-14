@@ -129,6 +129,8 @@ a{color:var(--primary)}
 .banner{display:flex;gap:12px;align-items:flex-start;padding:13px 14px;border-radius:16px;background:var(--warn-soft);color:var(--text)}
 .banner .ic{color:var(--warn);margin-top:2px}
 .banner b{display:block}
+.banner.bad{background:var(--bad-soft)}.banner.bad .ic{color:var(--bad)}
+#alerts{display:flex;flex-direction:column;gap:10px}#alerts:empty{display:none}
 .empty{padding:22px 8px;text-align:center;color:var(--muted)}
 .empty .h2{color:var(--text);margin-bottom:4px}
 
@@ -501,24 +503,120 @@ function defaults(){return{
     {id:'s4',name:'Sports massage',price:35,duration:45,color:SVC_COLORS[3]}],
   clients:[],appts:[],expenses:[],notes:[],measures:[],waitlist:[]
 }}
+/* ---------- outside data is checked before it is used ----------
+   Records come from the cloud, from backup files and from older versions of the app. Before they are kept they are brought
+   to the shape the screens expect: a plain id, text where text is expected, real dates and numbers, colours and images
+   that are what they claim to be. A record with no usable id is left out. A field is only touched when it has the wrong
+   type, so good records stay exactly as they were (and are not uploaded again). Runs at load time: uses nothing declared
+   further down. */
+const SAFE_ID=/^[\w.:-]{1,80}$/,IS_DATE=/^\d{4}-\d{2}-\d{2}$/,IS_TIME=/^\d{1,2}:\d{2}(:\d{2})?$/,IS_COLOR=/^#[0-9a-f]{6}$/i,IS_SIG=/^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
+const isObj=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
+const okSig=s=>typeof s==='string'&&IS_SIG.test(s)?s:'';
+// the currency sign is printed next to every amount, in pages, messages and documents: no markup characters in it
+const cleanCur=v=>String(v==null?'':v).replace(/[<>&"'`]/g,'').trim().slice(0,8)||'$';
+function tStr(o,...ks){for(const k of ks)if(o[k]!=null&&typeof o[k]!=='string')o[k]=typeof o[k]==='object'?'':String(o[k])}
+function tNum(o,...ks){for(const k of ks)if(o[k]!=null&&(typeof o[k]!=='number'||!isFinite(o[k])))o[k]=+o[k]||0}
+function tBool(o,...ks){for(const k of ks)if(o[k]!=null&&typeof o[k]!=='boolean')o[k]=!!o[k]}
+function tDate(o,...ks){for(const k of ks)if(o[k]!=null&&o[k]!==''&&!(typeof o[k]==='string'&&IS_DATE.test(o[k])))o[k]=''}
+function tNeedDate(o,...ks){for(const k of ks)if(!(typeof o[k]==='string'&&IS_DATE.test(o[k])))o[k]=''}
+function tId(o,...ks){for(const k of ks)if(o[k]!=null&&o[k]!==''&&!(typeof o[k]==='string'&&SAFE_ID.test(o[k])))o[k]=typeof o[k]==='number'?String(o[k]):''}
+function tList(o,k,f){if(o[k]==null)return;if(!Array.isArray(o[k])){o[k]=[];return}if(!o[k].every(f))o[k]=o[k].filter(f)}
+function tidyPlan(p){
+  if(!isObj(p))return false;
+  tStr(p,'diag','summary','status');tDate(p,'start','dischargedAt');tNum(p,'total','every','reviewed');
+  tList(p,'goals',g=>{if(!isObj(g))return false;tId(g,'id');if(!g.id)g.id=uid();if(typeof g.t!=='string')g.t=g.t==null||typeof g.t==='object'?'':String(g.t);tBool(g,'done');tDate(g,'doneAt');return true});
+  tList(p,'flags',x=>typeof x==='string');
+  return true;
+}
+function tidy(kind,r){
+  if(!isObj(r))return null;
+  if(typeof r.id==='number')r.id=String(r.id);
+  if(typeof r.id!=='string'||!SAFE_ID.test(r.id))return null;
+  if(kind==='clients'){
+    if(typeof r.name!=='string'||!r.name.trim())r.name=(r.name!=null&&typeof r.name!=='object'&&String(r.name).trim())||'No name';
+    tStr(r,'phone','email','gender','condition','referral','address','notes');tDate(r,'dob','createdAt','followSnooze','mapAt');
+    if(r.consent!=null){if(!isObj(r.consent))delete r.consent;else{tStr(r.consent,'text');tNeedDate(r.consent,'at');if(okSig(r.consent.sig)!==r.consent.sig)r.consent.sig=''}}
+    if(r.plan!=null&&!tidyPlan(r.plan))r.plan=null;
+    tList(r,'planHistory',tidyPlan);
+    if(r.program!=null){const p=r.program;if(!isObj(p))delete r.program;else{
+      tStr(p,'freq','note');tDate(p,'at');if(p.token!=null&&!(typeof p.token==='string'&&/^[\w-]{8,80}$/.test(p.token)))delete p.token;
+      if(!Array.isArray(p.items))p.items=[];
+      tList(p,'items',x=>{if(!isObj(x))return false;tStr(x,'name','dose');if(x.n!=null&&!(Number.isInteger(x.n)&&x.n>0))delete x.n;return typeof x.name==='string'&&!!x.name})}}
+    if(r.map!=null){if(!isObj(r.map))r.map={};else for(const k in r.map)if(!SAFE_ID.test(k)||![1,2,3].includes(r.map[k]))delete r.map[k]}
+    tList(r,'packages',p=>{if(!isObj(p))return false;tId(p,'id');tStr(p,'name','method');tNum(p,'sessions','price');tNeedDate(p,'bought');tBool(p,'paid');return!!p.id});
+  }else if(kind==='appts'){
+    tNeedDate(r,'date');if(typeof r.time!=='string'||!IS_TIME.test(r.time))r.time='09:00';
+    tId(r,'clientId','serviceId','placeId','seriesId','pkg');tStr(r,'kind','method','notes','calSource','calEventId','calSig','calCal');tDate(r,'createdAt');
+    tNum(r,'duration','price','cut','cutPct','cost');tBool(r,'paid');
+    if(!['scheduled','done','noshow','cancelled'].includes(r.status))r.status='scheduled';
+    if(r.sms!=null&&!isObj(r.sms))delete r.sms;
+  }else if(kind==='expenses'){tNeedDate(r,'date');tNum(r,'amount');tStr(r,'category','note')}
+  else if(kind==='notes'){tNeedDate(r,'date');tId(r,'clientId','apptId');tStr(r,'text','at');if(r.pain!=null&&r.pain!==''&&!(typeof r.pain==='number'&&r.pain>=0&&r.pain<=10))r.pain=''}
+  else if(kind==='measures'){tNeedDate(r,'date');tId(r,'clientId');tStr(r,'kind','name','at');if(typeof r.name!=='string')r.name='';if(typeof r.kind!=='string')r.kind='custom';if(typeof r.value!=='number'||!isFinite(r.value))r.value=+r.value||0}
+  else if(kind==='waitlist'){if(typeof r.name!=='string')r.name=r.name==null||typeof r.name==='object'?'':String(r.name);tStr(r,'phone','pref','note');tId(r,'clientId');tNeedDate(r,'added')}
+  else if(kind==='services'){if(typeof r.name!=='string')r.name=r.name==null||typeof r.name==='object'?'Session':String(r.name);tNum(r,'price','duration');if(typeof r.color!=='string'||!IS_COLOR.test(r.color))r.color=SVC_COLORS[0]}
+  else if(kind==='places'){if(typeof r.name!=='string')r.name=r.name==null||typeof r.name==='object'?'Clinic':String(r.name);tNum(r,'cut','fee');tBool(r,'own')}
+  return r;
+}
+function tidySettings(s){
+  const def=defaults().settings;
+  for(const k in s)if(s[k]!==null&&typeof s[k]==='object')delete s[k];                // every setting is plain text, a number or yes/no
+  for(const k in def)if(s[k]==null||typeof s[k]!==typeof def[k]){
+    if(typeof def[k]==='number')s[k]=isFinite(+s[k])&&s[k]!=null&&s[k]!==''?+s[k]:def[k];
+    else if(typeof def[k]==='boolean')s[k]=s[k]==null?def[k]:!!s[k];
+    else s[k]=s[k]==null?def[k]:String(s[k]);
+  }
+  tNum(s,'invNext','nsn');tStr(s,'docName','docTitle','docReg','docPhone','docEmail','docAddress','consent','country','trunk','msgLang','currencyCode');
+  if(!(s.startHour>=0&&s.startHour<=23))s.startHour=def.startHour;if(!(s.endHour>=1&&s.endHour<=24))s.endHour=def.endHour;
+  if(s.endHour<=s.startHour){s.startHour=def.startHour;s.endHour=def.endHour}
+  if(![0,1,6].includes(s.weekStart))s.weekStart=def.weekStart;
+  if(s.clock!=='24'&&s.clock!=='12')s.clock=def.clock;
+  if(!['auto','light','dark'].includes(s.theme))s.theme=def.theme;
+  if(cleanCur(s.currency)!==s.currency)s.currency=cleanCur(s.currency);
+  if(s.sig!=null&&okSig(s.sig)!==s.sig)s.sig='';
+  return s;
+}
+const DATA_KINDS=['clients','appts','expenses','notes','measures','waitlist','services','places'];
 function migrate(d){
-  const def=defaults();d={...def,...d,settings:{...def.settings,...(d.settings||{})}};
-  if(!Array.isArray(d.places)||!d.places.length)d.places=def.places;
+  if(!isObj(d))d={};
+  const def=defaults();d={...def,...d,settings:tidySettings({...def.settings,...(isObj(d.settings)?d.settings:{})})};
+  for(const k of DATA_KINDS){if(!Array.isArray(d[k]))d[k]=k==='services'||k==='places'?def[k]:[];if(!d[k].every(r=>tidy(k,r)))d[k]=d[k].filter(r=>tidy(k,r))}
+  if(!d.places.length)d.places=def.places;
   if(!d.places.some(p=>p.own))d.places.unshift(def.places[0]);
-  if(!Array.isArray(d.calTrash))d.calTrash=[];
-  if(!Array.isArray(d.measures))d.measures=[];if(!Array.isArray(d.waitlist))d.waitlist=[];
+  if(!Array.isArray(d.calTrash))d.calTrash=[];else if(!d.calTrash.every(x=>typeof x==='string'||typeof x==='number'))d.calTrash=d.calTrash.filter(x=>typeof x==='string'||typeof x==='number');
+  if(d.rev!=null&&!(typeof d.rev==='number'&&d.rev>=0))d.rev=0;
   for(const a of d.appts){if(!a.placeId)a.placeId='own';if(!a.kind)a.kind='private';if(a.cut==null)a.cut=0}
   if(String(d.settings.reminder||'').includes('{clinic}'))d.settings.reminder=def.settings.reminder;
   delete d.settings.clinic;
   return d;
 }
+// LOAD_BROKEN: data was stored but could not be read at this start. BROKEN_COPY: that unreadable data is kept under
+// KEY+'.broken' until the user has saved or dismissed it. STORED: size of the stored data, in characters.
+let LOAD_BROKEN=false,BROKEN_COPY=false,STORED=0;
 function load(){
-  try{const raw=localStorage.getItem(KEY);if(raw)return migrate(JSON.parse(raw))}catch(e){}
+  let raw=null;
+  try{raw=localStorage.getItem(KEY);BROKEN_COPY=!!localStorage.getItem(KEY+'.broken')}catch(e){}
+  if(raw){
+    STORED=raw.length;
+    try{return migrate(JSON.parse(raw))}catch(e){
+      // Never throw the unreadable data away: keep it as it is under another name and start empty.
+      // The sync is told not to read "missing on this phone" as "deleted" (syncStartCheck).
+      LOAD_BROKEN=true;
+      try{localStorage.setItem(KEY+'.broken',raw);BROKEN_COPY=true}
+      catch(e2){try{localStorage.removeItem(KEY);localStorage.setItem(KEY+'.broken',raw);BROKEN_COPY=true}catch(e3){}}
+    }
+  }
   return defaults();
 }
 let S=load();
 let saveFailed=false;
-function saveQuiet(){try{localStorage.setItem(KEY,JSON.stringify(S));saveFailed=false}catch(e){if(!saveFailed)toast('This device would not save. Export a backup now.');saveFailed=true}}
+function saveQuiet(){
+  S.rev=(+S.rev||0)+1;                              // counts every save, also one that fails (see syncStartCheck)
+  let ok=false;
+  try{if(!LOAD_BROKEN||BROKEN_COPY){const t=JSON.stringify(S);localStorage.setItem(KEY,t);STORED=t.length;ok=true}}catch(e){}
+  if(saveFailed===ok){saveFailed=!ok;refreshAlerts()}    // the warning stays on screen until a save works again
+  scheduleMirror();
+}
 function save(){try{applyPackages()}catch(e){}saveQuiet();scheduleSync();scheduleCloud()}
 
 /* ================= helpers ================= */
@@ -526,7 +624,7 @@ const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
-const pd=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d||1)};
+const pd=s=>{const[y,m,d]=String(s||'').split('-').map(Number);return new Date(y,m-1,d||1)};
 const addDays=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return ymd(d)};
 const addMonths=(ym,n)=>{const d=pd(ym+'-01');d.setMonth(d.getMonth()+n);return ymd(d).slice(0,7)};
 const dim=ym=>{const[y,m]=ym.split('-').map(Number);return new Date(y,m,0).getDate()};
@@ -541,7 +639,7 @@ function fmtTs(t){if(S.settings.clock==='24')return fmtT(t);let[h,m]=t.split(':'
 const fmtD=(s,o)=>pd(s).toLocaleDateString('en-GB',o||{weekday:'short',day:'numeric',month:'short'});
 const monthLabel=ym=>pd(ym+'-01').toLocaleDateString('en-GB',{month:'long',year:'numeric'});
 function relDay(s){const t=today();if(s===t)return'Today';if(s===addDays(t,1))return'Tomorrow';if(s===addDays(t,-1))return'Yesterday';return fmtD(s)}
-function money(n){n=+n||0;const c=S.settings.currency||'$';const v=Math.abs(n).toLocaleString('en-US',Math.round(n*100)%100?{minimumFractionDigits:2,maximumFractionDigits:2}:{maximumFractionDigits:0});const neg=n<0?'−':'';return /^[A-Za-z.]{2,}$/.test(c)?neg+v+' '+c:neg+c+v}
+function money(n){n=+n||0;const c=esc(S.settings.currency||'$');const v=Math.abs(n).toLocaleString('en-US',Math.round(n*100)%100?{minimumFractionDigits:2,maximumFractionDigits:2}:{maximumFractionDigits:0});const neg=n<0?'−':'';return /^[A-Za-z.]{2,}$/.test(c)?neg+v+' '+c:neg+c+v}
 function moneyShort(n){n=+n||0;if(Math.abs(n)>=10000)return money(Math.round(n/100)/10).replace(/(\d)(\s|$)/,'$1k$2');return money(Math.round(n))}
 function hueOf(s){let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))>>>0;return SVC_COLORS[h%SVC_COLORS.length]}
 const initials=n=>String(n||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
@@ -665,11 +763,26 @@ function render(){
     <button class="add" data-act="newAppt" aria-label="New session">${ic('plus',24)}</button>
     ${tabs.slice(2).map(link).join('')}
   </nav>
-  <main class="main"><div class="wrap">${body}</div></main>`;
+  <main class="main"><div class="wrap"><div id="alerts">${alertsHtml()}</div>${body}</div></main>`;
   if(r.tab==='calendar')mountCal();
   if(window.PhysioAnim)PhysioAnim.watch($('#app'));
   document.querySelectorAll('.adh[id^="adh-"]').forEach(b=>progAdherence(b.id.slice(4)));
 }
+
+/* ---------- warnings that stay until dealt with (shown on every tab) ---------- */
+const signedIn=()=>cloudOn()&&!!SESSION;
+const STORE_WARN=3.5e6,STORE_MAX=5e6;                    // a web view keeps about 5 million characters per app
+function alertsHtml(){
+  let out='';const acct=signedIn();
+  const box=(cls,icon,title,text,btns)=>`<div class="banner ${cls}" role="alert">${ic(icon)}<div style="flex:1;min-width:0"><b>${title}</b><span class="small">${text}</span>${btns?`<div class="btn-row" style="margin-top:8px">${btns}</div>`:''}</div></div>`;
+  if(saveFailed)out+=box('bad','alert','Changes are not being saved on this phone',`The phone’s storage is full or blocked, so what you enter now could be lost when the app closes. ${acct?'While you are online it still goes to your account. ':''}Make a backup file now, then free some space on the phone.`,`<button class="btn sm" data-act="exportBackup">Back up now</button>`);
+  if(BROKEN_COPY)out+=box('bad','alert','The data saved on this phone could not be read',`${acct?'Junctura is downloading your account’s data again. Changes made on this phone that were not uploaded yet may be missing.':'Junctura started empty. Restore your latest backup file in Settings to get your data back.'} The unreadable data was kept: save it to a file in case it is needed to recover something.`,`<button class="btn sm" data-act="brokenSave">Save it to a file</button><button class="btn sm ghost" data-act="brokenDrop">I don’t need it</button>`);
+  if(acct&&HELD)out+=box('','alert','Sync is waiting for your answer',`This phone is about to delete ${HELD.dels} records from your account. Nothing is uploaded until you decide.`,`<button class="btn sm" data-act="syncReview">Review</button>`);
+  else if(acct&&SYNC.first&&SYNC.local==='ask'&&CLOUD.state==='held')out+=box('','alert','Sync is waiting for your answer','This phone holds data that is not in your account yet.',`<button class="btn sm" data-act="syncReview">Review</button>`);
+  if(!saveFailed&&STORED>STORE_WARN)out+=box('','alert','This phone’s storage for Junctura is almost full',`${(STORED/1e6).toFixed(1)} of about ${STORE_MAX/1e6} MB are used. Make a backup file, then remove what you no longer need: signed consents take the most room.`,`<button class="btn sm" data-act="exportBackup">Back up now</button>`);
+  return out;
+}
+function refreshAlerts(){const el=document.getElementById('alerts');if(el)el.innerHTML=alertsHtml()}
 
 /* ---------- appointment row ---------- */
 function apptRow(a,opts={}){
@@ -707,7 +820,7 @@ function viewToday(){
       <div><b>${money(earnedToday)}</b><span>${bookedToday?'+'+money(bookedToday)+' to come':'earned today'}</span></div>
       <div><b>${tomorrow}</b><span>booked tomorrow</span></div></div>
   </section>`;
-  if(backupDue)out+=`<div class="banner">${ic('alert')}<div style="flex:1;min-width:0"><b>${lastB?'Last backup was '+Math.round((pd(t)-pd(lastB))/864e5)+' days ago':'Your data has no backup yet'}</b><span class="small">Everything is saved on this phone only. Send a backup file to your email or Drive in case the phone is lost.</span></div><button class="btn sm" data-act="exportBackup">Back up</button></div>`;
+  if(backupDue)out+=`<div class="banner">${ic('alert')}<div style="flex:1;min-width:0"><b>${lastB?'Last backup was '+Math.round((pd(t)-pd(lastB))/864e5)+' days ago':'Your data has no backup yet'}</b><span class="small">${signedIn()?'Your data is saved in your account as well as on this phone. A backup file is one more copy that you keep yourself.':'Everything is saved on this phone only. Send a backup file to your email or Drive in case the phone is lost.'}</span></div><button class="btn sm" data-act="exportBackup">Back up</button></div>`;
   if(review.length)out+=`<section class="card"><div class="card-head"><div><h2 class="h2">How did these go?</h2><div class="muted small">${review.length} past session${review.length>1?'s':''} still marked as booked. Mark them so your income is right.</div></div>
     ${review.length>1?`<button class="btn sm ok" data-act="reviewAllDone">${ic('check',16)} All done & paid</button>`:''}</div>
     <div class="list">${review.slice(0,6).map(a=>apptRow(a,{showDate:a.date!==t,right:`<div class="btn-row"><button class="btn sm ok" data-act="quickDone" data-id="${a.id}" aria-label="Done">${ic('check',16)}</button><button class="btn sm bad" data-act="quickNoshow" data-id="${a.id}" aria-label="No-show">${ic('x',16)}</button></div>`})).join('')}</div>
@@ -1095,12 +1208,13 @@ function viewSettings(){
     ${s.calSync?`<div class="svc-row" style="border:0;padding:0"><span class="info"><b>${esc(s.calName||'No calendar chosen')}</b><div class="muted small">New, moved and cancelled sessions update there by themselves</div></span><button class="btn sm" data-act="pickCal">Change</button></div>`:''}
     <div class="btn-row"><button class="btn primary" data-act="importCal">${ic('down',16)} Import from phone calendar</button><button class="btn" data-act="importIcs">From a file (.ics)</button></div>
     <p class="hint">Import reads the appointments already in your calendar, from the last 12 months and the next 12, and adds them here. Nothing is copied twice.</p></section>
-  <section class="card set-list"><div><h2 class="h2">Backup</h2><div class="muted small">${s.lastBackup?'Last backup '+esc(fmtD(s.lastBackup,{day:'numeric',month:'long',year:'numeric'})):'No backup yet'}. Your data is stored on this phone only.</div></div>
+  <section class="card set-list"><div><h2 class="h2">Backup</h2><div class="muted small">${s.lastBackup?'Last backup '+esc(fmtD(s.lastBackup,{day:'numeric',month:'long',year:'numeric'})):'No backup yet'}. ${signedIn()?'Your data is saved in your account and on this phone.':'Your data is stored on this phone only.'}</div></div>
     <div class="btn-row">
       <button class="btn primary" data-act="exportBackup">${ic('up',16)} Back up now</button>
       <button class="btn" data-act="restoreBackup">${ic('down',16)} Restore a backup</button>
       <button class="btn" data-act="exportCsv">${ic('down',16)} Export spreadsheet</button></div>
-    <p class="hint">Back up sends a file you can save to Google Drive, email to yourself or keep in WhatsApp. Restore it on a new phone to get everything back.</p></section>
+    <p class="hint">Back up sends a file you can save to Google Drive, email to yourself or keep in WhatsApp. Restore it on a new phone to get everything back.</p>
+    <p class="hint" id="store-used">Junctura uses ${(STORED/1e6).toFixed(STORED<95e3?2:1)} MB of about ${STORE_MAX/1e6} MB of storage on this phone.${STORED>STORE_WARN?' That is almost full.':''}</p></section>
   <section class="card set-list"><h2 class="h2">Sample data</h2>
     <p class="hint">${S.appts.some(a=>a.demo)?'The app holds sample clients and sessions. Remove them before you start for real; your own entries stay.':'Load made-up clients and sessions to see how the app works.'}</p>
     <div class="btn-row">${S.appts.some(a=>a.demo)?`<button class="btn" data-act="clearDemo">Remove sample data</button>`:`<button class="btn" data-act="loadDemo">Load sample data</button>`}
@@ -1336,7 +1450,8 @@ const ACT={
   newClient:()=>openModal(clientForm({}),el=>setTimeout(()=>el.querySelector('#c-name').focus(),250)),
   editClient:el=>openModal(clientForm(getClient(el.dataset.id))),
   deleteClient:el=>{const c=getClient(el.dataset.id);const n=S.appts.filter(a=>a.clientId===c.id).length;
-    ask(`Delete ${c.name}?`,`This also deletes their ${n} session${n===1?'':'s'} and treatment notes, and removes that income from your totals.`,[{label:'Delete client',cls:'bad',run:()=>{if(c.program&&c.program.token)progUnpublish(c.program.token);S.clients=S.clients.filter(x=>x.id!==c.id);trashCal(S.appts.filter(a=>a.clientId===c.id));S.appts=S.appts.filter(a=>a.clientId!==c.id);S.notes=S.notes.filter(x=>x.clientId!==c.id);save();toast('Client deleted');return()=>go('clients')}}])},
+    ask(`Delete ${c.name}?`,`This also deletes their ${n} session${n===1?'':'s'}, treatment notes, measurements and waitlist entry, and removes that income from your totals.${signedIn()?' They are removed from your account on all your devices.':''}`,[{label:'Delete client',cls:'bad',run:()=>{if(c.program&&c.program.token)progUnpublish(c.program.token);S.clients=S.clients.filter(x=>x.id!==c.id);trashCal(S.appts.filter(a=>a.clientId===c.id));S.appts=S.appts.filter(a=>a.clientId!==c.id);S.notes=S.notes.filter(x=>x.clientId!==c.id);
+      S.measures=(S.measures||[]).filter(x=>x.clientId!==c.id);S.waitlist=(S.waitlist||[]).filter(x=>x.clientId!==c.id);MASS_OK=true;save();toast('Client deleted');return()=>go('clients')}}])},
   acPick:el=>{const c=getClient(el.dataset.id);$('#f-client').value=c.name;$('#f-clientId').value=c.id;$('#ac-list').hidden=true;$('#f-phone-wrap').hidden=true;
     const last=S.appts.filter(a=>a.clientId===c.id).sort(byTime).pop();
     if(last&&!$('form[data-form=appt]').dataset.id){$('#f-service').value=last.serviceId;$('#f-dur').value=last.duration;$('#f-price').value=last.price;
@@ -1365,9 +1480,11 @@ const ACT={
   exportCsv:()=>exportCsv(),
   loadDemo:()=>{loadDemo();save();render();toast('Sample data loaded')},
   clearDemo:()=>ask('Remove the sample data?','Only the made-up clients, sessions and expenses are removed.',[{label:'Remove',cls:'bad',run:()=>{clearDemo();save();toast('Sample data removed')}}]),
-  eraseAll:()=>ask('Erase everything?','All clients, sessions, notes and expenses on this phone are deleted, and the sessions Junctura added to your calendar are removed from it. Back up first if you might need them.',[{label:'Erase everything',cls:'bad',run:()=>{trashCal(S.appts);const keep=S.settings,places=S.places,trash=S.calTrash;S=defaults();S.settings={...keep,lastBackup:''};S.places=places;S.calTrash=trash;save();toast('Everything erased')}}]),
+  eraseAll:()=>{const acct=signedIn(),own=x=>!x.demo,n=S.clients.filter(own).length,m=S.appts.filter(own).length,k=S.notes.filter(own).length;
+    ask('Erase everything?',(acct?`You are signed in, so this is not only about this phone: all ${n} client${n===1?'':'s'}, ${m} session${m===1?'':'s'}, ${k} note${k===1?'':'s'}, the measurements and the expenses are deleted from your account <b>${esc(SESSION.user.email)}</b>, on all your devices. It can’t be undone. `:'All clients, sessions, notes, measurements and expenses on this phone are deleted. ')+'The sessions Junctura added to your calendar are removed from it. Your settings, services and clinics stay. Back up first if you might need the data.',
+      [{label:acct?'Erase from my account':'Erase everything',cls:'bad',run:()=>{trashCal(S.appts);const keep=S.settings,places=S.places,services=S.services,trash=S.calTrash,rev=S.rev;S=defaults();S.settings={...keep,lastBackup:''};S.places=places;S.services=services;S.calTrash=trash;S.rev=rev;MASS_OK=true;mirrorDelete();save();toast('Everything erased')}}])},
   onbStart:el=>{const f=el.closest('.form');const pn=f.querySelector('#o-place').value.trim();let pl=S.places.find(p=>!p.own);if(!pl){pl={id:'p1'};S.places.push(pl)}
-    Object.assign(pl,{name:pn||pl.name||'Clinic',cut:+f.querySelector('#o-cut').value||0,fee:+f.querySelector('#o-fee').value||0});S.settings.therapist=f.querySelector('#o-name').value.trim();S.settings.currency=f.querySelector('#o-cur').value.trim()||'$';S.settings.onboarded=true;if(el.dataset.demo)loadDemo();save();closeModal();render()},
+    Object.assign(pl,{name:pn||pl.name||'Clinic',cut:+f.querySelector('#o-cut').value||0,fee:+f.querySelector('#o-fee').value||0});S.settings.therapist=f.querySelector('#o-name').value.trim();S.settings.currency=cleanCur(f.querySelector('#o-cur').value);S.settings.onboarded=true;if(el.dataset.demo)loadDemo();save();closeModal();render()},
 };
 const INPUT={
   clientSearch:el=>{UI.q=el.value;$('#client-list').innerHTML=clientList()},
@@ -1376,7 +1493,7 @@ const INPUT={
   painOut:el=>{$('#n-pain-out').textContent=el.value+'/10';$('#n-nopain').checked=false},
 };
 const CHANGE={
-  setting:el=>{const k=el.dataset.k;let v=el.value;if('num'in el.dataset)v=+v;if(k==='currency')v=v.trim()||'$';S.settings[k]=v;
+  setting:el=>{const k=el.dataset.k;let v=el.value;if('num'in el.dataset)v=+v;if(k==='currency')v=cleanCur(v);S.settings[k]=v;
     if(['docName','docTitle','docReg','docPhone','docEmail','docAddress','consent','invNext'].includes(k)){save();toast('Saved');return}
     if(k==='startHour'&&S.settings.endHour<=v)S.settings.endHour=Math.min(24,v+1);if(k==='endHour'&&S.settings.startHour>=v)S.settings.startHour=Math.max(0,v-1);
     save();if(k==='theme')applyTheme();if(k!=='reminder'&&k!=='therapist'&&k!=='cc')render();
@@ -1476,6 +1593,7 @@ function keypad(title,sub,onDone,opts={}){
   root.querySelector('.pad').addEventListener('click',e=>{const b=e.target.closest('button');if(b)press(b.dataset.k)});
   const kb=e=>{if(/^\d$/.test(e.key))press(e.key);else if(e.key==='Backspace')press('b')};addEventListener('keydown',kb);
 }
+let LOCKED=false;
 function lockNow(){if(!S.settings.pinHash||$('#lock-root').innerHTML)return;
   keypad('Junctura is locked','Enter your 4-digit PIN',async(p,fail)=>{if(await hashPin(p)===S.settings.pinHash)return true;fail('Wrong PIN, try again');return false})}
 function pinSetup(){let first='';
@@ -1517,10 +1635,29 @@ $('#file-in').addEventListener('change',e=>{const f=e.target.files[0];if(!f)retu
   r.onerror=()=>toast('Could not read that file');r.readAsText(f)});
 function restoreFrom(t){
   let d;try{const j=JSON.parse(t);d=j.data||j}catch(e){toast('That file is not a Junctura backup');return}
-  if(!d||!Array.isArray(d.appts)||!Array.isArray(d.clients)){toast('That file is not a Junctura backup');return}
-  ask('Restore this backup?',`It holds ${d.clients.length} clients and ${d.appts.length} sessions. It replaces what is on this phone now.`,[{label:'Restore',run:()=>{
-    const keep=S.settings,trash=S.calTrash;S=migrate(d);S.settings={...S.settings,pinHash:keep.pinHash,onboarded:true,calSync:keep.calSync,calId:keep.calId,calName:keep.calName};S.calTrash=trash;
-    for(const a of S.appts){a.calSig='';if(a.calCal!==keep.calId)a.calEventId=''}save();applyTheme();toast('Backup restored')}}]);
+  if(!isObj(d)||!Array.isArray(d.appts)||!Array.isArray(d.clients)){toast('That file is not a Junctura backup');return}
+  // a backup file is outside data: it is checked and tidied like everything else before it is used
+  let B;try{B=migrate(d)}catch(e){toast('That file is not a Junctura backup');return}
+  const acct=signedIn(),keep=S.settings;
+  const fixCal=a=>{a.calSig='';if(a.calCal!==keep.calId)a.calEventId=''};
+  // the restored data must count as newer than what was here, or the sync would take it for an old copy
+  const rev=Math.max(+S.rev||0,+B.rev||0)+1;
+  const replace=()=>{
+    const trash=S.calTrash;trashCal(S.appts.filter(a=>!B.appts.some(b=>b.id===a.id)));S=B;
+    S.settings={...S.settings,pinHash:keep.pinHash,onboarded:true,calSync:keep.calSync,calId:keep.calId,calName:keep.calName};S.calTrash=trash;
+    S.appts.forEach(fixCal);S.rev=rev;MASS_OK=true;save();applyTheme();toast('Backup restored')};
+  // adds the file's records to what is here; a record that exists in both takes the file's version; nothing is removed
+  const merge=()=>{
+    for(const k of DATA_KINDS){const cur=S[k]=S[k]||[];for(const r of B[k]){const i=cur.findIndex(x=>x.id===r.id);
+      if(k==='appts'){if(i>=0)for(const f of DEVICE_APPT_FIELDS)if(cur[i][f]!=null)r[f]=cur[i][f];fixCal(r)}
+      if(i>=0)cur[i]=r;else cur.push(r)}}
+    S.settings.onboarded=true;S.rev=rev;save();toast('Backup added to your account')};
+  const what=`It holds ${B.clients.length} client${B.clients.length===1?'':'s'} and ${B.appts.length} session${B.appts.length===1?'':'s'}.`;
+  if(!acct){ask('Restore this backup?',`${what} It replaces what is on this phone now.`,[{label:'Restore',run:replace}]);return}
+  const lost=k=>S[k].filter(x=>!x.demo&&!B[k].some(b=>b.id===x.id)).length;
+  const gone=[[lost('clients'),'client'],[lost('appts'),'session'],[lost('notes'),'note'],[lost('measures'),'measurement'],[lost('expenses'),'expense']].filter(x=>x[0]).map(([n,w])=>`${n} ${w}${n===1?'':'s'}`);
+  ask('Restore this backup?',`${what} You are signed in, so a restore changes your account <b>${esc(SESSION.user.email)}</b> on all your devices, not only this phone.<br><br><b>Add to my account</b> brings back everything in the file and removes nothing.<br><br><b>Replace everything</b> makes the account exactly like the file${gone.length?`: ${gone.join(', ')} that ${gone.length===1&&/^1 /.test(gone[0])?'is':'are'} not in the file will be deleted, together with your current settings`:'; nothing you have now is missing from it, but your settings go back to those in the file'}.`,
+    [{label:'Replace everything',cls:'bad',run:replace},{label:'Add to my account',run:merge}]);
 }
 /* --- .ics import (Google Calendar, Outlook, Apple) --- */
 function parseICS(text){
@@ -2104,7 +2241,10 @@ function sigData(cv){if(!cv||cv.dataset.empty==='1')return'';
   const x=cv.getContext('2d'),{width:w,height:h}=cv,d=x.getImageData(0,0,w,h).data;let x0=w,y0=h,x1=0,y1=0;
   for(let y=0;y<h;y+=2)for(let i=0;i<w;i+=2){if(d[(y*w+i)*4+3]){if(i<x0)x0=i;if(i>x1)x1=i;if(y<y0)y0=y;if(y>y1)y1=y}}
   if(x1<=x0)return'';const pad=8;x0=Math.max(0,x0-pad);y0=Math.max(0,y0-pad);x1=Math.min(w,x1+pad);y1=Math.min(h,y1+pad);
-  const o=document.createElement('canvas');o.width=x1-x0;o.height=y1-y0;o.getContext('2d').drawImage(cv,x0,y0,o.width,o.height,0,0,o.width,o.height);return o.toDataURL('image/png')}
+  // stored at most 450 px wide (documents print it 300 px wide): a third of the size it used to take
+  const k=Math.min(1,SIG_MAX_W/(x1-x0)),o=document.createElement('canvas');o.width=Math.max(1,Math.round((x1-x0)*k));o.height=Math.max(1,Math.round((y1-y0)*k));
+  const g=o.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(cv,x0,y0,x1-x0,y1-y0,0,0,o.width,o.height);return o.toDataURL('image/png')}
+const SIG_MAX_W=450;
 ACT.sigClear=el=>{const cv=$('#'+el.dataset.c);cv.getContext('2d').clearRect(0,0,cv.width,cv.height);cv.dataset.empty='1';cv.parentNode.classList.remove('signed')};
 ACT.consent=el=>{const c=getClient(el.dataset.id);openModal(`<div class="form"><div class="card-head" style="margin:0"><div><h2 class="h2">Consent to treatment</h2><div class="muted small">${esc(c.name)} · ${esc(fmtD(today(),{day:'numeric',month:'long',year:'numeric'}))}</div></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   <p style="margin:0;white-space:pre-wrap">${esc(S.settings.consent||CONSENT_DEFAULT)}</p>${sigPad('sig-c')}
@@ -2147,13 +2287,19 @@ const cloudOn=()=>!!(CFG.supabaseUrl&&CFG.supabaseKey&&window.supabase);
 let SB=null,SESSION=null,PROFILE=null;
 function sb(){if(!SB&&cloudOn())SB=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:'physiodesk.auth'}});return SB}
 const SYNC_KEY='physiodesk.sync';
-const CLOUD_KINDS=['clients','appts','expenses','notes','measures','waitlist','services','places'];
+const CLOUD_KINDS=DATA_KINDS;
 // Settings that belong to one phone, not to the account
-const DEVICE_SETTINGS=['pinHash','autoLock','theme','calSync','calId','calName','notifAsked','smsAsked','remindMode','remindBefore','lastBackup','onboarded','lastPlace'];
+const DEVICE_SETTINGS=['pinHash','autoLock','theme','calSync','calId','calName','notifAsked','smsAsked','remindMode','remindBefore','lastBackup','onboarded','lastPlace','orphansDone'];
 const DEVICE_APPT_FIELDS=['calEventId','calSig','calCal','sms'];
-function loadSync(){try{return JSON.parse(localStorage.getItem(SYNC_KEY))||{uid:'',lastPull:'',hashes:{}}}catch(e){return{uid:'',lastPull:'',hashes:{}}}}
+function loadSync(){try{const s=JSON.parse(localStorage.getItem(SYNC_KEY));if(s&&typeof s==='object')return{uid:'',lastPull:'',...s,hashes:s.hashes&&typeof s.hashes==='object'?s.hashes:{}}}catch(e){}return{uid:'',lastPull:'',hashes:{}}}
 let SYNC=loadSync();
-function saveSync(){try{localStorage.setItem(SYNC_KEY,JSON.stringify(SYNC))}catch(e){}}
+function saveSync(){try{localStorage.setItem(SYNC_KEY,JSON.stringify(SYNC))}catch(e){}scheduleMirror()}
+// The sync notes (SYNC) say what the account holds; S.rev counts every save of the data. After each successful exchange the
+// notes take the data's number. If at start-up the data's number is LOWER, the phone is showing an older copy than the one
+// the notes describe (a save failed, or an old copy came back). Records missing from it were not deleted by anyone, so the
+// notes are thrown away and the next sync downloads first and deletes nothing. A higher number is normal: edited offline.
+function syncSaved(){SYNC.rev=+S.rev||0;saveSync()}
+function syncStartCheck(){if(LOAD_BROKEN||(+S.rev||0)<(+SYNC.rev||0)){SYNC={uid:SYNC.uid||'',lastPull:'',hashes:{},first:true};saveSync()}}
 function hashStr(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return(h>>>0).toString(36)+s.length.toString(36)}
 function cleanRec(kind,r){if(kind!=='appts')return r;const c={...r};for(const f of DEVICE_APPT_FIELDS)delete c[f];return c}
 function localRecords(){
@@ -2163,71 +2309,147 @@ function localRecords(){
   out.set('settings:main',{kind:'settings',id:'main',data:st});
   return out;
 }
+// MASS_OK: the user has just confirmed a large deletion in plain words (erase everything, replace by a backup, delete a client).
+// HELD: an upload that would delete a large part of the account is waiting for the user's answer.
+let MASS_OK=false,HELD=null,MERGE_ASKED=false;
 async function pushChanges(){
   keepTimeZone();
-  const cur=localRecords(),rows=[],uid=SESSION.user.id;
+  const cur=localRecords(),rows=[],uid=SESSION.user.id;let dels=0;
   for(const[key,r]of cur){const h=hashStr(JSON.stringify(r.data));if(SYNC.hashes[key]!==h)rows.push({row:{user_id:uid,kind:r.kind,id:r.id,data:r.data,deleted:false},key,h})}
-  for(const key in SYNC.hashes)if(!cur.has(key)){const i=key.indexOf(':');rows.push({row:{user_id:uid,kind:key.slice(0,i),id:key.slice(i+1),data:{},deleted:true},key,h:null})}
+  for(const key in SYNC.hashes)if(!cur.has(key)){const i=key.indexOf(':');rows.push({row:{user_id:uid,kind:key.slice(0,i),id:key.slice(i+1),data:{},deleted:true},key,h:null});dels++}
+  // Safety valve: "not on this phone" is only a deletion when the user deleted it. A push that would remove more than
+  // 20 records and more than a quarter of the account stops and asks first.
+  const known=Object.keys(SYNC.hashes).length;
+  if(dels>20&&dels>known/4&&!MASS_OK){const e=new Error('Waiting for your answer');e.held={dels,known};throw e}
+  // All account settings share one record. Before this phone's changed settings go up, the account's copy is read and
+  // merged setting by setting, so a change made on another device to a different setting is not overwritten.
+  const si=rows.findIndex(x=>x.key==='settings:main');
+  if(si>=0&&SYNC.hashes['settings:main']){
+    const{data,error}=await sb().from('records').select('kind,id,data,deleted,updated_at').eq('kind','settings').eq('id','main').maybeSingle();
+    if(error)throw error;
+    if(data&&applyRemote(data)){
+      saveQuiet();const r=localRecords().get('settings:main'),h=hashStr(JSON.stringify(r.data));
+      if(SYNC.hashes['settings:main']===h)rows.splice(si,1);else rows[si]={row:{user_id:uid,kind:r.kind,id:r.id,data:r.data,deleted:false},key:'settings:main',h};
+    }
+  }
   for(let i=0;i<rows.length;i+=300){
     const part=rows.slice(i,i+300);
     const{error}=await sb().from('records').upsert(part.map(x=>x.row),{onConflict:'user_id,kind,id'});
     if(error)throw error;
-    for(const x of part){if(x.h)SYNC.hashes[x.key]=x.h;else delete SYNC.hashes[x.key]}
-    saveSync();
+    for(const x of part){if(x.h){SYNC.hashes[x.key]=x.h;if(x.key==='settings:main')SYNC.set=JSON.parse(JSON.stringify(x.row.data))}else delete SYNC.hashes[x.key]}
+    syncSaved();
   }
+  MASS_OK=false;
   return rows.length;
 }
 function applyRemote(r){
+  if(!r||typeof r.kind!=='string'||r.id==null)return false;
   const key=r.kind+':'+r.id;
-  if(r.kind==='settings'){const h=hashStr(JSON.stringify(r.data));if(SYNC.hashes[key]===h)return false;
+  if(r.kind==='settings'){if(r.id!=='main'||r.deleted||!r.data||typeof r.data!=='object')return false;
+    const h=hashStr(JSON.stringify(r.data));if(SYNC.hashes[key]===h)return false;
     const dev={};for(const k of DEVICE_SETTINGS)if(k in S.settings)dev[k]=S.settings[k];
-    S.settings={...defaults().settings,...r.data,...dev};SYNC.hashes[key]=h;return true}
+    // Every account setting travels in this one record. A setting changed on this phone since the last sync is kept
+    // (and uploaded next); all the others are taken from the account.
+    const mine={},base=SYNC.set,defs=defaults().settings;
+    if(base)for(const k in S.settings)if(!DEVICE_SETTINGS.includes(k)&&JSON.stringify(S.settings[k])!==JSON.stringify(k in base?base[k]:defs[k]))mine[k]=S.settings[k];
+    const acct={};for(const k in r.data)if(!DEVICE_SETTINGS.includes(k))acct[k]=r.data[k];
+    S.settings=tidySettings({...defaults().settings,...acct,...mine,...dev});SYNC.hashes[key]=h;SYNC.set=acct;return true}
   if(!CLOUD_KINDS.includes(r.kind))return false;
-  const arr=S[r.kind]=S[r.kind]||[];const i=arr.findIndex(x=>String(x.id)===r.id);
+  const arr=S[r.kind]=S[r.kind]||[];const i=arr.findIndex(x=>String(x.id)===String(r.id));
   if(r.deleted){delete SYNC.hashes[key];if(i>=0){arr.splice(i,1);return true}return false}
   const h=hashStr(JSON.stringify(r.data));if(i>=0&&SYNC.hashes[key]===h)return false;
-  let rec=r.data;if(r.kind==='appts'&&i>=0)for(const f of DEVICE_APPT_FIELDS)if(arr[i][f]!=null)rec={...rec,[f]:arr[i][f]};
+  // what comes from the cloud is checked like any outside data; a record that makes no sense is left out
+  let rec=tidy(r.kind,r.data&&typeof r.data==='object'?{...r.data,id:String(r.id)}:null);if(!rec)return false;
+  if(r.kind==='appts'&&i>=0)for(const f of DEVICE_APPT_FIELDS)if(arr[i][f]!=null)rec={...rec,[f]:arr[i][f]};
   if(i>=0)arr[i]=rec;else arr.push(rec);SYNC.hashes[key]=h;return true;
 }
+let PULL_PAGE=1000;
 async function pullChanges(){
   // Read a little before the last pull so a change saved at the same moment is never missed.
   const since=SYNC.lastPull?new Date(new Date(SYNC.lastPull).getTime()-120000).toISOString():'1970-01-01T00:00:00Z';
-  let from=0,changed=false,maxT=SYNC.lastPull;
+  // Pages follow the time of the last row seen, not a row count: when another device saves during a long download the rows
+  // shift, and counting would skip one for good. Re-reading a few rows is harmless (unchanged ones are skipped).
+  let cursor=since,off=0,changed=false,maxT=SYNC.lastPull;
   for(;;){
-    const{data,error}=await sb().from('records').select('kind,id,data,deleted,updated_at').gt('updated_at',since).order('updated_at',{ascending:true}).range(from,from+999);
+    const{data,error}=await sb().from('records').select('kind,id,data,deleted,updated_at').gte('updated_at',cursor).order('updated_at',{ascending:true}).order('kind',{ascending:true}).order('id',{ascending:true}).range(off,off+PULL_PAGE-1);
     if(error)throw error;
     for(const r of data){if(applyRemote(r))changed=true;if(!maxT||r.updated_at>maxT)maxT=r.updated_at}
-    if(data.length<1000)break;from+=1000;
+    if(data.length<PULL_PAGE)break;
+    const last=data[data.length-1].updated_at;
+    if(last===cursor)off+=PULL_PAGE;else{cursor=last;off=0}
   }
-  SYNC.lastPull=maxT||SYNC.lastPull;saveSync();return changed;
+  SYNC.lastPull=maxT||SYNC.lastPull;return changed;
 }
 const CLOUD={state:'idle',at:0,err:''};
 let cloudBusy=false,cloudAgain=false,cloudT=null;
-function setCloud(state,err){CLOUD.state=state;CLOUD.err=err||'';if(state==='ok')CLOUD.at=Date.now();const el=$('#cloud-state');if(el)el.outerHTML=cloudBadge()}
+function setCloud(state,err){CLOUD.state=state;CLOUD.err=err||'';if(state==='ok')CLOUD.at=Date.now();const el=$('#cloud-state');if(el)el.outerHTML=cloudBadge();refreshAlerts()}
 function scheduleCloud(){if(!cloudOn()||!SESSION)return;clearTimeout(cloudT);cloudT=setTimeout(cloudSync,2500)}
+// what the user typed into this phone (not the starting services and clinics, not the sample data)
+const ownCount=()=>['clients','appts','notes','expenses','measures'].reduce((n,k)=>n+(S[k]||[]).filter(r=>r&&!r.demo).length,0);
+async function accountHasData(){const{data,error}=await sb().from('records').select('id').eq('kind','clients').eq('deleted',false).range(0,0);if(error)throw error;return!!(data&&data.length)}
 async function cloudSync(){
   if(!cloudOn()||!SESSION)return;
   if(cloudBusy){cloudAgain=true;return}
   cloudBusy=true;setCloud('syncing');
   try{
-    let changed=false;
-    if(SYNC.uid!==SESSION.user.id){
-      // First sync of this account on this phone: take the account's data first, then upload what only this phone has.
-      SYNC={uid:SESSION.user.id,lastPull:'',hashes:{}};saveSync();
-      changed=await pullChanges();
+    let changed=false,pulled=false;const me=SESSION.user.id;
+    if(SYNC.uid!==me){
+      // This phone has not synced with this account before. If it last synced with ANOTHER account (its session ended
+      // without a sign-out), that account's data is removed first: it must never be uploaded into this one.
+      const other=!!SYNC.uid;
+      if(other){wipeLocal(true);if(!stack.length)render()}
+      SYNC={uid:me,lastPull:'',hashes:{},first:true,local:!other&&ownCount()?'ask':''};saveSync();
+    }
+    if(SYNC.first){
+      // Data typed into this phone before any account: an empty account simply receives it; an account that already has
+      // data of its own gets it only if the user says so.
+      if(SYNC.local==='ask'){
+        if(await accountHasData()){setCloud('held','Waiting for your answer');cloudBusy=false;cloudAgain=false;mergeAsk(true);return}
+        SYNC.local='';saveSync();
+      }
+      // First sync: take the account's data first, then upload what only this phone has. Until the whole download has
+      // arrived nothing is uploaded and the account does not count as synced, so an interrupted one is simply repeated.
+      SYNC.lastPull='';SYNC.hashes={};delete SYNC.set;
+      changed=await pullChanges();pulled=true;
       if(changed){S=migrate(S);saveQuiet()}
+      SYNC.first=false;delete SYNC.local;syncSaved();
       await pushChanges();
-    }else{await pushChanges();changed=await pullChanges()}
-    if(changed){S=migrate(S);saveQuiet();scheduleSync();const a=document.activeElement;if(!stack.length&&!(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)))render()}
-    setCloud('ok');
+    }else{
+      const was=SYNC.lastPull;
+      await pushChanges();changed=await pullChanges();pulled=true;
+      if(changed){S=migrate(S);saveQuiet()}
+      if(changed||SYNC.lastPull!==was||SYNC.rev!==(+S.rev||0))syncSaved();
+    }
+    if(pulled&&cleanOrphans()){changed=true;scheduleCloud()}
+    if(changed){scheduleSync();const a=document.activeElement;if(!stack.length&&!(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)))render()}
+    HELD=null;setCloud('ok');
     if(S.settings.autoRemind){const n=REMLOG.size;loadRemLog().then(()=>{if(REMLOG.size!==n&&!stack.length&&route().tab==='today')render()})}
-  }catch(e){setCloud(navigator.onLine===false?'offline':'error',e&&e.message||String(e))}
+  }catch(e){
+    if(e&&e.held){HELD={...e.held,asked:HELD&&HELD.asked};setCloud('held',e.message);massAsk(true)}
+    else setCloud(navigator.onLine===false?'offline':'error',e&&e.message||String(e))}
   cloudBusy=false;if(cloudAgain){cloudAgain=false;cloudSync()}
 }
+// "Not on this phone" would be uploaded as "deleted" for a large part of the account: the user decides.
+function massAsk(auto){
+  if(!HELD)return;if(auto&&(stack.length||LOCKED||HELD.asked))return;HELD.asked=true;
+  ask(`Delete ${HELD.dels} records from your account?`,`This phone is about to remove ${HELD.dels} of the ${HELD.known} records in your account, on all your devices. If you did not delete them yourself, choose <b>Keep them</b>: they are downloaded to this phone again and nothing is removed.`,[
+    {label:'Delete them',cls:'bad',run:()=>{HELD=null;MASS_OK=true;cloudSync()}},
+    {label:'Keep them',run:()=>{const cur=localRecords();for(const k in SYNC.hashes)if(!cur.has(k))delete SYNC.hashes[k];SYNC.lastPull='';HELD=null;syncSaved();cloudSync()}}]);
+}
+function mergeAsk(auto){
+  if(!SESSION||SYNC.local!=='ask')return;if(auto&&(stack.length||LOCKED||MERGE_ASKED))return;MERGE_ASKED=true;
+  const n=S.clients.filter(c=>!c.demo).length,m=S.appts.filter(a=>!a.demo).length;
+  ask('Add this phone’s data to your account?',`This phone holds ${n} client${n===1?'':'s'} and ${m} session${m===1?'':'s'} that are not in any account yet. Your account <b>${esc(SESSION.user.email)}</b> already has data of its own.<br><br><b>Add to my account</b> keeps both. <b>Remove from this phone</b> deletes what is only on this phone and can’t be undone; to keep a copy first, tap Cancel and use Settings, Back up now.`,[
+    {label:'Remove from this phone',cls:'bad',run:()=>{const me=SESSION.user.id;wipeLocal(true);SYNC={uid:me,lastPull:'',hashes:{},first:true};saveSync();cloudSync()}},
+    {label:'Add to my account',run:()=>{SYNC.local='yes';saveSync();cloudSync()}}]);
+}
+ACT.syncReview=()=>{if(HELD)massAsk();else mergeAsk()};
+ACT.brokenSave=()=>{let raw='';try{raw=localStorage.getItem(KEY+'.broken')||''}catch(e){}if(raw)saveFile(`Junctura-unreadable-${today()}.txt`,raw,'text/plain')};
+ACT.brokenDrop=()=>ask('Remove the unreadable data?','It is deleted from this phone for good. Do this only when your clients and sessions are back, or after you saved it to a file.',[{label:'Remove it',cls:'bad',run:()=>{try{localStorage.removeItem(KEY+'.broken')}catch(e){}BROKEN_COPY=false;LOAD_BROKEN=false;saveQuiet()}}]);
 function cloudBadge(){
   if(!cloudOn())return'<span id="cloud-state" hidden></span>';
-  const s=CLOUD.state,t=s==='syncing'?'Syncing':s==='ok'?'Synced':s==='offline'?'Offline':s==='error'?'Not synced':'';
-  return`<span id="cloud-state" class="cloudchip ${s}" title="${esc(CLOUD.err||t)}">${ic(s==='error'||s==='offline'?'alert':s==='ok'?'check':'repeat',13)}<span>${t}</span></span>`;
+  const s=CLOUD.state,t=s==='syncing'?'Syncing':s==='ok'?'Synced':s==='offline'?'Offline':s==='error'?'Not synced':s==='held'?'Sync paused':'';
+  return`<span id="cloud-state" class="cloudchip ${s==='held'?'error':s}" title="${esc(CLOUD.err||t)}">${ic(s==='error'||s==='offline'||s==='held'?'alert':s==='ok'?'check':'repeat',13)}<span>${t}</span></span>`;
 }
 async function loadProfile(){try{const{data,error}=await sb().from('profiles').select('name,plan,trial_ends,pro_until').eq('id',SESSION.user.id).maybeSingle();if(error)throw error;PROFILE=data||null;savePlan()}catch(e){}}
 function trialLeft(){if(!PROFILE||PROFILE.plan!=='trial')return null;return Math.max(0,Math.ceil((new Date(PROFILE.trial_ends)-Date.now())/864e5))}
@@ -2380,7 +2602,58 @@ ACT.openPaywall=()=>paywall('');
 // the server needs the phone's time zone to send reminders at the right local time
 function keepTimeZone(){try{const z=Intl.DateTimeFormat().resolvedOptions().timeZone;if(z&&S.settings.tz!==z){S.settings.tz=z;saveQuiet()}}catch(e){}}
 
-function wipeLocal(){try{localStorage.removeItem(KEY);localStorage.removeItem(SYNC_KEY)}catch(e){}SYNC={uid:'',lastPull:'',hashes:{}};S=defaults();saveQuiet()}
+// Removes the practice data from this phone: the stored copy, the file copy and the sync notes, and cancels the phone's
+// scheduled reminders. keepDevice keeps what belongs to the phone itself (PIN lock, theme) for the person who uses it next.
+function wipeLocal(keepDevice){
+  const dev={};if(keepDevice)for(const k of['pinHash','autoLock','theme','notifAsked','smsAsked','remindMode','remindBefore'])if(k in S.settings)dev[k]=S.settings[k];
+  try{localStorage.removeItem(KEY);localStorage.removeItem(SYNC_KEY);localStorage.removeItem(KEY+'.broken');localStorage.removeItem(PLAN_KEY)}catch(e){}
+  mirrorDelete();
+  SYNC={uid:'',lastPull:'',hashes:{}};S=defaults();Object.assign(S.settings,dev);
+  LOAD_BROKEN=false;BROKEN_COPY=false;HELD=null;MASS_OK=false;MERGE_ASKED=false;PROFILE=null;REMLOG=new Map();
+  saveQuiet();scheduleSync();
+}
+
+// One-time tidy-up of records whose client no longer exists: measurements and waitlist entries that older versions left
+// behind when a client was deleted, and notes or sessions added on one device while another deleted the client.
+// Only called when every existing client is certain to be on this phone: without the cloud, or right after a complete download.
+function cleanOrphans(){
+  if(S.settings.orphansDone)return 0;
+  const ids=new Set(S.clients.map(c=>c.id)),gone=r=>!!r.clientId&&!r.demo&&!ids.has(r.clientId);let n=0;
+  trashCal(S.appts.filter(gone));
+  for(const k of['appts','notes','measures','waitlist']){const keep=(S[k]||[]).filter(r=>!gone(r));n+=(S[k]||[]).length-keep.length;S[k]=keep}
+  S.settings.orphansDone=true;saveQuiet();return n;
+}
+
+/* ================= a second copy in a file (installed app only) =================
+   A phone may empty a web view's storage when it runs low on space. The installed app therefore also keeps the practice
+   data (never the sign-in) in a private file, and brings it back at start-up when the storage is found empty. On iPhone
+   the file stays out of iCloud backups. Signing out, erasing everything and deleting the account remove the file. */
+const FSP=()=>isNative()&&window.Capacitor.Plugins&&window.Capacitor.Plugins.Filesystem;
+const MIRROR_FILE='junctura-data.json';
+const mirrorDir=()=>window.Capacitor.getPlatform&&window.Capacitor.getPlatform()==='ios'?'LIBRARY_NO_CLOUD':'DATA';
+let mirrorT=null,mirrorQ=Promise.resolve();
+function scheduleMirror(){if(!FSP())return;clearTimeout(mirrorT);mirrorT=setTimeout(mirrorWrite,2000)}
+function mirrorWrite(){
+  clearTimeout(mirrorT);mirrorT=null;const F=FSP();if(!F)return mirrorQ;
+  return mirrorQ=mirrorQ.then(()=>F.writeFile({path:MIRROR_FILE,directory:mirrorDir(),encoding:'utf8',data:JSON.stringify({app:'Junctura',saved:new Date().toISOString(),data:S,sync:SYNC})})).catch(e=>console.warn('file copy',e));
+}
+function mirrorDelete(){
+  clearTimeout(mirrorT);mirrorT=null;const F=FSP();if(!F)return mirrorQ;
+  return mirrorQ=mirrorQ.then(()=>F.deleteFile({path:MIRROR_FILE,directory:mirrorDir()})).catch(()=>{});
+}
+// Start-up, before the first screen: only when the storage holds no data at all.
+async function mirrorRestore(){
+  const F=FSP();if(!F)return false;
+  try{if(localStorage.getItem(KEY)||BROKEN_COPY)return false}catch(e){return false}
+  try{
+    const r=await F.readFile({path:MIRROR_FILE,directory:mirrorDir(),encoding:'utf8'});
+    const j=JSON.parse(String(r&&r.data||''));if(!j||!isObj(j.data)||!Array.isArray(j.data.clients))return false;
+    S=migrate(j.data);
+    if(isObj(j.sync))SYNC={uid:'',lastPull:'',...j.sync,hashes:isObj(j.sync.hashes)?j.sync.hashes:{}};
+    saveQuiet();try{localStorage.setItem(SYNC_KEY,JSON.stringify(SYNC))}catch(e){}
+    return true;
+  }catch(e){return false}
+}
 
 /* ---------- sign in / create account ---------- */
 let AUTH_MODE='in';
@@ -2550,7 +2823,7 @@ function confirmedScreen(name){
 
 /* ---------- account settings ---------- */
 function accountCard(){
-  if(!cloudOn())return`<section class="card set-list"><h2 class="h2">Account</h2><p class="hint">This copy of Junctura keeps everything on this phone only.</p>${legalLinks()}</section>`;
+  if(!cloudOn())return`<section class="card set-list"><h2 class="h2">Account</h2><p class="hint">This copy of Junctura has no accounts: it keeps everything on this phone only.</p>${legalLinks()}</section>`;
   const t=trialLeft(),last=CLOUD.at?Math.round((Date.now()-CLOUD.at)/60000):null;
   return`<section class="card set-list"><div class="card-head" style="margin:0"><div><h2 class="h2">Account</h2><div class="muted small">${esc(SESSION?SESSION.user.email:'')}</div></div>${cloudBadge()}</div>
     ${PROFILE?`<div class="plan-row ${isPro()?'pro':''}"><span class="info"><b>${esc(planLabel())}</b><div class="muted small">${PROFILE.plan==='pro'&&isPro()?(proUntil()?'Renews or ends on '+esc(fmtD(ymd(new Date(proUntil())),{day:'numeric',month:'long',year:'numeric'})):'All Pro features are on'):isPro()?'Every Pro feature is open during the trial':'Upgrade for unlimited clients, automatic reminders, exercise pages and documents'}</div></span>
@@ -2560,7 +2833,7 @@ function accountCard(){
     <button class="btn sm bad" style="align-self:flex-start" data-act="deleteAccount">${ic('trash',14)} Delete my account</button>${legalLinks()}</section>`;
 }
 const legalLinks=()=>`<p class="small muted" style="margin:0"><a href="${SITE}privacy.html" data-ext target="_blank" rel="noopener">Privacy policy</a> · <a href="${SITE}terms.html" data-ext target="_blank" rel="noopener">Terms of use</a></p>`;
-ACT.syncNow=async()=>{await cloudSync();render();toast(CLOUD.state==='ok'?'Everything is synced':'Could not sync: '+(CLOUD.err||'no connection'))};
+ACT.syncNow=async()=>{await cloudSync();render();if(CLOUD.state==='held'){ACT.syncReview();return}toast(CLOUD.state==='ok'?'Everything is synced':'Could not sync: '+(CLOUD.err||'no connection'))};
 ACT.changePass=(el)=>{const forgot=UI.forgotFlow;UI.forgotFlow=false;openModal(`<form class="form" data-form="newpass" data-forgot="${forgot?1:''}"><div class="card-head" style="margin:0"><h2 class="h2">${forgot?'Set a new password':'Change password'}</h2><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   ${forgot?`<p class="hint" style="margin:0">You signed in with an emailed code. Choose a new password for next time.</p>`:`<label class="fld"><span>Current password</span><input id="np-0" name="p0" type="password" autocomplete="current-password" required></label>`}
   <label class="fld"><span>New password</span><input id="np-1" name="p1" type="password" autocomplete="new-password" minlength="8" required></label>
@@ -2768,6 +3041,13 @@ function welcome(){
 }
 
 /* ================= boot ================= */
+async function boot(){
+// an emptied storage is refilled from the file copy before anything is shown (installed app only; otherwise nothing waits)
+let empty=false;try{empty=!localStorage.getItem(KEY)&&!BROKEN_COPY}catch(e){}
+if(empty&&FSP())await mirrorRestore();
+syncStartCheck();
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}   // ask the system not to clear the storage; the file copy does not rely on it
+if(!cloudOn())cleanOrphans();
 applyTheme();
 keepTimeZone();
 render();
@@ -2786,6 +3066,8 @@ if(SMSP()){smsCheck().then(ok=>{if(!ok&&S.settings.remindMode==='sms'&&!S.settin
 scheduleSync();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){takeSmsLog();smsCheck().then(scheduleSync)}});
 setInterval(()=>{if(!stack.length&&route().tab!=='setup'&&!document.hidden&&document.activeElement?.tagName!=='INPUT')render()},60000);
+}
+boot();
 </script>
 </body>
 </html>
