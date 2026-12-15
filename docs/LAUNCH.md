@@ -519,6 +519,10 @@ other phone signed in to his account.
 11. **Try it.** In the app: **Settings → Client reminders** → tick **Junctura sends them on WhatsApp** → "The
     evening before". Book a session tomorrow with your own number as the client and wait for 8 pm. The
     session's details then show "WhatsApp sent by Junctura".
+    Read the message on the phone that received it: it ends with your name and your phone number in
+    brackets. The app puts an invisible mark in front of that number so that it reads in the right order
+    after a name written in Arabic. WhatsApp has not been tried with that mark yet: if the session's details
+    show a refusal instead, send me the reason it shows.
 
 **Limits that protect Junctura's WhatsApp number** (built in, nothing to set): an account can send 300
 reminders in 30 days and 60 in a day (20 and 10 during the free trial), and one phone number receives at

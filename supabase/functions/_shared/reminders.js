@@ -101,12 +101,15 @@ const phoneText = v => { const t = String(v ?? '').replace(/[^\d+ ()-]/g, '').re
 // Hello {{1}}, this is a reminder of your appointment {{2}} at {{3}} with {{4}}. To change it, please contact {{5}}. Thank you.
 // {{1}} the client's first name (firstName of the whole name the database hands over) · {{2}} the day · {{3}} the time, then the place if there is one ·
 // {{4}} the therapist · {{5}} the therapist with their phone number
+// An invisible "left to right" mark goes in front of the phone number: after an Arabic name (in a message of any
+// language) a phone would otherwise show the number's groups in reverse order, "456 123 70" for 70 123 456.
+const LRM = '\u200E';
 export function templateParams(r, lang = 'en') {
   lang = langOf(lang);
   const T = TEXT[lang];
   const who = short(r.therapist) || T.therapist, place = short(r.place), tel = phoneText(r.therapist_phone);
   return [greetName(r.client_name) || T.client, dayText(r.appt_date, r.today_local, lang, r.country, r.date_fmt),
-    timeText(r.appt_time, r.clock, lang, r.country) + (place ? T.sep + place : ''), who, tel ? `${who} (${tel})` : who]
+    timeText(r.appt_time, r.clock, lang, r.country) + (place ? T.sep + place : ''), who, tel ? `${who} (${LRM}${tel})` : who]
     .map(t => String(t).replace(/\s+/g, ' ').trim().slice(0, 200));   // WhatsApp refuses new lines and long runs of spaces
 }
 

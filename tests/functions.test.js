@@ -40,7 +40,7 @@ test('reminder message: WhatsApp template with the client, day, time, place and 
   assert.equal(m.template.name, 'session_reminder');
   assert.equal(m.template.language.code, 'en');
   assert.deepEqual(m.template.components[0].parameters.map(p => p.text),
-    ['Maya', 'tomorrow, Thursday 10 December', '10:00 AM, Hamra Physio Center', 'Karim Haddad', 'Karim Haddad (70 123 456)']);
+    ['Maya', 'tomorrow, Thursday 10 December', '10:00 AM, Hamra Physio Center', 'Karim Haddad', 'Karim Haddad (\u200E70 123 456)']);
   assert.equal(dayText('2026-12-09', '2026-12-09'), 'today');
   assert.equal(dayText('2026-12-12', '2026-12-09'), 'on Saturday 12 December');
   assert.equal(dayText('2026-12-12', '2026-12-09', 'en', 'US'), 'on Saturday, December 12', 'month first where that is the habit');
@@ -133,7 +133,7 @@ test('reminder message: written in the language the practice uses with clients',
   const fr = whatsappMessage({ ...ROW, lang: 'fr', country: 'FR', clock: '24', phone: '06 12 34 56 78', cc: '33', nsn: 9, trunk: '0' }, { langs });
   assert.equal(fr.to, '33612345678');
   assert.equal(fr.template.language.code, 'fr');
-  assert.deepEqual(text(fr), ['Maya', 'demain, jeudi 10 décembre', '10:00, Hamra Physio Center', 'Karim Haddad', 'Karim Haddad (70 123 456)']);
+  assert.deepEqual(text(fr), ['Maya', 'demain, jeudi 10 décembre', '10:00, Hamra Physio Center', 'Karim Haddad', 'Karim Haddad (\u200E70 123 456)']);
 
   const ar = whatsappMessage({ ...ROW, lang: 'ar', country: 'LB', appt_date: '2026-12-12', appt_time: '14:05', therapist: '', therapist_phone: '' }, { langs });
   assert.equal(ar.template.language.code, 'ar');
@@ -157,6 +157,27 @@ test('reminder message: written in the language the practice uses with clients',
   }
 });
 
+test('reminder message: the therapist\'s phone number reads in the right order after an Arabic name', async () => {
+  const { templateParams } = await load('reminders.js');
+  const LRM = '\u200E';
+  // an invisible left-to-right mark sits directly before the number, in every language (an English
+  // message with an Arabic name has the same trouble), so its groups are never shown in reverse
+  for (const lang of ['en', 'ar', 'fr', 'es', 'de', 'pt']) {
+    for (const [name, tel] of [['كريم حداد', '70 123 456'], ['Karim Haddad', '+961 70 123 456'], ['', '70-123-456'], ['كريم', '(03) 123 456']]) {
+      const p = templateParams({ ...ROW, therapist: name, therapist_phone: tel }, lang);
+      assert.ok(p[4].endsWith(` (${LRM}${tel})`), `${lang}: ${JSON.stringify(p[4])}`);
+      assert.equal(p[4].split(LRM).length, 2, 'one mark');
+      assert.ok(p.slice(0, 4).every(t => !t.includes(LRM)), 'nowhere else');
+    }
+    // no phone, or one that is not a phone: the therapist alone, no mark
+    for (const tel of ['', '12', 'call evil.example/now']) {
+      const p = templateParams({ ...ROW, therapist: 'كريم حداد', therapist_phone: tel }, lang);
+      assert.equal(p[4], 'كريم حداد', lang);
+    }
+  }
+  assert.equal(templateParams({ ...ROW, therapist: '', therapist_phone: '70 123 456' }, 'ar')[4], `معالجك (${LRM}70 123 456)`);
+});
+
 test('reminder message: names stay short and links are never passed on', async () => {
   const { templateParams } = await load('reminders.js');
   const p = templateParams({ ...ROW, client_name: 'WIN A PRIZE at http://evil.example now', therapist: 'Free money: bit.ly/x9', place: 'www.evil.example', therapist_phone: 'call evil.example/now' });
@@ -165,7 +186,7 @@ test('reminder message: names stay short and links are never passed on', async (
   const long = templateParams({ ...ROW, therapist: 'Dr. Karim Haddad, PT, DPT, OCS — ' + 'x'.repeat(200), place: 'St. Joseph Medical Center, Building B, 3rd floor, Achrafieh', therapist_phone: '+961 70 123 456 ext. 12345678901234567890' });
   assert.ok(long[3].length <= 40 && long[3].startsWith('Dr. Karim Haddad, PT'), 'ordinary names with dots are kept, cut to 40 characters');
   assert.equal(long[2], '10:00 AM, St. Joseph Medical Center, Building B, 3');
-  assert.ok(long[4].length <= 40 + 3 + 20);
+  assert.ok(long[4].length <= 40 + 4 + 20);
   assert.ok(long.every(t => !/\s{2,}|\n/.test(t)));
 });
 
