@@ -244,12 +244,12 @@ a{color:var(--primary)}
 .now::before{content:"";position:absolute;left:-5px;top:-6px;width:10px;height:10px;border-radius:50%;background:var(--accent)}
 .month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .month .wd{font-size:11px;font-weight:700;color:var(--muted);text-align:center;text-transform:uppercase;letter-spacing:.05em;padding-bottom:4px}
-.month button{border:1px solid var(--line);background:var(--surface);border-radius:12px;min-height:64px;padding:6px;display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}
+.month button{border:1px solid var(--line);background:var(--surface);border-radius:12px;min-height:64px;padding:6px 3px;display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0}
 .month button.out{opacity:.4}
 .month button.today{border-color:var(--accent);border-width:2px}
 .month .d{font-weight:700;font-size:13.5px;font-variant-numeric:tabular-nums}
 .month .c{font-size:11px;font-weight:700;background:var(--primary-soft);color:var(--primary-2);border-radius:6px;padding:1px 5px}
-.month .m{font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.month .m{font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;max-width:100%}
 
 /* ---------- charts ---------- */
 .chart svg{display:block;width:100%;height:auto}
@@ -946,6 +946,12 @@ function moneyShort(n){n=+n||0;const f=curFmt('k');
   if(f){if(Math.abs(n)<10000)return money(Math.round(n));const parts=f.formatToParts(Math.round(Math.abs(n)/100)/10);let last=-1;parts.forEach((p,i)=>{if(p.type==='integer'||p.type==='fraction')last=i});
     return(n<0?'−':'')+parts.map((p,i)=>p.value+(i===last?'k':'')).join('')}
   if(Math.abs(n)>=10000)return money(Math.round(n/100)/10).replace(/(\d)(\s|$)/,'$1k$2');return money(Math.round(n))}
+// The amount in a day of the month grid: the cell has room for four characters on a small phone, so it is the bare number,
+// never more than four characters and never cut ("116", "1.3k", "350k", "2.7M"). The currency is on the line under the
+// grid, with the month's total. Only for that grid: moneyShort() above stays what the charts and the other screens use.
+function monthAmt(n){n=Math.abs(+n||0);if(n<999.5)return String(Math.round(n));
+  for(const u of['k','M','B','T']){n/=1000;if(n<9.95)return String(Math.round(n*10)/10)+u;if(n<999.5)return Math.round(n)+u}
+  return'…'}
 function hueOf(s){let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))>>>0;return SVC_COLORS[h%SVC_COLORS.length]}
 // for searching: "jose" finds "José"
 const fold=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -1149,7 +1155,7 @@ function draw(){
   </nav>
   <main class="main"><div class="wrap"><div id="alerts">${alertsHtml()}</div>${body}</div></main>`;
   if(r.tab==='calendar')mountCal();
-  fitText('.hero-stats b,.kpi .v');fitText('.dial-center b',15);
+  fitText('.hero-stats b,.kpi .v,.stat4 b');fitText('.dial-center b',15);fitText('.month .m',8);
   if(window.PhysioAnim)PhysioAnim.watch($('#app'));
   document.querySelectorAll('.adh[id^="adh-"]').forEach(b=>progAdherence(b.id.slice(4)));
 }
@@ -1412,7 +1418,7 @@ function monthGrid(d){
   for(let i=0;i<cells;i++){const x=addDays(start,i);
     const A=S.appts.filter(a=>a.date===x&&a.status!=='cancelled');
     const v=sum(A.filter(countsIncome),earn)||sum(A.filter(a=>a.status==='scheduled'),earn);
-    g+=`<button data-act="calPick" data-v="${x}" class="${x.slice(0,7)!==ym?'out':''} ${x===t?'today':''}"><span class="d">${pd(x).getDate()}</span>${A.length?`<span class="c">${A.length}</span><span class="m">${esc(moneyShort(v))}</span>`:''}</button>`}
+    g+=`<button data-act="calPick" data-v="${x}" class="${x.slice(0,7)!==ym?'out':''} ${x===t?'today':''}"><span class="d">${pd(x).getDate()}</span>${A.length?`<span class="c">${A.length}</span><span class="m">${monthAmt(v)}</span>`:''}</button>`}
   const ms=stats(first,ym+'-'+pad(dim(ym)));
   return g+`</div><div class="day-sum" style="margin-top:12px"><span><b>${ms.done}</b> done</span><span><b>${ms.scheduled}</b> booked</span><span><b>${money(ms.income)}</b> earned</span>${ms.expected?`<span><b>${money(ms.expected)}</b> still to come</span>`:''}</div>`;
 }

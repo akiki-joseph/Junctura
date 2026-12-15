@@ -781,3 +781,45 @@ test('a name that is too long for its row is cut at its end in any writing: the 
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('amounts are never cut off: a day of the month shows a short bare number, and a client’s tiles shrink their type to fit', async () => {
+  const { page, errors, ctx } = await old();
+  assert.deepEqual(await page.evaluate(() => [0, 30, 116, 999, 999.6, 1000, 1250, 9940, 9960, 12500, 350000, 999400, 999600, 2700000, 10500000, 81000000, 1e9, 4.2e12, -45].map(monthAmt)),
+    ['0', '30', '116', '999', '1k', '1k', '1.3k', '9.9k', '10k', '13k', '350k', '999k', '1M', '2.7M', '11M', '81M', '1B', '4.2T', '45']);
+  // one client with forty done sessions this month; the price and the currency change below
+  await page.evaluate(() => {
+    S.appts = [];
+    for (let i = 0; i < 40; i++) S.appts.push({ id: 'm' + i, clientId: 'c1', serviceId: 's1', placeId: 'own', kind: 'private', date: today().slice(0, 8) + String(1 + (i % 20)).padStart(2, '0'), time: i < 20 ? '09:00' : '10:00', duration: 45, price: 30, cut: 0, cutPct: 0, cost: 0, status: 'done', paid: i % 2 === 0, method: 'Cash', notes: '' });
+    save();
+  });
+  const cut = sel => page.evaluate(sel => [...document.querySelectorAll(sel)].filter(e => e.scrollWidth > e.clientWidth || e.getBoundingClientRect().right > e.parentElement.getBoundingClientRect().right + .5).map(e => e.textContent), sel);
+  const cases = [
+    { name: 'the sign of before', set: { currencyCode: '', currency: '$' }, price: 625, cell: '1.3k' },           // a day of $1,250
+    { name: 'the sign of before, small days', set: { currencyCode: '', currency: '$' }, price: 58, cell: '116' },
+    { name: 'a written currency of before', set: { currencyCode: '', currency: 'LBP' }, price: 1350000, cell: '2.7M' },
+    { name: 'SAR', set: { currencyCode: 'SAR', country: 'SA' }, price: 100, cell: '200' },
+    { name: 'IDR', set: { currencyCode: 'IDR', country: 'ID' }, price: 350000, cell: '700k' },
+    { name: 'CHF', set: { currencyCode: 'CHF', country: 'CH' }, price: 120, cell: '240' },
+  ];
+  for (const width of [360, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const c of cases) {
+      await page.evaluate(c => { Object.assign(S.settings, c.set); for (const a of S.appts) a.price = c.price; UI.calMode = 'month'; UI.calDate = today(); if (route().tab === 'calendar') render(); else go('calendar'); }, c);
+      await page.waitForTimeout(250);
+      const cells = await page.$$eval('.month .m', L => L.map(e => e.textContent));
+      assert.ok(cells.length >= 20 && cells.every(x => x === c.cell), `${c.name}: ${cells[0]}`);
+      assert.deepEqual(await cut('.month .m'), [], `${width}px, ${c.name}: a day's amount is cut`);
+      assert.equal(await page.$eval('.month .m', e => getComputedStyle(e).textOverflow), 'clip', 'and nothing can end in "…"');
+      // the month's total, with its currency, is on the line under the grid
+      assert.match(await page.textContent('.day-sum'), new RegExp(await page.evaluate(() => money(stats(today().slice(0, 8) + '01', today().slice(0, 8) + '31').income).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))));
+      await page.evaluate(() => go('client-c1'));
+      await page.waitForTimeout(250);
+      const tiles = await page.$$eval('.stat4 b', L => L.map(e => e.textContent));
+      assert.equal(tiles.length, 4);
+      assert.deepEqual(await cut('.stat4 b'), [], `${width}px, ${c.name}: a client tile is cut (${tiles.join(' | ')})`);
+      assert.ok(await page.$$eval('.stat4 b', L => L.every(e => parseFloat(getComputedStyle(e).fontSize) >= 10)), 'still readable');
+    }
+  }
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
