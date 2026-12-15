@@ -1036,7 +1036,10 @@ function barStyle(){
   const style=dark?'DARK':'LIGHT';if(style===BAR)return;BAR=style;
   try{const r=SB.setStyle({style});if(r&&r.catch)r.catch(()=>{})}catch(e){}
 }
-try{new MutationObserver(barStyle).observe($('#lock-root'),{childList:true});new MutationObserver(barStyle).observe($('#auth-root'),{attributes:true,attributeFilter:['hidden']});
+// While the PIN screen or the sign-in screen is up, nothing behind it can be reached: not by touch, and not by a keyboard or
+// a screen reader either (the page and any open sheet are inert). A sheet alone makes only the page behind it inert.
+function cover(){const lock=$('#lock-root'),auth=$('#auth-root'),up=!!(lock&&lock.firstChild)||!!(auth&&!auth.hidden);$('#app').inert=up||stack.length>0;$('#modal-root').inert=up}
+try{const seen=()=>{cover();barStyle()};new MutationObserver(seen).observe($('#lock-root'),{childList:true});new MutationObserver(seen).observe($('#auth-root'),{attributes:true,attributeFilter:['hidden']});
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change',barStyle)}catch(e){}
 
 /* ================= stats ================= */
@@ -1642,7 +1645,7 @@ function openModal(html,mount){
   // For a keyboard or a screen reader a sheet is a dialog: it takes the focus (the sheet itself, so no phone keyboard
   // pops up), is named by its heading, keeps Tab inside it, and the page behind cannot be reached until it closes.
   const entry={el,after:null,from:document.activeElement};
-  $('#modal-root').appendChild(el);stack.push(entry);document.body.classList.add('noscroll');$('#app').inert=true;
+  $('#modal-root').appendChild(el);stack.push(entry);document.body.classList.add('noscroll');cover();
   if(useHistory)history.pushState({m:stack.length},'');
   requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.add('in')));
   mount&&mount(el);sheetName(el);if(window.PhysioAnim)PhysioAnim.watch(el);
@@ -1652,7 +1655,7 @@ function openModal(html,mount){
 let sheetN=0;
 function sheetName(el){const sh=el.querySelector('.sheet'),h=sh.querySelector('h2,.h2');if(h){if(!h.id)h.id='sheet-h'+(++sheetN);sh.setAttribute('aria-labelledby',h.id)}else sh.removeAttribute('aria-labelledby')}
 function replaceModal(html,mount){const t=stack[stack.length-1];if(!t)return openModal(html,mount);const b=t.el.querySelector('.sheet-body');b.innerHTML=html;t.el.querySelector('.sheet').scrollTop=0;mount&&mount(t.el);sheetName(t.el);if(window.PhysioAnim)PhysioAnim.watch(t.el);return t.el}
-function finalize(){const t=stack.pop();if(!t)return;clearTimeout(t.timer);t.el.classList.remove('in');setTimeout(()=>t.el.remove(),200);if(!stack.length){document.body.classList.remove('noscroll');$('#app').inert=false}
+function finalize(){const t=stack.pop();if(!t)return;clearTimeout(t.timer);t.el.classList.remove('in');setTimeout(()=>t.el.remove(),200);if(!stack.length)document.body.classList.remove('noscroll');cover();
   // back to the button that opened the sheet (never into a text field: that would bring up the phone's keyboard)
   const f=t.from;if(f&&f.isConnected&&/^(BUTTON|A)$/.test(f.tagName)&&t.el.contains(document.activeElement))try{f.focus({preventScroll:true})}catch(e){}
   t.after&&t.after()}

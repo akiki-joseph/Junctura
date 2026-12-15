@@ -103,3 +103,80 @@ test('a tapped reminder notification waits behind the lock and opens WhatsApp on
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+// what a Bluetooth keyboard or a screen reader (TalkBack, VoiceOver) gets from the page
+const reach = async (ctx, page) => {
+  const cdp = await ctx.newCDPSession(page);
+  const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+  await cdp.detach();
+  const named = nodes.filter(n => !n.ignored && n.name && /Maya Khoury|Hiba Mansour/.test(String(n.name.value || ''))).length;
+  let tabbed = 0;
+  for (let i = 0; i < 60; i++) {
+    await page.keyboard.press('Tab');
+    if (await page.evaluate(() => { const a = document.activeElement; return !!(a && a.closest('#app,#modal-root')); })) tabbed++;
+  }
+  const inert = await page.evaluate(() => [document.getElementById('app').inert, document.getElementById('modal-root').inert].join());
+  return { inert, named, tabbed };
+};
+
+test('behind the PIN screen nothing can be read by a screen reader or reached with a keyboard, also when a sheet was open', async () => {
+  const { page, errors, ctx } = await openApp();
+  await startDemo(page);
+  assert.ok((await reach(ctx, page)).named > 0, 'unlocked, the screen reader reads the client names');
+  await page.evaluate(async () => { S.settings.pinHash = await hashPin('1234'); save(); go('today'); render(); openModal(apptDetail(S.appts[0])); lockNow(); });
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => LOCKED), true);
+  assert.deepEqual(await reach(ctx, page), { inert: 'true,true', named: 0, tabbed: 0 }, 'locked, with a sheet open behind the lock');
+  // the sheet closes behind the lock (Android Back, or its own timer): the page stays out of reach
+  await page.evaluate(() => closeModal());
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => stack.length), 0);
+  assert.deepEqual(await reach(ctx, page), { inert: 'true,true', named: 0, tabbed: 0 }, 'still out of reach after the sheet closed');
+  assert.equal(await page.evaluate(() => location.hash.includes('client')), false, 'no key press opened a client');
+  await type(page, '1234');
+  assert.equal(await page.evaluate(() => LOCKED), false);
+  let r = await reach(ctx, page);
+  assert.equal(r.inert, 'false,false');
+  assert.ok(r.named > 0 && r.tabbed > 0, 'after the PIN everything works again');
+  // a sheet opened now covers the page behind it only
+  await page.evaluate(() => openModal(apptDetail(S.appts[0])));
+  await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(() => [document.getElementById('app').inert, document.getElementById('modal-root').inert].join()), 'true,false');
+  await page.evaluate(() => closeModal());
+  await page.waitForTimeout(400);
+  assert.equal(await page.evaluate(() => [document.getElementById('app').inert, document.getElementById('modal-root').inert].join()), 'false,false');
+  // choosing a PIN uses the same keypad over the whole screen
+  await page.evaluate(() => pinSetup());
+  await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(() => document.getElementById('app').inert), true);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('behind the sign-in screen, after a session ended by itself, the data still on the phone cannot be read or reached', async () => {
+  const { page, errors, ctx } = await openApp({ cloud: true });
+  assert.equal(await page.evaluate(() => document.getElementById('app').inert), true, 'the sign-in screen at start covers the app');
+  await signUp(page);
+  assert.equal(await page.evaluate(() => [document.getElementById('app').inert, document.getElementById('modal-root').inert].join()), 'true,false', 'the welcome sheet can be used');
+  await page.click('[data-act=onbStart]:not([data-demo])');
+  await page.waitForTimeout(400);
+  await page.evaluate(() => { S.clients.push({ id: 'c1', name: 'Maya Khoury', phone: '' }); save(); go('clients'); render(); });
+  await page.waitForTimeout(300);
+  let r = await reach(ctx, page);
+  assert.equal(r.inert, 'false,false');
+  assert.ok(r.named > 0 && r.tabbed > 0);
+  // the session ends without a sign-out: the data stays on the phone, behind the sign-in screen
+  await page.evaluate(() => sb().auth.signOut());
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => S.clients.length), 1);
+  assert.deepEqual(await reach(ctx, page), { inert: 'true,true', named: 0, tabbed: 0 });
+  await page.fill('#au-email', 'karim@example.com');
+  await page.fill('#au-pass', 'secret123');
+  await page.click('#au-go');
+  await page.waitForTimeout(1500);
+  r = await reach(ctx, page);
+  assert.equal(r.inert, 'false,false', 'signed in again, the app is back');
+  assert.ok(r.named > 0);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
