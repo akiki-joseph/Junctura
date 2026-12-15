@@ -626,3 +626,84 @@ test('the one-time clean-up after the update never removes the history of a clie
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('after the update, a setting changed on this phone is kept when another phone changed a different one (UPG-3)', async () => {
+  const { page, errors, ctx } = await start();
+  await page.evaluate(() => { S.settings.goal = 3000; S.settings.slot = 45; save(); });
+  await page.waitForTimeout(3200);
+  await synced(page);
+  // the update: the data stays, the sync notes are the previous version's (no copy of the account's settings)
+  await page.evaluate(() => {
+    const y = JSON.parse(localStorage.getItem('physiodesk.sync'));
+    localStorage.setItem('physiodesk.sync', JSON.stringify({ uid: y.uid, lastPull: y.lastPull, hashes: y.hashes }));
+  });
+  await page.reload();
+  await page.waitForTimeout(2200);
+  await synced(page);
+  assert.equal(await page.evaluate(() => window.__upserts || 0), 0, 'nothing is uploaded at the first start');
+  // another phone changes the session length; this phone changes the monthly goal before its next sync
+  await otherDevice(page, 'main', { slot: 60 });
+  await page.evaluate(() => { S.settings.goal = 5000; save(); });
+  await page.waitForTimeout(3200);
+  await synced(page);
+  assert.equal(await page.evaluate(() => S.settings.goal + '|' + S.settings.slot), '5000|60', 'both changes are on this phone');
+  const srv = await fakeServer(page);
+  assert.equal(row(srv, 'main').data.goal, 5000, 'this phone’s change reached the account');
+  assert.equal(row(srv, 'main').data.slot, 60, 'the other phone’s change stays in the account');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('a phone left by the previous version in the middle of its first download does not overwrite the account (UPG-8)', async () => {
+  const { page, errors, ctx } = await start();
+  await page.evaluate(() => {
+    S.settings.currency = 'L.L.'; S.settings.therapist = 'Karim Haddad'; S.settings.goal = 3000; S.settings.reminder = 'My own wording {name}';
+    S.services.find(s => s.id === 's1').price = 85; S.places.push({ id: 'p1', name: 'Clinic', cut: 20, fee: 10 });   // the previous version's blank phone has p1 at 30 / 15
+    S.clients.push({ id: 'c1', name: 'Maya Khoury', phone: '' }); save();
+  });
+  await page.waitForTimeout(3200);
+  await synced(page);
+  const acct = JSON.stringify((await fakeServer(page)).records.filter(r => !r.deleted).map(r => [r.kind, r.id, r.data]));
+  // a second phone on the previous version: signed in, the download cut off before anything arrived, the phone still blank
+  await page.evaluate(() => {
+    const y = JSON.parse(localStorage.getItem('physiodesk.sync'));
+    const d = defaults(); d.settings.onboarded = true;
+    localStorage.setItem('physiodesk.v1', JSON.stringify(d));
+    localStorage.setItem('physiodesk.sync', JSON.stringify({ uid: y.uid, lastPull: '', hashes: {} }));
+  });
+  await page.reload();
+  await page.waitForTimeout(2200);
+  await synced(page);
+  await page.waitForTimeout(3200);
+  const now = JSON.stringify((await fakeServer(page)).records.filter(r => !r.deleted).map(r => [r.kind, r.id, r.data]));
+  assert.equal(now, acct, 'the account is exactly as it was');
+  assert.equal(await page.evaluate(() => S.settings.currency + '|' + S.settings.therapist + '|' + S.services.find(s => s.id === 's1').price + '|' + S.clients.length), 'L.L.|Karim Haddad|85|1', 'the phone has the account’s data');
+  assert.equal(await page.evaluate(() => S.places.find(p => p.id === 'p1').cut), 20);
+  assert.equal(await page.evaluate(() => !!SYNC.first), false);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('after "Keep them", an edit made on this phone is kept and uploaded (UPG-8)', async () => {
+  const { page, errors, ctx } = await start();
+  await addClients(page, 40);
+  await page.waitForTimeout(3200);
+  await synced(page);
+  // 30 clients vanish from this phone (not deleted by the user), and one that is left is edited
+  await page.evaluate(() => { S.clients = S.clients.filter(c => +c.id.slice(1) > 30); getClient('c35').phone = '03 555 555'; save(); });
+  await page.waitForTimeout(3200);
+  await page.waitForSelector('.modal [data-act=askBtn]:has-text("Keep them")');
+  await page.click('.modal [data-act=askBtn]:has-text("Keep them")');
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await page.waitForTimeout(2200);
+  await synced(page);
+  await page.waitForTimeout(1500);
+  assert.equal(await page.evaluate(() => S.clients.length), 40, 'the missing clients came back');
+  assert.equal(await page.evaluate(() => getClient('c35').phone), '03 555 555', 'the edit on this phone is kept');
+  const srv = await fakeServer(page);
+  assert.equal(row(srv, 'c35').data.phone, '03 555 555', 'and uploaded');
+  assert.equal(srv.records.filter(r => r.deleted).length, 0);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

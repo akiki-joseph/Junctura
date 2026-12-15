@@ -3965,7 +3965,16 @@ function saveSync(){try{localStorage.setItem(SYNC_KEY,JSON.stringify(SYNC))}catc
 // the notes describe (a save failed, or an old copy came back). Records missing from it were not deleted by anyone, so the
 // notes are thrown away and the next sync downloads first and deletes nothing. A higher number is normal: edited offline.
 function syncSaved(){SYNC.rev=+S.rev||0;saveSync()}
-function syncStartCheck(){if(LOAD_BROKEN||(+S.rev||0)<(+SYNC.rev||0)){SYNC={uid:SYNC.uid||'',lastPull:'',hashes:{},first:true};saveSync()}}
+function syncStartCheck(){if(LOAD_BROKEN||(+S.rev||0)<(+SYNC.rev||0)){SYNC={uid:SYNC.uid||'',lastPull:'',hashes:{},first:true};saveSync()}
+  // Notes left by an older version whose first download on this phone was cut off: an account, but nothing ever exchanged.
+  // That is a first sync (download first, ask before adding this phone's own data), not "this phone's copy is the newest".
+  if(SYNC.uid&&!SYNC.first&&!SYNC.lastPull&&!Object.keys(SYNC.hashes).length){SYNC.first=true;if(ownCount())SYNC.local='ask';saveSync()}
+  // Notes written by an older version have no copy of the account's settings (SYNC.set), so the first settings that arrive
+  // from the account would replace every setting changed here. When this phone's settings are still exactly what the account
+  // was last known to hold, they are that copy.
+  if(!SYNC.first&&!SYNC.set&&SYNC.hashes['settings:main']){const st=localRecords().get('settings:main').data;
+    if(hashStr(JSON.stringify(st))===SYNC.hashes['settings:main']){SYNC.set=JSON.parse(JSON.stringify(st));saveSync()}}
+}
 function hashStr(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return(h>>>0).toString(36)+s.length.toString(36)}
 function cleanRec(kind,r){if(kind!=='appts')return r;const c={...r};for(const f of DEVICE_APPT_FIELDS)delete c[f];return c}
 function localRecords(){
