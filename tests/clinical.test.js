@@ -375,9 +375,10 @@ test('Today lists done sessions of the last week that have no note, once the pra
 test('data from before the "Notes to write" card: Today keeps its cards as they were until the card is switched on in Settings', async () => {
   const d = n => { const x = new Date(Date.now() + n * 864e5); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
   const ap = (id, date, status) => ({ id, clientId: 'c1', serviceId: 's1', placeId: 'own', kind: 'private', date, time: '08:00', duration: 45, price: 30, cut: 0, cost: 0, status, paid: status === 'done', method: 'Cash', notes: '' });
-  // a practice that writes notes, with done sessions of this week that have none
+  // a practice that writes notes, with done sessions of this week that have none, and one booked late tonight (never yet
+  // past, whatever the time of the run: a booked session that is over would bring "How did these go?" to the top)
   const old = { v: 1, settings: { therapist: 'Karim Haddad', onboarded: true, countryAsked: true, country: 'LB' },
-    clients: [{ id: 'c1', name: 'Maya Khoury', phone: '71 230 914' }], appts: [ap('a1', d(-3), 'done'), ap('a2', d(-2), 'done'), ap('a3', d(0), 'scheduled')], expenses: [], measures: [], waitlist: [],
+    clients: [{ id: 'c1', name: 'Maya Khoury', phone: '71 230 914' }], appts: [ap('a1', d(-3), 'done'), ap('a2', d(-2), 'done'), { ...ap('a3', d(0), 'scheduled'), time: '23:30' }], expenses: [], measures: [], waitlist: [],
     notes: [{ id: 'n-old', at: '2026-11-02T09:15:00.000Z', clientId: 'c1', apptId: '', date: '2026-11-02', pain: 6, text: 'Old style note.' }] };
   const { page, errors, ctx } = await openApp({ store: seed(old) });
   await page.waitForTimeout(300);
