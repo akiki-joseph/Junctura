@@ -69,6 +69,9 @@ test('the catalogue is consistent: labels, wording and the usual dose (CLIN-12, 
       trademark: /mckenzie|\bMDT\b/i.test(text),
       cat34: EX_CATS[34],
       doses: [...new Set(EX_ALL.map(x => x[6]).filter(x => x !== undefined))].filter(d => !/^(\d{1,2}x\d{1,3}s( hold)?|\d{1,2}min)$/.test(d)),
+      // a position that is kept (a stretch outside nerve mobility, a relaxation or rest position, a sustained contraction,
+      // a hold, a carry) does not start at 3 x 12 repetitions
+      kept: EX_ALL.filter(x => x[6] === undefined && ((x[1] !== 35 && /stretch/i.test(x[2])) || /relaxation|rest position|sustained|carry/i.test(x[2]) || [480, 740].includes(x[0]))).map(x => x[0]),
     };
   });
   assert.deepEqual(r.shape, []);
@@ -81,5 +84,6 @@ test('the catalogue is consistent: labels, wording and the usual dose (CLIN-12, 
   assert.equal(r.trademark, false, 'no trademarked method name');
   assert.equal(r.cat34, 'Directional preference and spinal stabilization');
   assert.deepEqual(r.doses, [], 'every usual dose is written in one of the known short forms');
+  assert.deepEqual(r.kept, [], 'a position that is kept starts with a time or a hold');
   await page.close();
 });
