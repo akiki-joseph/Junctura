@@ -3690,7 +3690,8 @@ function invDraft(c,appts){
   // English write no `lang`, and their invoices read exactly as they always did.
   const lang=st.ww&&msgLang()!=='en'?msgLang():'',W=invWords({lang});
   const lines=A.map(a=>{const svc=getSvc(a.serviceId).name;return a.status==='noshow'?{a:a.id,date:a.date,text:fill(W.missed,{service:svc}),amount:+a.price||0,ns:true}:{a:a.id,date:a.date,text:a.pkg?fill(W.pkg,{service:svc}):svc,amount:+a.price||0}});
-  const v={id:uid(),no:invLabel(nextInvNo()),date:today(),clientId:c.id,name:c.name,phone:c.phone||'',address:String(c.address||'').slice(0,200),apptIds:A.map(a=>a.id),lines,total:sum(lines,l=>l.amount),
+  // an invoice tried on a sample client is numbered apart (SAMPLE-0001): it never uses up a number of the practice's series
+  const v={id:uid(),no:c.demo?'SAMPLE-'+String((S.invoices||[]).filter(x=>x.demo).length+1).padStart(4,'0'):invLabel(nextInvNo()),date:today(),clientId:c.id,name:c.name,phone:c.phone||'',address:String(c.address||'').slice(0,200),apptIds:A.map(a=>a.id),lines,total:sum(lines,l=>l.amount),
     rate,taxName:rate?String(st.docTaxLabel||'').trim()||W.tax:'',cur:curKey(),paid:false,paidAmt:0,methods:[]};
   if(lang)v.lang=lang;
   Object.assign(v,invPaidNow(v,A));if(v.paid)v.paidAt=today();if(c.demo)v.demo=true;
@@ -3725,8 +3726,8 @@ async function makeInvoice(c,appts){
   docSheet(invFile(v),await renderDoc(invDoc(v)),{send:isNative()?'Save and share PDF':'Save and download PDF',
     hint:`This ${word} gets the number <b>${esc(v.no)}</b> and is kept under Invoices when you ${isNative()?'share':'download'} it. Closing this sheet uses up no number.`,
     // the invoice becomes a record here, not before: with the next free number as it is at this moment
-    before:async D=>{if(!S.invoices.includes(v)){const n=nextInvNo(),was=v.no;v.no=invLabel(n);v.at=new Date().toISOString();const me=meName();if(me)v.by=me;
-        S.invoices.push(v);S.settings.invNext=n+1;save();render();
+    before:async D=>{if(!S.invoices.includes(v)){const n=v.demo?0:nextInvNo(),was=v.no;if(!v.demo)v.no=invLabel(n);v.at=new Date().toISOString();const me=meName();if(me)v.by=me;
+        S.invoices.push(v);if(!v.demo)S.settings.invNext=n+1;save();render();
         if(v.no!==was)D.doc=await renderDoc(invDoc(v));
         D.name=safeName(invFile(v));Object.assign(D,invSheet(v));replaceModal(docSheetHtml())}}});
 }

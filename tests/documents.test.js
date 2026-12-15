@@ -308,6 +308,33 @@ test('an invoice is a record: looking uses up no number, saving keeps number and
   await ctx.close();
 });
 
+test('an invoice tried on a sample client uses up no real number: the practice\'s first real invoice is INV-0001', async () => {
+  const { page, errors, ctx } = await openApp({ init: [FAKE_FILES, FAKE_SHARE] });
+  await startDemo(page);
+  await page.evaluate(() => { S.settings.lastBackup = today(); S.clients.push({ id: 'r1', name: 'Maya Khoury', phone: '71 230 914' });
+    S.appts.push({ id: 'ra1', clientId: 'r1', serviceId: S.services[0].id, placeId: 'own', kind: 'private', date: addDays(today(), -1), time: '10:00', duration: 45, price: 30, cut: 0, cutPct: 0, cost: 0, status: 'done', paid: false, method: 'Cash', notes: '' });
+    save(); });
+  const share = async (cid, n) => {
+    await page.evaluate(async cid => { await makeInvoice(getClient(cid), S.appts.filter(a => a.clientId === cid && billable(a)).slice(0, 1)); }, cid);
+    await page.waitForSelector('.modal #doc-sheet img');
+    await page.click('[data-act=docSend]');
+    await page.waitForFunction(n => S.invoices.length === n, n);
+    await page.evaluate(() => closeModal());
+    await page.waitForTimeout(450);
+  };
+  // the sample one is marked as a sample and leaves the series alone
+  await share(await page.evaluate(() => S.clients.find(c => c.demo && S.appts.some(a => a.clientId === c.id && billable(a))).id), 1);
+  assert.deepEqual(await page.evaluate(() => [S.invoices[0].no, S.invoices[0].demo, S.settings.invNext]), ['SAMPLE-0001', true, undefined]);
+  // a real one made while the sample one is there takes number 1
+  await share('r1', 2);
+  assert.deepEqual(await page.evaluate(() => [S.invoices[1].no, S.settings.invNext]), ['INV-0001', 2]);
+  // removing the sample data leaves the real series unbroken
+  await page.evaluate(() => { clearDemo(); save(); });
+  assert.deepEqual(await page.evaluate(() => [S.invoices.map(v => v.no), invLabel(nextInvNo())]), [['INV-0001'], 'INV-0002']);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test('invoices sync with the account, old data and backups without them load, and two phones that used one number are told', async () => {
   const { page, errors, ctx } = await openApp({ cloud: true });
   await signUp(page);
