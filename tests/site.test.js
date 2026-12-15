@@ -247,7 +247,8 @@ test('launch guide and README: every app label they quote is in the app, and the
     'Save and sign', 'Entered in error', 'Mark void', 'Remove the name', 'Next invoice number', 'Owed to you', 'Teach in clinic first', 'Set with numbers',
     'Lower is better', 'Notes to write', 'Consent signed', 'Layout of a new note', 'Language of messages to clients', 'Consent text clients sign',
     'Invoices, letters and consent', 'Get a reminder before each session?', 'Allow notifications', 'Send receipt', 'Reach out', 'Exercise library',
-    'Outcome measures', 'Home exercises', 'Is your practice in', 'Treatment notes', 'Add note', 'an appointment just opened', 'changed after signing'];
+    'Outcome measures', 'Home exercises', 'Is your practice in', 'Treatment notes', 'Add note', 'an appointment just opened', 'changed after signing',
+    'Client reminders', 'Sign out'];
   for (const l of inGuide) { assert.ok(guide.includes(l), `the guide quotes "${l}"`); assert.ok(app.includes(l), `the app has "${l}", which the guide quotes`); }
   const inReadme = ['Import from phone calendar', 'Add my sessions to the calendar automatically', 'Send test SMS', 'Notify me to send it on WhatsApp', 'Exercise library',
     'Teach in clinic first', 'Save and sign', 'Entered in error', 'Export record', 'Mark void', 'Money only', 'With clinical columns', 'Import a calendar file (.ics)',
@@ -261,6 +262,13 @@ test('launch guide and README: every app label they quote is in the app, and the
   assert.match(guide, /Ask the physiotherapist to review the clinical content, before the stores open/);
   assert.match(guide, /Have each language read by a native speaker, before you advertise that language/);
   assert.match(guide, /your friend's phone must run the new version/);
+  // before the therapist updates: every device on the account the same day, and a look at the reminder switch that was shown too early
+  const update = guide.slice(guide.indexOf("**e. Update your friend's phone together with him.**"), guide.indexOf('**f. '));
+  assert.match(update, /Every phone and tablet signed in to his account is updated the same day/);
+  assert.match(update, /can change a note he has signed, it sends reminders with no text .{0,80}, and it rewrites the practice's time zone/);
+  assert.match(update, /\*\*Settings\*\* → \*\*Client reminders\*\*: is \*\*Junctura sends them on WhatsApp\*\* ticked\?/);
+  assert.ok(update.indexOf('Every phone and tablet') < update.indexOf('After the update, look at his app with him'), 'the other devices come before the update, not after');
+  assert.ok(!guide.includes('His SMS reminders are not affected'), 'not true for a phone on which the WhatsApp switch was ticked');
   assert.match(guide, /rewrites that time zone from the phone at every sync/);
   assert.match(guide, /The Free plan's limits start with the app version that carries the key/);
   assert.match(guide, /The \*\*directly installed Android app\*\* \(your friend's\) cannot sell/);

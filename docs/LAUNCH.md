@@ -105,9 +105,25 @@ look at with care.
 
 **e. Update your friend's phone together with him.** He stays on the directly installed app (**Releases** →
 **Junctura.apk**), now and after the stores open; he never needs the Google Play version, and the two cannot
-be on one phone (part 3 step 5). Before he updates, he taps **Settings** → **Backup** →
-**Back up now** and keeps the file: nothing should go wrong, and this makes sure. After the update, look at
-his app with him:
+be on one phone (part 3 step 5).
+
+Before he updates, three things:
+- **A backup.** He taps **Settings** → **Backup** → **Back up now** and keeps the file: nothing should go
+  wrong, and this makes sure.
+- **Every phone and tablet signed in to his account is updated the same day.** Ask him whether the app is
+  on a second device (an old phone, a tablet at the clinic). A copy left on the old version keeps working
+  on the same account and still does three things the new one stopped doing: it can change a note he has
+  signed, it sends reminders with no text once he chooses the standard wording on the new version, and it
+  rewrites the practice's time zone from that device at every sync. A device that cannot be updated that
+  day is signed out (**Settings** → **Sign out**, while it is online so nothing unsent is lost) until it is.
+- **Look at his reminder switch.** **Settings** → **Client reminders**: is **Junctura sends them on
+  WhatsApp** ticked? Write the answer down. That switch was shown too early: nothing on our side sends
+  WhatsApp reminders until part 5 is done, and while it was ticked his phone sent none of its own either.
+  The new version hides the switch until part 5 is done. If it was ticked, go through **Settings** →
+  **Client reminders** with him right after the update and set his reminders the way he wants them, before
+  the next session is due one. If it was not ticked, his reminders go on exactly as before.
+
+After the update, look at his app with him:
 1. **Today** shows one notice, **Is your practice in Lebanon?** He taps **Yes, Lebanon** and it is gone for
    good. Nothing he saved changes.
 2. Open a client → **Edit**: under the phone number it says **WhatsApp: +961 …** with the right number.
@@ -126,9 +142,9 @@ his app with him:
   (leftovers). If that is more than 20 records and a quarter of the account, the app stops and asks first.
 - *Signing a note.* **Save and sign** locks a note for good: after that it can only get an addendum or be
   marked **Entered in error** (it stays, struck through). **Save** alone keeps it changeable. Signing needs
-  his name in Settings. The lock is kept by the app, so every phone he uses must run this version: an old
-  copy on another phone could still change a signed note (the new version then shows "changed after
-  signing").
+  his name in Settings. The lock is kept by the app, so every phone he uses must run this version (the
+  second point before the update, above): an old copy on another phone could still change a signed note
+  (the new version then shows "changed after signing").
 - *Invoices.* They are PDF files now, and they are kept. An invoice takes its number when he taps **Save
   and share PDF** and keeps it, with its amounts, even if a price changes later. A wrong invoice is not
   deleted: **Mark void** keeps it in the list and its number is not used again. Invoices made before this
@@ -145,7 +161,10 @@ his app with him:
 - *Measures.* His readings are unchanged. An "Other" measure is read as higher-is-better until he opens it
   and ticks **Lower is better**.
 - *Notifications.* The app no longer asks for them at start. If they are off and reminders are on, **Today**
-  shows one notice with **Allow** and **Not now**. His SMS reminders are not affected.
+  shows one notice with **Allow** and **Not now**. His SMS reminders go on as before, unless **Junctura
+  sends them on WhatsApp** was ticked (the third point before the update, above).
+- *Plan of care.* A plan he has discharged counts the sessions done up to the discharge day. Sessions he did
+  with that client afterwards are no longer added to the closed plan.
 - *Receipts.* On a done and paid session, **Send receipt** sends the text on WhatsApp; **Receipt** or
   **Invoice** makes the PDF.
 - *Two built-in messages changed wording:* the waitlist offer now says "an appointment just opened", and
