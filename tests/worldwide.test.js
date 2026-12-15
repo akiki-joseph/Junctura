@@ -575,7 +575,10 @@ test('the sample data brings its own clinic and takes it away again; a clinic th
   assert.equal(await page.evaluate(() => S.settings.lastPlace), '');
 
   // sample data in, a real session at the sample clinic, sample data out: the clinic stays, as the user's own
-  await page.evaluate(() => { loadDemo(); S.appts.push({ id: 'real1', clientId: 'c1', serviceId: 's1', placeId: 'p1', kind: 'private', date: today(), time: '09:00', duration: 45, price: 50, cut: 15, cutPct: 30, cost: 0, status: 'scheduled', paid: false, method: 'Cash', notes: '' }); clearDemo(); save(); });
+  await page.evaluate(() => { loadDemo(); S.appts.push({ id: 'real1', clientId: 'c1', serviceId: 's1', placeId: 'p1', kind: 'private', date: today(), time: '09:00', duration: 45, price: 50, cut: 15, cutPct: 30, cost: 0, status: 'scheduled', paid: false, method: 'Cash', notes: '' }); save(); });
+  // the real session's clinic goes to the account with it at once, while the sample data is still on the phone
+  assert.deepEqual(await page.evaluate(() => [localRecords().has('appts:real1'), localRecords().has('places:p1'), !!S.places.find(p => p.id === 'p1').demo]), [true, true, false]);
+  await page.evaluate(() => { clearDemo(); save(); });
   assert.deepEqual(await page.evaluate(() => S.places.map(p => p.id + (p.demo ? ':demo' : ''))), ['own', 'p1']);
   assert.equal(await page.evaluate(() => localRecords().has('places:p1')), true, 'and it reaches the account');
   // the sample clinic, edited by the user, is theirs

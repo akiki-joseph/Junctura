@@ -860,7 +860,10 @@ function saveQuiet(){
   if(saveFailed===ok){saveFailed=!ok;refreshAlerts()}    // the warning stays on screen until a save works again
   scheduleMirror();
 }
-function save(){try{applyPackages()}catch(e){}try{applyInvoices()}catch(e){}saveQuiet();scheduleSync();scheduleCloud()}
+function save(){try{applyPackages()}catch(e){}try{applyInvoices()}catch(e){}ownPlaces();saveQuiet();scheduleSync();scheduleCloud()}
+// The sample clinic (loadDemo) is sample data and is not uploaded. Once a real session is booked there it is the user's own,
+// as when it is edited: it goes to the account together with that session, and removing the sample data keeps it.
+function ownPlaces(){for(const p of S.places||[])if(p.demo&&S.appts.some(a=>!a.demo&&a.placeId===p.id))delete p.demo}
 
 /* ================= helpers ================= */
 /* ================= words on screen (ready for more languages) =================
