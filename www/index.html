@@ -987,6 +987,10 @@ const pkgOwing=a=>{const pk=pkgOf(a);return!!pk&&pk.paid===false};
 const isPaid=a=>!!a.paid&&!pkgOwing(a);
 // what a client still owes for a package that is not paid: its price, less what clinics keep of the sessions already taken from it
 const pkgDebt=pk=>Math.max(0,rMoney((+pk.price||0)-sum(S.appts.filter(a=>a.pkg===pk.id),a=>+a.cut||0)));
+// The amount owed for a package counts what clinics keep only of the sessions already done: where the others take place is
+// not known yet. When its sessions so far were at a clinic that keeps a share, the row says that the figure is before it.
+function pkgClinicNote(pk){const A=S.appts.filter(a=>a.pkg===pk.id),left=+pk.sessions-A.length;
+  return left>0&&A.some(a=>+a.cut>0)?' '+(left===1?"before the clinic's share of the session not yet done":`before the clinic's share of the ${left} sessions not yet done`):''}
 const owedPkgs=cid=>{const out=[];for(const c of S.clients)if((!cid||c.id===cid)&&c.packages)for(const pk of c.packages)if(pk.paid===false){const owed=pkgDebt(pk);if(owed>0)out.push({c,pk,owed})}return out};
 const payBadge=a=>countsIncome(a)?(isPaid(a)?`<span class="badge b-paid">Paid</span>`:a.paid?`<span class="badge b-unpaid">Package unpaid</span>`:`<span class="badge b-unpaid">Unpaid</span>`):'';
 const isNative=()=>!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
@@ -1550,7 +1554,7 @@ function viewMoney(){
   </section></div>
   <section class="card"><div class="card-head"><div><h2 class="h2">Owed to you</h2><div class="muted small">All months · ${money(sum(unpaid,earn)+sum(owedP,x=>x.owed))} in total</div></div></div>
     ${unpaid.length||owedP.length?`<div class="list">${owedP.map(({c,pk,owed})=>`<div class="row" role="button" tabindex="0" data-act="toClient" data-id="${esc(c.id)}"><div class="t">${esc(fmtD(pk.bought,{day:'numeric',month:'short'}))}<small>package</small></div><span class="stripe"></span>
-      <div class="info"><b>${esc(c.name)}</b><span>${esc(pk.name)} · ${money(owed)} · ${pkgUsed(pk)} of ${+pk.sessions} used</span></div><div class="end"><button class="btn sm ok" data-act="pkgPaid" data-id="${esc(c.id)}" data-p="${esc(pk.id)}">${ic('check',14)} Paid</button></div></div>`).join('')}${unpaid.slice(0,40).map(a=>apptRow(a,{showDate:true,right:`<button class="btn sm ok" data-act="quickPaid" data-id="${esc(a.id)}">${ic('check',14)} Paid</button>`})).join('')}</div>`:`<p class="muted" style="margin:0">Nobody owes you anything.</p>`}</section>
+      <div class="info"><b>${esc(c.name)}</b><span>${esc(pk.name)} · ${money(owed)}${pkgClinicNote(pk)} · ${pkgUsed(pk)} of ${+pk.sessions} used</span></div><div class="end"><button class="btn sm ok" data-act="pkgPaid" data-id="${esc(c.id)}" data-p="${esc(pk.id)}">${ic('check',14)} Paid</button></div></div>`).join('')}${unpaid.slice(0,40).map(a=>apptRow(a,{showDate:true,right:`<button class="btn sm ok" data-act="quickPaid" data-id="${esc(a.id)}">${ic('check',14)} Paid</button>`})).join('')}</div>`:`<p class="muted" style="margin:0">Nobody owes you anything.</p>`}</section>
   ${invoicesMoney(m)}
   <section class="card"><div class="card-head"><h2 class="h2">Expenses</h2><button class="btn sm soft" data-act="newExpense">${ic('plus',14)} Add expense</button></div>
     ${exps.length?`<div class="list">${exps.map(e=>`<button class="row" data-act="editExpense" data-id="${esc(e.id)}"><div class="t">${esc(fmtD(e.date,{day:'numeric',month:'short'}))}</div><div class="info"><b>${esc(e.category)}</b><span>${esc(e.note||'')}</span></div><div class="end"><span class="amt neg">−${money(e.amount)}</span></div></button>`).join('')}</div>`:`<p class="muted" style="margin:0">Add rent, equipment and supplies so your profit is real.</p>`}</section>

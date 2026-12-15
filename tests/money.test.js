@@ -90,6 +90,7 @@ test('a package that is not paid is owed, and its sessions are not counted as co
   const owed = await page.textContent('section.card:has(h2:text-is("Owed to you"))');
   assert.match(owed, /All months · \$270 in total/);
   assert.match(owed, /Maya Khoury10 sessions · \$270 · 2 of 10 used/);
+  assert.doesNotMatch(owed, /before the clinic/, 'a package used at no clinic owes its whole price');
   assert.doesNotMatch(owed, /Omar/);
   await page.evaluate(() => go('today'));
   await page.waitForTimeout(300);
@@ -127,6 +128,11 @@ test('a package that is not paid is owed, and its sessions are not counted as co
     save();
   });
   assert.deepEqual(await page.evaluate(() => { const a = S.appts.find(x => x.id === 'b3'); return [a.pkg, a.price, a.cut, clientStats('c2').owed]; }), ['k3', 25, 7.5, 92.5]);
+  // the Money page says that this figure is before the clinic's share of the sessions still to come (CLIN-10)
+  await page.evaluate(() => go('money'));
+  await page.waitForTimeout(400);
+  const owedNow = await page.textContent('section.card:has(h2:text-is("Owed to you"))');
+  assert.match(owedNow, /Omar Saad4 sessions · \$92\.50 before the clinic's share of the 3 sessions not yet done · 1 of 4 used/);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
