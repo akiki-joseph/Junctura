@@ -48,7 +48,9 @@ iPhone (part 6).
 
 **a. Merge.** Open https://github.com/akiki-joseph/Junctura/compare/main...claude/worldwide → **Create pull
 request** → **Merge pull request** → **Confirm merge**. About 5 to 8 minutes later a new build is in
-**Releases**, and the website updates by itself.
+**Releases**, and the website updates by itself. Under **Actions**, **Deploy the server functions** runs at
+this merge and ends green without doing anything (its note says so): it has nothing to deploy with until
+part 4.4 step 4, where you start it by hand.
 
 **b. Update the database.** Do this right after merging.
 1. Open https://github.com/akiki-joseph/Junctura/blob/main/supabase/schema.sql and tap the copy button (two
@@ -380,6 +382,9 @@ Google compares the form with the code inside the app.
 
 The version people see on Google Play and the App Store is the `"version"` line in `package.json`, now
 **1.0.0**. Tell me "make it 1.1.0" when a release deserves a new number; the build number goes up by itself.
+On Google Play the number is yours to choose. On iPhone it is not: **After Apple approves a version, the next
+build must carry a higher version number.** Tell me "make it 1.0.1" before the next merge, or the iPhone
+upload is refused (the run **sign and send to TestFlight** turns red and says so; nothing else is affected).
 
 ---
 
@@ -457,7 +462,9 @@ RevenueCat is the service that tells the app and the server who has paid. Free u
 4. **Put the functions on Supabase.** The first time: Supabase → your avatar → **Account preferences** →
    **Access Tokens** → **Generate new token** → copy it. GitHub → **Settings** → **Secrets and variables** →
    **Actions** → **New repository secret** → name `SUPABASE_ACCESS_TOKEN`. Then GitHub → **Actions** →
-   **Deploy the server functions** → **Run workflow**. (Later changes go up by themselves when you merge.)
+   **Deploy the server functions** → **Run workflow**. (Later changes go up by themselves when you merge.
+   Before this secret exists a merge deploys nothing and the run stays green; started by hand without the
+   secret, it turns red and says the secret is missing.)
    The database must be up to date first (part 1b).
 5. **Check it answers.** RevenueCat → the webhook → **Send test event**: it should show a green "200", which
    means the password matches **and** the function reached the database the way a real purchase will. A red
@@ -664,7 +671,9 @@ Two honest notes:
    to 30 minutes, sometimes longer when GitHub's Macs are busy. A green tick on **sign and send to
    TestFlight** means Apple has the build. If the run turns red without having done anything (GitHub says the
    job "was not acquired by Runner"), no Mac was free: open the run and tap **Re-run jobs**. After this first
-   time, every merge into `main` that changes the app sends a new build by itself.
+   time, every merge into `main` that changes the app sends a new build by itself, once the `appl_` key of
+   step 5 is in the app. Until then those runs stay green with a warning ("checked but not sent to
+   TestFlight") and send nothing; a run you start by hand without the box ticked stops and says why.
 7. **Try it on your iPhone.** App Store Connect → your app → **TestFlight**: the build appears after Apple
    has processed it (5 to 30 minutes; Apple emails you). **Internal Testing** → **+** → make a group → add
    yourself. Install the **TestFlight** app on your iPhone, sign in with your Apple ID, and install Junctura
@@ -768,6 +777,10 @@ Two honest notes:
 9. **Add for Review** → **Submit**, once the physiotherapist has reviewed the clinical content (part 1h).
    Apple usually answers in one to three days. If it rejects, send me the
    whole message; most rejections are answered with a short reply or a small change.
+10. **After the approval: a new number for the next build.** After Apple approves a version, the next build
+    must carry a higher version number. Tell me "make it 1.0.1" before the next merge, or the iPhone upload
+    is refused: Apple closes 1.0.0 the moment it is approved, and every later merge would turn **sign and
+    send to TestFlight** red until the number is raised. Android is not affected.
 
 ---
 

@@ -139,6 +139,98 @@ test('iPhone workflow: unsigned builds always, TestFlight only with the secrets,
   assert.match(apk, /check-16k\.py Junctura\.aab\n/, 'the Play bundle must pass the 16 KB check');
 });
 
+// One step of a workflow, run here as GitHub would run it: its `run:` text goes to bash with the given environment.
+// The steps tried this way take everything they decide on from `env:` (never from ${{ }} inside the script).
+function runStep(file, name, env, cwd) {
+  const lines = read(file).split('\n'), at = lines.findIndex(l => l.trim() === '- name: ' + name);
+  assert.ok(at >= 0, `${file} has the step "${name}"`);
+  const r = lines.findIndex((l, i) => i > at && /^\s+run: \|$/.test(l)), pad = lines[r].match(/^\s*/)[0].length;
+  assert.ok(!lines.slice(at + 1, r).some(l => /^\s+- /.test(l)), 'the run: belongs to this step');
+  const body = [];
+  for (let i = r + 1; i < lines.length && (!lines[i].trim() || lines[i].match(/^\s*/)[0].length > pad); i++) body.push(lines[i].slice(pad + 2));
+  const script = body.join('\n');
+  assert.doesNotMatch(script, /\$\{\{/, 'the step reads GitHub\'s values from env, so it can be tried here');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'step-'));
+  const out = path.join(dir, 'out'), sum = path.join(dir, 'summary');
+  fs.writeFileSync(out, ''); fs.writeFileSync(sum, '');
+  const p = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', script], { encoding: 'utf8', cwd: cwd || ROOT, env: { PATH: process.env.PATH, HOME: dir, GITHUB_OUTPUT: out, GITHUB_STEP_SUMMARY: sum, ...env } });
+  const res = { code: p.status, log: p.stdout + p.stderr, out: fs.readFileSync(out, 'utf8'), summary: fs.readFileSync(sum, 'utf8') };
+  fs.rmSync(dir, { recursive: true, force: true });
+  return res;
+}
+
+// The owner merges on a phone and gets an email for every red run. A run is red only when something is wrong that he
+// can act on, not because a later part of the guide has not been done yet.
+test('a merge before the server token exists deploys nothing and stays green; started by hand it is an error', () => {
+  const f = '.github/workflows/supabase-functions.yml', step = 'Check the access token is there';
+  const push = runStep(f, step, { EVENT: 'push', SUPABASE_ACCESS_TOKEN: '' });
+  assert.equal(push.code, 0, push.log);
+  assert.match(push.log, /::notice::Server functions not deployed yet: add SUPABASE_ACCESS_TOKEN \(docs\/LAUNCH\.md part 4\.4 step 4\)/);
+  assert.match(push.out, /^ready=no$/m);
+  assert.match(push.summary, /Nothing was deployed/);
+  const hand = runStep(f, step, { EVENT: 'workflow_dispatch', SUPABASE_ACCESS_TOKEN: '' });
+  assert.equal(hand.code, 1);
+  assert.match(hand.log, /::error::Add the SUPABASE_ACCESS_TOKEN secret first/);
+  for (const EVENT of ['push', 'workflow_dispatch']) {
+    const ok = runStep(f, step, { EVENT, SUPABASE_ACCESS_TOKEN: 'sbp_x' });
+    assert.equal(ok.code, 0, ok.log);
+    assert.match(ok.out, /^ready=yes$/m);
+    assert.doesNotMatch(ok.log + ok.out + ok.summary, /sbp_x/, 'the token is never printed');
+  }
+  // nothing after the check runs without the token
+  const wf = read(f), after = wf.slice(wf.indexOf('- name: ' + step));
+  const steps = after.split(/\n      - /).slice(1);
+  assert.equal(steps.length, 2);
+  for (const s of steps) assert.match(s, /\n        if: steps\.token\.outputs\.ready == 'yes'\n/, s.split('\n')[0]);
+  assert.match(read('docs/LAUNCH.md').replace(/\s+/g, ' '), /\*\*Deploy the server functions\*\* runs at this merge and ends green without doing anything/);
+});
+
+test('iPhone workflow: a merge without the App Store subscription key is built and checked, not failed; only a run started by hand stops', () => {
+  const f = '.github/workflows/build-ios.yml', step = 'Are the Apple secrets and the iPhone subscription key there?';
+  const secrets = { APPLE_TEAM_ID: 'ABCDE12345', ASC_KEY_ID: 'KEYID', ASC_ISSUER_ID: 'issuer-id', ASC_KEY_P8: 'p8-text' };
+  const none = { APPLE_TEAM_ID: '', ASC_KEY_ID: '', ASC_ISSUER_ID: '', ASC_KEY_P8: '' };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ios-'));
+  fs.mkdirSync(path.join(dir, 'www'));
+  const go = (key, env) => {
+    fs.writeFileSync(path.join(dir, 'www', 'config.js'), read('www/config.js').replace(/revenuecatKeyIos:\s*'[^']*'/, `revenuecatKeyIos: '${key}'`));
+    return runStep(f, step, { WITHOUT_SUBSCRIPTIONS: '', ...env }, dir);
+  };
+  assert.match(read('www/config.js'), /revenuecatKeyIos:\s*'[^']*'/);
+  const main = { EVENT: 'push', REF: 'refs/heads/main' }, hand = { EVENT: 'workflow_dispatch', REF: 'refs/heads/main' };
+  // no secrets: every run only builds
+  let r = go('', { ...none, ...main });
+  assert.equal(r.code, 0, r.log); assert.match(r.out, /^upload=no$/m); assert.match(r.log, /::notice::No Apple secrets yet/);
+  // secrets, no key, a merge to main: built and checked, a warning that says why, nothing red
+  r = go('', { ...secrets, ...main });
+  assert.equal(r.code, 0, r.log); assert.match(r.out, /^upload=no$/m);
+  assert.match(r.log, /::warning::This build was checked but not sent to TestFlight: www\/config\.js has no App Store subscription key yet/);
+  assert.doesNotMatch(r.log, /::error::/);
+  // the Google Play key in the wrong place does not count
+  r = go('goog_abc', { ...secrets, ...main });
+  assert.equal(r.code, 0, r.log); assert.match(r.out, /^upload=no$/m);
+  // secrets, no key, started by hand: stops with the reason, unless the box was ticked
+  r = go('', { ...secrets, ...hand, WITHOUT_SUBSCRIPTIONS: 'false' });
+  assert.equal(r.code, 1); assert.match(r.log, /::error::www\/config\.js has no App Store subscription key/); assert.doesNotMatch(r.out, /upload=yes/);
+  r = go('', { ...secrets, ...hand, WITHOUT_SUBSCRIPTIONS: 'true' });
+  assert.equal(r.code, 0, r.log); assert.match(r.out, /^upload=yes$/m); assert.match(r.log, /::warning::This TestFlight build cannot sell Pro/);
+  // secrets and key: main and a run by hand upload, another branch is only checked
+  for (const env of [main, hand]) { r = go('appl_abc', { ...secrets, ...env }); assert.equal(r.code, 0, r.log); assert.match(r.out, /^upload=yes$/m); }
+  r = go('appl_abc', { ...secrets, EVENT: 'push', REF: 'refs/heads/claude/x' });
+  assert.equal(r.code, 0, r.log); assert.match(r.out, /^upload=no$/m);
+  // one secret missing: nothing is sent, and its name (never a value) is given
+  r = go('appl_abc', { ...secrets, ASC_KEY_P8: '', ...main });
+  assert.equal(r.code, 0, r.log); assert.match(r.out, /^upload=no$/m); assert.match(r.log, /Some Apple secrets are missing: ASC_KEY_P8\./);
+  assert.doesNotMatch(r.log + r.out + r.summary, /ABCDE12345|KEYID|issuer-id|p8-text/, 'no secret value is printed');
+  fs.rmSync(dir, { recursive: true, force: true });
+  // Apple closes a version once it is approved: the upload error and the guide both say the version must be raised
+  const wf = read(f);
+  assert.match(wf, /ITMS-90186\|ITMS-90062\|closed for new build submissions\|previously approved version/);
+  assert.match(wf, /already approved and closed\. Ask for the version to be raised \(package\.json and VERSION in www\/index\.html together/);
+  const guide = read('docs/LAUNCH.md').replace(/\s+/g, ' ');
+  assert.ok((guide.match(/After Apple approves a version, the next build must carry a higher version number/g) || []).length >= 2, 'said with the version paragraph and at the end of part 6');
+  assert.match(guide, /stay green with a warning/);
+});
+
 test('the App Store Connect key is accepted however it was pasted, and nothing else is', () => {
   const script = path.join(ROOT, '.github/scripts/write-asc-key.py');
   const { privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });

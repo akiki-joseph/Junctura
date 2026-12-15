@@ -3,8 +3,9 @@ name: Build Junctura for iPhone
 # The iPhone app is built on one of GitHub's Macs (nobody needs to own one).
 #  build       always: creates the iOS project, builds it for the simulator and for a real iPhone
 #              without signing, and checks that everything Junctura needs is inside.
-#  testflight  only when the four Apple secrets exist (docs/LAUNCH.md part 6), and only for main or
-#              a run started by hand: signs the app with Apple's cloud signing and sends it to TestFlight.
+#  testflight  only when the four Apple secrets exist (docs/LAUNCH.md part 6) and the app carries the App Store
+#              subscription key, and only for main or a run started by hand: signs the app with Apple's cloud
+#              signing and sends it to TestFlight.
 on:
   push:
     branches: [ main, 'claude/**' ]
@@ -59,13 +60,20 @@ jobs:
         run: bash .github/scripts/select-xcode.sh
 
       # Decides whether the second job runs. The secrets' values are never printed.
-      - name: Are the Apple secrets there?
+      # A build for the App Store must be able to sell Pro: Apple rejects an app whose paywall cannot buy. So a
+      # build whose www/config.js has no App Store subscription key is not sent. A merge is then built and checked
+      # only, with a warning (a red run at every merge between part 6 step 4 and the key would say nothing new);
+      # a run started by hand stops with the reason, unless its box was ticked.
+      - name: Are the Apple secrets and the iPhone subscription key there?
         id: apple
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          WITHOUT_SUBSCRIPTIONS: ${{ inputs.without_subscriptions }}
         run: |
           missing=""
           for v in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
@@ -73,9 +81,21 @@ jobs:
           done
           upload=no
           if [ -z "$missing" ]; then
-            if [ "${{ github.ref }}" = "refs/heads/main" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-              upload=yes
-              echo "The Apple secrets are set: this build goes to TestFlight." >> "$GITHUB_STEP_SUMMARY"
+            if [ "$REF" = "refs/heads/main" ] || [ "$EVENT" = "workflow_dispatch" ]; then
+              KEY=$(node -e "global.window={};require('./www/config.js');process.stdout.write(String((window.PD_CONFIG||{}).revenuecatKeyIos||''))")
+              if [[ "$KEY" == appl_* ]]; then
+                upload=yes
+                echo "The Apple secrets are set and the RevenueCat key for the App Store is in www/config.js: this build goes to TestFlight." >> "$GITHUB_STEP_SUMMARY"
+              elif [ "$EVENT" != "workflow_dispatch" ]; then
+                echo "::warning::This build was checked but not sent to TestFlight: www/config.js has no App Store subscription key yet (revenuecatKeyIos, starts with appl_), so it could not sell Pro and Apple would reject it. Expected until docs/LAUNCH.md part 4 is done. To see the app on your own iPhone before that: Actions → Build Junctura for iPhone → Run workflow → tick the box."
+                echo "Built and checked, not sent to TestFlight: the iPhone subscription key (revenuecatKeyIos) is not in www/config.js yet (docs/LAUNCH.md part 4)." >> "$GITHUB_STEP_SUMMARY"
+              elif [ "$WITHOUT_SUBSCRIPTIONS" = "true" ]; then
+                upload=yes
+                echo "::warning::This TestFlight build cannot sell Pro (no revenuecatKeyIos in www/config.js). Fine for a first look on your own iPhone; do not send it to App Store review."
+              else
+                echo "::error::www/config.js has no App Store subscription key (revenuecatKeyIos, starts with appl_), so this build could not sell Pro and Apple would reject it. Do docs/LAUNCH.md part 4 (the App Store products, RevenueCat and the appl_ key) first. To see the app on your own iPhone before that: Actions → Build Junctura for iPhone → Run workflow → tick the box."
+                exit 1
+              fi
             else
               echo "The Apple secrets are set. Builds of this branch are only checked; main, or a run started by hand, goes to TestFlight." >> "$GITHUB_STEP_SUMMARY"
             fi
@@ -85,20 +105,6 @@ jobs:
             echo "::warning::Some Apple secrets are missing:$missing. Nothing is sent to TestFlight until all four are there (GitHub → Settings → Secrets and variables → Actions)."
           fi
           echo "upload=$upload" >> "$GITHUB_OUTPUT"
-
-      # A build for the App Store must be able to sell Pro: Apple rejects an app whose paywall cannot buy.
-      - name: The iPhone subscription key is in the app (TestFlight builds only)
-        if: steps.apple.outputs.upload == 'yes'
-        run: |
-          KEY=$(node -e "global.window={};require('./www/config.js');process.stdout.write(String((window.PD_CONFIG||{}).revenuecatKeyIos||''))")
-          if [[ "$KEY" == appl_* ]]; then
-            echo "The RevenueCat key for the App Store is in www/config.js."
-          elif [ "${{ inputs.without_subscriptions }}" = "true" ]; then
-            echo "::warning::This TestFlight build cannot sell Pro (no revenuecatKeyIos in www/config.js). Fine for a first look on your own iPhone; do not send it to App Store review."
-          else
-            echo "::error::www/config.js has no App Store subscription key (revenuecatKeyIos, starts with appl_), so this build could not sell Pro and Apple would reject it. Do docs/LAUNCH.md part 4 (the App Store products, RevenueCat and the appl_ key) first. To see the app on your own iPhone before that: Actions → Build Junctura for iPhone → Run workflow → tick the box."
-            exit 1
-          fi
 
       - name: Install
         run: npm install
@@ -312,9 +318,17 @@ jobs:
           API_PRIVATE_KEYS_DIR="$RUNNER_TEMP/private_keys" xcrun altool --upload-app --type ios \
             --file "$IPA" --api-key "$ASC_KEY_ID" --api-issuer "$ASC_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/upload.log" \
             || {
-              echo "::error::Apple did not accept the upload. The usual causes: the app does not exist yet in App Store Connect with the bundle ID com.junctura.app (docs/LAUNCH.md part 6 step 3), or this version and build number were already uploaded. The exact reason is in the lines above."
+              # Once Apple has approved a version for sale it takes no more builds with that version number.
+              if grep -qiE 'ITMS-90186|ITMS-90062|closed for new build submissions|previously approved version' "$RUNNER_TEMP/upload.log"; then
+                echo "::error::Apple no longer takes builds numbered $VERSION: that version is already approved and closed. Ask for the version to be raised (package.json and VERSION in www/index.html together, for example \"make it 1.0.1\"), merge that, and the next build goes through."
+              else
+                echo "::error::Apple did not accept the upload. The usual causes: the app does not exist yet in App Store Connect with the bundle ID com.junctura.app (docs/LAUNCH.md part 6 step 3); this version and build number were already uploaded; or version $VERSION is already approved and closed, and the version must be raised first (package.json and VERSION in www/index.html together). The exact reason is in the lines above."
+              fi
               exit 1
             }
+          if grep -qiE 'ITMS-90186|ITMS-90062|closed for new build submissions|previously approved version' "$RUNNER_TEMP/upload.log"; then
+            echo "::error::Apple no longer takes builds numbered $VERSION: that version is already approved and closed. Ask for the version to be raised (package.json and VERSION in www/index.html together, for example \"make it 1.0.1\"), merge that, and the next build goes through."; exit 1
+          fi
           if grep -qiE 'ERROR ITMS|Failed to upload|UPLOAD FAILED' "$RUNNER_TEMP/upload.log"; then
             echo "::error::Apple reported a problem with the upload (see the lines above)."; exit 1
           fi
