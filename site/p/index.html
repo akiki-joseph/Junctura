@@ -33,6 +33,8 @@ body{margin:0;background:var(--bg);color:var(--text);font-family:var(--f-body);f
 body.lock{overflow:hidden}
 [hidden]{display:none!important}
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
+/* the page has no field to type in; if one is ever added it must not be under 16px, or iPhone Safari zooms the page when it is tapped */
+input,textarea,select{font:inherit;font-size:max(16px,1em)}
 a{color:inherit}
 .wrap{max-width:600px;margin:0 auto;padding:0 16px}
 .ic{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -108,6 +110,11 @@ main.wrap{padding-top:18px;padding-bottom:30px}
 .safety{display:flex;gap:12px;align-items:flex-start;background:var(--accent-soft);border-radius:20px;padding:14px 16px;margin:6px 0 14px}
 .safety .ic{color:var(--accent);margin-top:2px}
 .safety p{margin:0;font-size:14.5px}
+/* a lot of pain today: say so plainly, with the way to reach the therapist */
+.feel .hurt{display:flex;gap:10px;align-items:flex-start;background:var(--accent-soft);border-radius:16px;padding:12px 14px;margin:8px 0 12px}
+.feel .hurt .ic{color:var(--accent);margin-top:2px}
+.feel .hurt p{margin:0;color:var(--text);font-size:15px;font-weight:700}
+.feel .btn{margin-bottom:12px}
 .foot{color:var(--muted);font-size:12.5px;text-align:center;padding:8px 0 max(24px,env(safe-area-inset-bottom))}
 .foot b{font-family:var(--f-display);font-weight:600;color:var(--text)}
 .msg{padding:60px 0;text-align:center}
@@ -211,6 +218,8 @@ en:{
   direct:'This program is carried inside the link itself. Junctura cannot confirm who sent it.',
   feelAria:'Pain after today’s exercises',feelH:'How did it feel today?',feelAsk:'Tap your pain during or after the exercises.',sees:'{name} sees it.',seesAny:'Your therapist sees it.',
   thanks:'Thanks.',change:'You can change it today.',painAria:'Pain {n} out of {max}',noPain:'No pain',worst:'Worst pain',
+  painHigh:'That is a lot of pain. Stop the exercises for today and message {name}.',painHighAny:'That is a lot of pain. Stop the exercises for today and message your therapist.',painMsg:'My pain after today’s exercises is {n} out of {max}.',
+  urgent:'For severe pain that does not ease with rest, chest pain or trouble breathing, get urgent medical care.',
   made:'Made with {b}',updated:'updated {date}',
   session:'Exercise session',close:'Close',prev:'Previous exercise',next:'Next exercise',pause:'Pause',play:'Play',voice:'Count out loud',
   setDone:'Set done',setOf:'Set {a} of {b}',repOf:'Rep {a} of {b}',partOf:'{a} of {b}',holdFor:'Hold for',repsWord:'Reps',
@@ -239,6 +248,8 @@ fr:{
   direct:'Ce programme est contenu dans le lien lui-même. Junctura ne peut pas confirmer qui l’a envoyé.',
   feelAria:'Douleur après les exercices du jour',feelH:'Comment cela s’est-il passé aujourd’hui ?',feelAsk:'Indiquez votre douleur pendant ou après les exercices.',sees:'{name} verra votre réponse.',seesAny:'Votre thérapeute verra votre réponse.',
   thanks:'Merci.',change:'Vous pouvez la modifier aujourd’hui.',painAria:'Douleur {n} sur {max}',noPain:'Aucune douleur',worst:'Douleur maximale',
+  painHigh:'C’est une douleur importante. Arrêtez les exercices pour aujourd’hui et écrivez à {name}.',painHighAny:'C’est une douleur importante. Arrêtez les exercices pour aujourd’hui et écrivez à votre thérapeute.',painMsg:'Ma douleur après les exercices d’aujourd’hui est de {n} sur {max}.',
+  urgent:'En cas de douleur intense qui ne cède pas au repos, de douleur dans la poitrine ou de difficulté à respirer, consultez en urgence.',
   made:'Créé avec {b}',updated:'mis à jour le {date}',
   session:'Séance d’exercices',close:'Fermer',prev:'Exercice précédent',next:'Exercice suivant',pause:'Pause',play:'Reprendre',voice:'Compter à voix haute',
   setDone:'Série terminée',setOf:'Série {a} sur {b}',repOf:'Répétition {a} sur {b}',partOf:'{a} sur {b}',holdFor:'Tenez',repsWord:'Répétitions',
@@ -267,6 +278,8 @@ es:{
   direct:'Este programa va dentro del propio enlace. Junctura no puede confirmar quién lo envió.',
   feelAria:'Dolor después de los ejercicios de hoy',feelH:'¿Cómo le ha ido hoy?',feelAsk:'Indique su dolor durante o después de los ejercicios.',sees:'{name} verá su respuesta.',seesAny:'Su terapeuta verá su respuesta.',
   thanks:'Gracias.',change:'Puede cambiarla hoy.',painAria:'Dolor {n} de {max}',noPain:'Sin dolor',worst:'El peor dolor',
+  painHigh:'Es mucho dolor. Deje los ejercicios por hoy y escriba a {name}.',painHighAny:'Es mucho dolor. Deje los ejercicios por hoy y escriba a su terapeuta.',painMsg:'Mi dolor después de los ejercicios de hoy es de {n} sobre {max}.',
+  urgent:'Si tiene un dolor intenso que no cede con el reposo, dolor en el pecho o dificultad para respirar, busque atención médica urgente.',
   made:'Hecho con {b}',updated:'actualizado el {date}',
   session:'Sesión de ejercicios',close:'Cerrar',prev:'Ejercicio anterior',next:'Ejercicio siguiente',pause:'Pausa',play:'Reanudar',voice:'Contar en voz alta',
   setDone:'Serie hecha',setOf:'Serie {a} de {b}',repOf:'Repetición {a} de {b}',partOf:'{a} de {b}',holdFor:'Mantenga',repsWord:'Repeticiones',
@@ -295,6 +308,8 @@ de:{
   direct:'Dieses Programm steckt im Link selbst. Junctura kann nicht bestätigen, von wem es stammt.',
   feelAria:'Schmerz nach den heutigen Übungen',feelH:'Wie ging es Ihnen heute dabei?',feelAsk:'Tippen Sie an, wie stark Ihr Schmerz während oder nach den Übungen war.',sees:'{name} sieht Ihre Angabe.',seesAny:'Ihre Praxis sieht Ihre Angabe.',
   thanks:'Danke.',change:'Sie können sie heute noch ändern.',painAria:'Schmerz {n} von {max}',noPain:'Kein Schmerz',worst:'Stärkster Schmerz',
+  painHigh:'Das sind starke Schmerzen. Hören Sie für heute mit den Übungen auf und schreiben Sie {name}.',painHighAny:'Das sind starke Schmerzen. Hören Sie für heute mit den Übungen auf und schreiben Sie Ihrer Praxis.',painMsg:'Mein Schmerz nach den heutigen Übungen liegt bei {n} von {max}.',
+  urgent:'Bei starken Schmerzen, die in Ruhe nicht nachlassen, bei Brustschmerzen oder Atemnot suchen Sie sofort ärztliche Hilfe.',
   made:'Erstellt mit {b}',updated:'aktualisiert am {date}',
   session:'Übungseinheit',close:'Schließen',prev:'Vorherige Übung',next:'Nächste Übung',pause:'Pause',play:'Fortsetzen',voice:'Laut mitzählen',
   setDone:'Satz fertig',setOf:'Satz {a} von {b}',repOf:'Wiederholung {a} von {b}',partOf:'{a} von {b}',holdFor:'Halten',repsWord:'Wiederholungen',
@@ -323,6 +338,8 @@ pt:{
   direct:'Este programa está dentro do próprio link. A Junctura não pode confirmar quem o enviou.',
   feelAria:'Dor após os exercícios de hoje',feelH:'Como foi hoje?',feelAsk:'Indique sua dor durante ou depois dos exercícios.',sees:'{name} verá sua resposta.',seesAny:'Seu terapeuta verá sua resposta.',
   thanks:'Resposta registrada.',change:'É possível alterá-la hoje.',painAria:'Dor {n} de {max}',noPain:'Sem dor',worst:'Pior dor',
+  painHigh:'É muita dor. Pare os exercícios por hoje e envie uma mensagem para {name}.',painHighAny:'É muita dor. Pare os exercícios por hoje e envie uma mensagem ao seu terapeuta.',painMsg:'Minha dor depois dos exercícios de hoje é {n} de {max}.',
+  urgent:'Em caso de dor forte que não alivia com o repouso, dor no peito ou dificuldade para respirar, procure atendimento médico de urgência.',
   made:'Feito com {b}',updated:'atualizado em {date}',
   session:'Sessão de exercícios',close:'Fechar',prev:'Exercício anterior',next:'Próximo exercício',pause:'Pausar',play:'Continuar',voice:'Contar em voz alta',
   setDone:'Série feita',setOf:'Série {a} de {b}',repOf:'Repetição {a} de {b}',partOf:'{a} de {b}',holdFor:'Mantenha',repsWord:'Repetições',
@@ -351,6 +368,8 @@ ar:{
   direct:'هذا البرنامج موجود داخل الرابط نفسه. لا يمكن لـ Junctura التأكد من هوية مرسله.',
   feelAria:'الألم بعد تمارين اليوم',feelH:'كيف كان شعورك اليوم؟',feelAsk:'حدّد مقدار الألم أثناء التمارين أو بعدها.',sees:'سيطّلع {name} على إجابتك.',seesAny:'سيطّلع معالجك على إجابتك.',
   thanks:'شكرًا.',change:'يمكنك تغييرها اليوم.',painAria:'الألم {n} من {max}',noPain:'لا ألم',worst:'أشد ألم',
+  painHigh:'هذا ألم شديد. أوقف التمارين لهذا اليوم وراسل {name}.',painHighAny:'هذا ألم شديد. أوقف التمارين لهذا اليوم وراسل معالجك.',painMsg:'ألمي بعد تمارين اليوم {n} من {max}.',
+  urgent:'إذا شعرت بألم شديد لا يخف مع الراحة، أو بألم في الصدر أو صعوبة في التنفس، فاطلب رعاية طبية عاجلة.',
   made:'أُعدّ باستخدام {b}',updated:'آخر تحديث {date}',
   session:'جلسة التمارين',close:'إغلاق',prev:'التمرين السابق',next:'التمرين التالي',pause:'إيقاف مؤقت',play:'متابعة',voice:'العدّ بصوت مسموع',
   setDone:'انتهت المجموعة',setOf:'المجموعة {a} من {b}',repOf:'التكرار {a} من {b}',partOf:'{a} من {b}',holdFor:'اثبت لمدة',repsWord:'التكرارات',
@@ -544,8 +563,8 @@ function render(){
     ${P.note?`<div class="note">${ic('info')}<p dir="auto">${esc(P.note)}</p></div>`:''}
     ${ITEMS.map((x,i)=>card(x,i)).join('')}
     <div id="feel"></div>
-    <div class="safety">${ic('warn')}<p>${esc(tell?t('safetyTell',{name:tell}):t('safety'))}</p></div>
-    ${P.tel?`<a class="btn block" href="https://wa.me/${P.tel.replace(/\D/g,'')}" target="_blank" rel="noopener noreferrer">${ic('chat')} ${esc(tell?t('message',{name:tell}):t('messageAny'))}</a>`:''}
+    <div class="safety">${ic('warn')}<p>${esc((tell?t('safetyTell',{name:tell}):t('safety'))+' '+t('urgent'))}</p></div>
+    ${P.tel?`<a class="btn block" href="${waLink()}" target="_blank" rel="noopener noreferrer">${ic('chat')} ${esc(tell?t('message',{name:tell}):t('messageAny'))}</a>`:''}
   </main>
   <div class="foot wrap">${tb('made','b','Junctura')}${at?` · ${esc(t('updated',{date:dateText(at,{day:'numeric',month:'short'})}))}`:''}</div>`;
   $('#go').onclick=()=>workout(firstUndone());
@@ -583,12 +602,21 @@ function firstUndone(){const s=doneToday();for(let i=0;i<ITEMS.length;i++)if(!s.
 const feelColor=n=>n<=3?'#0fb37f':n<=6?'#e3a008':'#e5484d';
 // the rating reaches the therapist only through a cloud link
 const seesText=()=>TOKEN?(first(P.by)?t('sees',{name:first(P.by)}):t('seesAny')):'';
+// From this rating up the page stops thanking and says to stop for today and reach the therapist.
+// The same number as the app, which shows such a rating on the therapist's Today (PAIN_HIGH in www/index.html).
+const PAIN_HIGH=7;
+// the therapist's WhatsApp, with a first line already written when there is one. P.tel is empty unless the
+// program came from the cloud: a link that carries its own program never gets a way to message a number.
+const waLink=text=>P.tel?`https://wa.me/${P.tel.replace(/\D/g,'')}${text?'?text='+encodeURIComponent(text):''}`:'';
 function paintFeel(){
   const box=$('#feel');if(!box)return;
   if(!doneToday().size){box.innerHTML='';return}
-  const v=FEEL[dayKey()];
-  box.innerHTML=`<section class="feel" aria-label="${esc(t('feelAria'))}"><h2>${esc(t('feelH'))}</h2>
-    <p>${esc((v==null?[t('feelAsk'),seesText()]:[t('thanks'),seesText(),t('change')]).filter(Boolean).join(' '))}</p>
+  const v=FEEL[dayKey()],high=v!=null&&v>=PAIN_HIGH,tell=first(P.by);
+  box.innerHTML=`<section class="feel${high?' high':''}" aria-label="${esc(t('feelAria'))}"><h2>${esc(t('feelH'))}</h2>
+    ${high?`<div class="hurt" role="alert">${ic('warn')}<p>${esc(tell?t('painHigh',{name:tell}):t('painHighAny'))}</p></div>
+    ${P.tel?`<a class="btn primary block" data-hurt href="${esc(waLink(t('painMsg',{n:v,max:10})))}" target="_blank" rel="noopener noreferrer">${ic('chat')} ${esc(tell?t('message',{name:tell}):t('messageAny'))}</a>`:''}
+    <p>${esc(t('change'))}</p>`
+    :`<p>${esc((v==null?[t('feelAsk'),seesText()]:[t('thanks'),seesText(),t('change')]).filter(Boolean).join(' '))}</p>`}
     <div class="scale">${[0,1,2,3,4,5,6,7,8,9,10].map(n=>`<button data-feel="${n}" class="${v===n?'on':''}" style="--c:${feelColor(n)}" aria-label="${esc(t('painAria',{n,max:10}))}" aria-pressed="${v===n}">${nf(n)}</button>`).join('')}</div>
     <div class="scale-ends"><span>${esc(t('noPain'))}</span><span>${esc(t('worst'))}</span></div></section>`;
   box.querySelectorAll('[data-feel]').forEach(b=>b.onclick=()=>rateDay(+b.dataset.feel));

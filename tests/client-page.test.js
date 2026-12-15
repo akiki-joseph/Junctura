@@ -437,3 +437,123 @@ test('a link or a program the page cannot trust: nothing runs, nothing breaks, n
   assert.deepEqual(ok.errors, []);
   await ok.ctx.close();
 });
+
+// ---------- a lot of pain: stop for today and reach the therapist ----------
+const hurtOf = page => page.evaluate(() => { const q = s => document.querySelector(s), a = q('#feel a[data-hurt]');
+  return { hurt: q('#feel .hurt') ? q('#feel .hurt').textContent.trim() : '', feel: q('#feel') ? q('#feel').textContent.replace(/\s+/g, ' ').trim() : '',
+    href: a ? a.getAttribute('href') : '', label: a ? a.textContent.trim() : '', rel: a ? a.getAttribute('rel') : '', links: document.querySelectorAll('a[href]').length }; });
+const rate = async (page, n) => { await page.click(`#feel [data-feel="${n}"]`); await page.waitForTimeout(150); return hurtOf(page); };
+
+test('a pain rating of 7 or more: the page says to stop for today and message the therapist, and never offers a number that came with the link', async () => {
+  const n = num('bridge'), items = [{ n, d: '3 × 12' }];
+  const ok = await client(program(items), { cloud: true });
+  assert.match(await ok.page.textContent('.safety'), /Stop any exercise that causes sharp pain.*and tell Karim\..*For severe pain that does not ease with rest, chest pain or trouble breathing, get urgent medical care\./s);
+  await ok.page.click('.card[data-i="0"] .mark');
+  await ok.page.waitForTimeout(200);
+  // up to 6: the usual thanks
+  let s = await rate(ok.page, 6);
+  assert.equal(s.hurt, ''); assert.equal(s.href, ''); assert.match(s.feel, /Thanks\. Karim sees it\. You can change it today\./);
+  assert.equal(s.links, 1, 'only the usual message button at the foot');
+  // 7, the number the app uses too: no thanks; stop, and message, with the button right there
+  s = await rate(ok.page, 7);
+  assert.equal(s.hurt, 'That is a lot of pain. Stop the exercises for today and message Karim.');
+  assert.doesNotMatch(s.feel, /Thanks/); assert.match(s.feel, /You can change it today\./);
+  assert.equal(s.label, 'Message Karim'); assert.equal(s.rel, 'noopener noreferrer');
+  assert.equal(s.href, 'https://wa.me/96170123456?text=' + encodeURIComponent('My pain after today’s exercises is 7 out of 10.'));
+  assert.equal(await ok.page.getAttribute('#feel .hurt', 'role'), 'alert', 'a screen reader says it when it appears');
+  assert.equal(await ok.page.getAttribute('#feel [data-feel="7"]', 'aria-pressed'), 'true');
+  s = await rate(ok.page, 10);
+  assert.match(decodeURIComponent(s.href), /is 10 out of 10\.$/);
+  assert.equal(ok.rpc.filter(x => x === 'rate_program_day').length, 3, 'the rating still goes to the therapist');
+  // a slip of the finger can be put right
+  s = await rate(ok.page, 2);
+  assert.equal(s.hurt, ''); assert.equal(s.href, ''); assert.match(s.feel, /Thanks\./); assert.equal(s.links, 1);
+  // nothing sticks out on a small phone
+  await rate(ok.page, 9);
+  await ok.page.setViewportSize({ width: 320, height: 640 });
+  assert.ok(await ok.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('#feel a[data-hurt]').getBoundingClientRect().right <= innerWidth));
+  // the rating is kept: the same words when the page is opened again
+  await ok.page.reload(); await ok.page.waitForTimeout(700);
+  assert.match((await hurtOf(ok.page)).hurt, /That is a lot of pain/);
+  assert.deepEqual(ok.errors, []);
+  await ok.ctx.close();
+
+  // a rating given on another phone arrives with the program
+  const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const seen = await client(program(items, { done: { [today]: [0] }, feedback: { [today]: 8 } }), { cloud: true });
+  assert.match((await hurtOf(seen.page)).hurt, /That is a lot of pain/);
+  await seen.ctx.close();
+
+  // a therapist with no phone number on the page: the words, no button. No name: "your therapist"
+  const noTel = await client(program(items, { tel: '' }), { cloud: true });
+  await noTel.page.click('.card[data-i="0"] .mark'); await noTel.page.waitForTimeout(200);
+  s = await rate(noTel.page, 8);
+  assert.equal(s.hurt, 'That is a lot of pain. Stop the exercises for today and message Karim.'); assert.equal(s.links, 0);
+  await noTel.ctx.close();
+  const noName = await client(program(items, { by: '' }), { cloud: true });
+  await noName.page.click('.card[data-i="0"] .mark'); await noName.page.waitForTimeout(200);
+  s = await rate(noName.page, 8);
+  assert.equal(s.hurt, 'That is a lot of pain. Stop the exercises for today and message your therapist.'); assert.equal(s.label, 'Message your therapist');
+  await noName.ctx.close();
+
+  // a link that carries its own program: the warning is shown, but no number that came with the link can be messaged
+  const direct = await client(program(items, { tel: '96170123456' }));
+  await direct.page.click('.card[data-i="0"] .mark'); await direct.page.waitForTimeout(200);
+  s = await rate(direct.page, 9);
+  assert.match(s.hurt, /That is a lot of pain\. Stop the exercises for today/);
+  assert.equal(s.href, ''); assert.equal(s.links, 0, 'no link of any kind on such a page');
+  assert.equal(await direct.page.evaluate(() => document.querySelector('#app').innerHTML.includes('wa.me')), false);
+  assert.deepEqual(direct.rpc, [], 'and the rating is sent nowhere');
+  assert.deepEqual(direct.errors, []);
+  await direct.ctx.close();
+});
+
+test('a lot of pain, in the six languages; Arabic right to left', async () => {
+  const n = num('bridge');
+  const want = {
+    fr: { hurt: 'C’est une douleur importante. Arrêtez les exercices pour aujourd’hui et écrivez à Karim.', msg: /^Ma douleur après les exercices d’aujourd’hui est de 8 sur 10\.$/, urgent: /consultez en urgence\.$/, label: 'Écrire à Karim' },
+    es: { hurt: 'Es mucho dolor. Deje los ejercicios por hoy y escriba a Karim.', msg: /^Mi dolor después de los ejercicios de hoy es de 8 sobre 10\.$/, urgent: /busque atención médica urgente\.$/, label: 'Escribir a Karim' },
+    de: { hurt: 'Das sind starke Schmerzen. Hören Sie für heute mit den Übungen auf und schreiben Sie Karim.', msg: /^Mein Schmerz nach den heutigen Übungen liegt bei 8 von 10\.$/, urgent: /suchen Sie sofort ärztliche Hilfe\.$/, label: 'Nachricht an Karim' },
+    pt: { hurt: 'É muita dor. Pare os exercícios por hoje e envie uma mensagem para Karim.', msg: /^Minha dor depois dos exercícios de hoje é 8 de 10\.$/, urgent: /procure atendimento médico de urgência\.$/, label: 'Enviar mensagem para Karim' },
+    ar: { hurt: 'هذا ألم شديد. أوقف التمارين لهذا اليوم وراسل Karim.', msg: /^ألمي بعد تمارين اليوم 8 من 10\.$/, urgent: /فاطلب رعاية طبية عاجلة\.$/, label: 'مراسلة Karim' },
+  };
+  for (const lang of Object.keys(want)) {
+    const w = want[lang];
+    const { ctx, page, errors } = await client(program([{ n, d: '3 × 12' }], { lang }), { cloud: true });
+    await page.click('.card[data-i="0"] .mark'); await page.waitForTimeout(200);
+    const s = await rate(page, 8);
+    assert.equal(s.hurt, w.hurt, lang); assert.equal(s.label, w.label, lang);
+    assert.match(decodeURIComponent(s.href.split('?text=')[1]), w.msg, lang);
+    assert.match((await page.textContent('.safety')).trim(), w.urgent, lang);
+    const words = s.feel + ' ' + await page.textContent('.safety') + ' ' + decodeURIComponent(s.href);
+    for (const e of ['a lot of pain', 'Stop the', 'Stop any', 'message', 'Message', 'therapist', 'urgent medical', 'My pain', 'out of', 'Thanks', 'You can']) assert.ok(!words.includes(e), `${lang}: "${e}" is still in English`);
+    assert.ok(!/\{\w+\}/.test(words), `${lang}: an unfilled placeholder is showing`);
+    if (lang === 'ar') {
+      const box = await page.evaluate(() => { const r = s => document.querySelector(s).getBoundingClientRect(); return { dir: getComputedStyle(document.querySelector('#feel .hurt')).direction, icon: r('#feel .hurt .ic').left, text: r('#feel .hurt p').right, scroll: document.documentElement.scrollWidth - innerWidth }; });
+      assert.equal(box.dir, 'rtl'); assert.ok(box.icon >= box.text, 'the warning sign sits at the right, before the words'); assert.ok(box.scroll <= 0);
+    }
+    assert.deepEqual(errors, [], lang);
+    await ctx.close();
+  }
+  // every language has every key the English page has (a missing one would show English words)
+  const src = fs.readFileSync(path.join(SITE, 'p', 'index.html'), 'utf8');
+  for (const key of ['painHigh', 'painHighAny', 'painMsg', 'urgent']) assert.equal(src.split(`${key}:'`).length - 1, 6, `${key} is not in all six languages`);
+});
+
+test('iPhone Safari does not zoom the page: it has no field to type in, and one added later could not be under 16px', async () => {
+  const n = num('bridge');
+  const { ctx, page, errors } = await client(program([{ n, d: '3 × 12' }, { n, d: '2 × 10' }]), { cloud: true });
+  const fields = () => page.evaluate(() => [...document.querySelectorAll('input, textarea, select, [contenteditable]')].map(e => e.tagName + ' ' + getComputedStyle(e).fontSize));
+  assert.deepEqual(await fields(), [], 'the page of exercises');
+  await page.click('.card[data-i="0"] .mark'); await page.waitForTimeout(200);
+  await page.click('#feel [data-feel="8"]'); await page.waitForTimeout(150);
+  assert.deepEqual(await fields(), [], 'with the pain card');
+  await page.click('#go'); await page.waitForTimeout(300);
+  assert.deepEqual(await fields(), [], 'the guided session');
+  // the smallest text on the page is well under 16px, so a field would inherit that without the rule
+  const sizes = await page.evaluate(() => ['input', 'textarea', 'select'].map(tag => { const e = document.createElement(tag); document.querySelector('.foot').appendChild(e); const px = parseFloat(getComputedStyle(e).fontSize); e.remove(); return px; }));
+  assert.ok(sizes.every(px => px >= 16), 'a field would be ' + sizes.join(', ') + 'px');
+  assert.ok(await page.evaluate(() => /width=device-width/.test(document.querySelector('meta[name=viewport]').content) && !/user-scalable|maximum-scale/.test(document.querySelector('meta[name=viewport]').content)), 'and the client can still pinch to zoom');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
