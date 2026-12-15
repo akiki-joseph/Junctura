@@ -351,3 +351,60 @@ test('invoices sync with the account, old data and backups without them load, an
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+// where each piece of text sits on its line: nothing may be printed over anything else, or outside the margins
+const boxes = seen => seen.map(s => ({ ...s, x0: s.al === 'right' ? s.x - s.w : s.al === 'center' ? s.x - s.w / 2 : s.x, x1: s.al === 'right' ? s.x : s.al === 'center' ? s.x + s.w / 2 : s.x + s.w }));
+const clean = (seen, name) => {
+  const B = boxes(seen), M = 84, W = 1240;
+  for (const b of B) assert.ok(b.x0 >= M - 2 && b.x1 <= W - M + 2, `${name}: "${b.t}" runs from ${Math.round(b.x0)} to ${Math.round(b.x1)}, outside the margins`);
+  for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) { const a = B[i], b = B[j];
+    if (a.p === b.p && Math.abs(a.y - b.y) < 20) assert.ok(a.x1 <= b.x0 + 1 || b.x1 <= a.x0 + 1, `${name}: "${a.t}" and "${b.t}" are printed over each other`); }
+};
+
+test('long amounts and long names: the total never prints over its label, and a long name or "To" line wraps instead of running over the date', async () => {
+  const { page, errors, ctx } = await openApp();
+  await begin(page);
+  // an invoice with a balance due, in currencies whose ordinary amounts are long
+  const invoice = (code, country, sign, price) => drawn(page, `async () => {
+    S.settings.currencyCode = ${JSON.stringify(code)}; S.settings.country = ${JSON.stringify(country)}; if (${JSON.stringify(sign)}) S.settings.currency = ${JSON.stringify(sign)};
+    S.appts = S.appts.filter(a => a.clientId !== 'c1');
+    for (let i = 0; i < 5; i++) S.appts.push({ id: 'x' + i, clientId: 'c1', serviceId: 's1', placeId: 'own', kind: 'private', date: addDays(today(), -i - 1), time: '10:00', duration: 45, price: ${price}, cut: 0, cutPct: 0, cost: 0, status: 'done', paid: i < 2, method: 'Cash', notes: '' });
+    return renderDoc(invDoc(invDraft(getClient('c1'), S.appts.filter(a => a.clientId === 'c1'))));
+  }`);
+  for (const [code, country, sign, price, label] of [['IDR', 'ID', '', 350000, 'Total (IDR)'], ['LBP', 'LB', '', 2700000, 'Total (LBP)'], ['KRW', 'KR', '', 80000, 'Total (KRW)'], ['', 'LB', 'L.L.', 2700000, 'Total']]) {
+    const r = await invoice(code, country, sign, price);
+    const total = r.seen.find(s => s.t === label), due = r.seen.find(s => s.t === 'Balance due'), paid = r.seen.find(s => s.t === 'Paid');
+    assert.ok(total && due && paid, label);
+    assert.ok(total.x === due.x && due.x === paid.x, 'the labels stay in one column');
+    assert.ok(total.x <= 1240 - 84 - 330, 'never further right than they always were');
+    clean(r.seen, code || sign);
+  }
+  // amounts of ordinary length: the labels are where they always were
+  let r = await invoice('', 'LB', '$', 30);
+  assert.deepEqual(['Total', 'Paid', 'Balance due'].map(t => r.seen.find(s => s.t === t).x), [826, 826, 826]);
+  assert.deepEqual(['BILLED TO', 'Maya Khoury', 'PHONE'].map(t => { const s = r.seen.find(s => s.t === t); return [s.x, s.y]; }), [[84, 270], [294, 270], [84, 310]], 'and the lines under the header band too');
+  clean(r.seen, 'USD');
+  const pages = r.count;
+
+  // a letter addressed to a department of a hospital
+  const to = 'Dr. Rossi, orthopaedic surgery department, Hôtel-Dieu de France University Hospital, Beirut';
+  const letter = (to, re) => drawn(page, `async () => renderDoc({ title: 'PROGRESS', number: 'Report', left: [['TO', ${JSON.stringify(to)}], ['RE', ${JSON.stringify(re)}]], right: [['DATE', '14 Dec 2026']], blocks: [{ h: 'Patient' }, { kv: [['Name', 'Maya Khoury']] }], sign: true })`);
+  r = await letter(to, 'Maya Khoury');
+  clean(r.seen, 'letter');
+  const lines = r.seen.filter(s => s.x === 294 && s.y >= 270 && s.y < 420), re = r.seen.find(s => s.t === 'RE'), patient = r.seen.find(s => s.t === 'PATIENT');
+  assert.ok(lines.length >= 3, 'the "To" line continues on the next line');
+  assert.equal(lines.filter(s => s.t !== 'Maya Khoury').map(s => s.t).join(' '), to, 'every word of it is there');
+  assert.ok(re.y > Math.max(...lines.filter(s => s.t !== 'Maya Khoury').map(s => s.y)), 'and "RE" comes after it');
+  assert.ok(patient.y > re.y + 40, 'the rest of the letter moves down');
+  // a very long name, and one long word without spaces
+  r = await letter('To whom it may concern', 'Maria del Carmen Fernández de la Vega Sanz y Rodríguez de Mendoza-Albuquerque');
+  clean(r.seen, 'long name');
+  r = await letter('X'.repeat(90), 'Maya Khoury');
+  clean(r.seen, 'one long word');
+  // a short one is drawn exactly as before: one line each, 40 apart
+  r = await letter('Dr. Rossi', 'Maya Khoury');
+  assert.deepEqual(['TO', 'Dr. Rossi', 'RE', 'Maya Khoury', 'DATE', '14 Dec 2026', 'PATIENT'].map(t => { const s = r.seen.find(s => s.t === t); return [s.x, s.y]; }), [[84, 270], [294, 270], [84, 310], [294, 310], [826, 270], [1156, 270], [84, 400]]);
+  assert.ok(pages >= 1);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

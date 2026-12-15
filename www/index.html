@@ -3434,8 +3434,13 @@ async function renderDoc(d){
   // The page is built from units: pieces that are never split across two pages (a table row, one line of a paragraph).
   // h is how far a unit moves the pen down; keep ties a unit to the one after it (a heading to its first line).
   const U=[],unit=(h,draw,keep)=>U.push({h,draw,keep:!!keep}),CW=W-2*M;
-  const L=d.left||[],R=d.right||[],rows=Math.max(L.length,R.length);
-  if(rows)unit(rows*40+30,y=>{L.forEach((r,i)=>{T(r[0],M,y+i*40,F(20,700),MUT);T(r[1],M+210,y+i*40,F(24,600))});R.forEach((r,i)=>{T(r[0],W-M-330,y+i*40,F(20,700),MUT);T(r[1],W-M,y+i*40,F(24,600),INK,'right')})});
+  const mw=(t,font)=>{t=String(t??'');x.font=docFont(font,t);return x.measureText(t).width};
+  // The lines under the header band: labels and values on the left (billed to, to, re), date and the like on the right. A
+  // value too long for its column (a long name, "Dr. …, department, hospital, city") continues on the next line instead of
+  // running over the right column and off the page. A value that fits is drawn as it always was, one line of 40.
+  const L=d.left||[],R=d.right||[],LW=(R.length?W-M-330-24:W-M)-(M+210);
+  const Ll=L.map(r=>mw(r[1],F(24,600))<=LW?[r[1]]:wrap(r[1],F(24,600),LW)),Lh=Ll.map(l=>Math.max(40,l.length*32+8));
+  if(L.length||R.length)unit(Math.max(sum(Lh,h=>h),R.length*40)+30,y=>{let yy=y;L.forEach((r,i)=>{T(r[0],M,yy,F(20,700),MUT);Ll[i].forEach((l,j)=>T(l,M+210,yy+j*32,F(24,600)));yy+=Lh[i]});R.forEach((r,i)=>{T(r[0],W-M-330,y+i*40,F(20,700),MUT);T(r[1],W-M,y+i*40,F(24,600),INK,'right')})});
   for(const b of d.blocks||[]){
     if(b.h)unit(70,y=>{T(b.h.toUpperCase(),M,y+20,F(19,800),ACC,'left',CW);rect(LINE,M,y+34,CW,2)},true);
     if(b.b)wrap(b.b,F(24,700),CW).forEach((l,i)=>unit(i?36:46,y=>T(l,M,y+(i?0:10),F(24,700),INK,'left',CW),true));
@@ -3443,8 +3448,11 @@ async function renderDoc(d){
       unit(56,y=>{T(cols[0],M,y,F(19,700),MUT);T(cols[1],M+c1,y,F(19,700),MUT);T(cols[2],W-M,y,F(19,700),MUT,'right');rect(LINE,M,y+16,CW,2)},true);
       for(const r of b.table.rows){const lines=wrap(r[1],F(24),cw),first=wrap(r[0],F(24),c1-16),h=Math.max(1,lines.length,first.length)*32+16;
         unit(h,y=>{first.forEach((l,i)=>T(l,M,y+i*32,F(24)));lines.forEach((l,i)=>T(l,M+c1,y+i*32,F(24),INK,'left',cw));T(r[2],W-M,y,F(24,600),INK,'right');rect('#eef1f6',M,y+h-30,CW,1)})}
-      const tot=b.table.totals||[];
-      if(tot.length)unit(sum(tot,t=>8+(t[2]?48:36)),y=>{for(const t of tot){y+=8;T(t[0],W-M-330,y,F(t[2]?28:22,t[2]?800:600),t[2]?INK:MUT);T(t[1],W-M,y,F(t[2]?32:24,t[2]?800:600),t[2]?INK:MUT,'right');y+=t[2]?48:36}})}
+      // The labels of the totals stand in one column, 330 from the right edge as always. Where an amount is long (rupiah,
+      // Lebanese pounds, won) and would be printed over its label, the whole column of labels moves left to make room.
+      const tot=b.table.totals||[],tf=t=>[F(t[2]?28:22,t[2]?800:600),F(t[2]?32:24,t[2]?800:600)];
+      const lx=Math.max(M,Math.min(W-M-330,...tot.map(t=>W-M-mw(t[1],tf(t)[1])-24-mw(t[0],tf(t)[0]))));
+      if(tot.length)unit(sum(tot,t=>8+(t[2]?48:36)),y=>{for(const t of tot){y+=8;T(t[0],lx,y,tf(t)[0],t[2]?INK:MUT);T(t[1],W-M,y,tf(t)[1],t[2]?INK:MUT,'right');y+=t[2]?48:36}})}
     if(b.im&&b.im.width){const w=Math.min(380,b.im.width),h=w*b.im.height/b.im.width;unit(h+16,y=>{if(on)x.drawImage(b.im,M,y-10,w,h)})}
     if(b.chart){const k=.72,fw=200*k,fh=420*k;unit(18+fh+64,y=>b.chart.forEach((e,i)=>{const X0=M+i*(2*fw+90);T(e.t,X0,y,F(22,700));['f','b'].forEach((v,j)=>{const X=X0+j*(fw+16);if(on)drawBody(x,e.map,v,X,y+18,k);T(v==='f'?'Front':'Back',X+fw/2,y+18+fh+26,F(19),MUT,'center')})}))}
     if(b.p){const lines=wrap(b.p,F(25),CW);lines.forEach((l,i)=>unit(36+(i===lines.length-1?8:0),y=>T(l,M,y,F(25),INK,'left',CW)))}
