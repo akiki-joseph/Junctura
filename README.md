@@ -8,7 +8,7 @@ GitHub builds the Android and iPhone apps for free in the cloud; nothing needs i
 
 **Today (dashboard)**
 * The day's sessions, plus "How did these go?" for past sessions still marked as booked. One tap marks a session done and paid, or a no-show, so the numbers stay right.
-* **Notes to write**: done sessions of the last 7 days that have no treatment note yet (can be hidden).
+* **Notes to write**: under the day's sessions, done sessions of the last 7 days that have no treatment note yet (can be hidden). On by default on a new install; off on an app updated from an earlier version until **Settings → Treatment notes → Show done sessions without a note on Today** is ticked.
 * Net profit, income, sessions done and money owed, for this week, this month, last month or this year.
 * A chart of income, expenses and profit for the last 6 months.
 * Income by service, average price per session, no-show rate, new clients and the busiest day.

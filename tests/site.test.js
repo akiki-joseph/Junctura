@@ -270,7 +270,8 @@ test('launch guide and README: every app label they quote is in the app, and the
     'Lower is better', 'Notes to write', 'Consent signed', 'Layout of a new note', 'Language of messages to clients', 'Consent text clients sign',
     'Invoices, letters and consent', 'Get a reminder before each session?', 'Allow notifications', 'Send receipt', 'Reach out', 'Exercise library',
     'Outcome measures', 'Home exercises', 'Is your practice in', 'Treatment notes', 'Add note', 'an appointment just opened', 'changed after signing',
-    'Client reminders', 'Sign out'];
+    'Client reminders', 'Sign out', 'Automatic WhatsApp reminders are not available yet', 'This phone sends them', 'This phone reminds me',
+    'No automatic reminders', 'Show done sessions without a note on Today'];
   for (const l of inGuide) { assert.ok(guide.includes(l), `the guide quotes "${l}"`); assert.ok(app.includes(l), `the app has "${l}", which the guide quotes`); }
   const inReadme = ['Import from phone calendar', 'Add my sessions to the calendar automatically', 'Send test SMS', 'Notify me to send it on WhatsApp', 'Exercise library',
     'Teach in clinic first', 'Save and sign', 'Entered in error', 'Export record', 'Mark void', 'Money only', 'With clinical columns', 'Import a calendar file (.ics)',
@@ -296,6 +297,18 @@ test('launch guide and README: every app label they quote is in the app, and the
   assert.match(guide, /The \*\*directly installed Android app\*\* \(your friend's\) cannot sell/);
   assert.match(guide, /identifier exactly `pro`/);
   assert.match(guide, /package \*\*Monthly\*\*: the two monthly products; package \*\*Annual\*\*: the two yearly products/);
+  // after the update the app asks what to do with reminders when the WhatsApp switch was left on: the guide sends the
+  // owner to that notice before the next reminder is due, and the old advice to set them by hand is gone
+  assert.match(update, /If it was ticked, the new version asks him what to do \(point 2 after the update\)/);
+  assert.match(update, /2\. Only if \*\*Junctura sends them on WhatsApp\*\* was ticked before the update: \*\*Today\*\*.{0,80}shows \*\*Automatic WhatsApp reminders are not available yet\*\*/);
+  assert.match(app, /const autoRemindHeld=\(\)=>cloudOn\(\)&&!!S\.settings\.autoRemind&&!autoRemindLive\(\)/, 'the notice shows while the switch is on and the server cannot send');
+  // "Notes to write" stays off on data from before the card existed (no ww mark), so the guide says it is off for him
+  assert.match(app, /const noteAskOn=\(\)=>S\.settings\.noteAsk==null\?S\.settings\.ww===1:/);
+  assert.match(update, /the new card \*\*Notes to write\*\* is off for him after the update/);
+  assert.match(readme, /Notes to write\*\*: .{0,200}off on an app updated from an earlier version until .{0,40}Show done sessions without a note on Today/);
+  // the month calendar's days show bare numbers (monthAmt()), which the guide tells him about
+  assert.match(app, /function monthAmt\(n\)/);
+  assert.match(update, /A day in the month view now shows a short bare number \(116, 1\.3k\) without the `\$`/);
   // the numbers the physiotherapist is asked to review are the ones in the app
   const high = app.match(/PAIN_HIGH=(\d+),PAIN_DAYS=(\d+)/);
   assert.ok(guide.includes(`rates their pain ${high[1]} out of 10 or more`) && guide.includes(`for ${high[2]} days`), 'the pain alarm in the guide is the app\'s');
@@ -304,6 +317,19 @@ test('launch guide and README: every app label they quote is in the app, and the
     assert.ok(guide.includes(said), `the guide lists "${said}"`);
     assert.equal(mdc(k), +said.match(/([\d.]+)\D*$/)[1], `the threshold for ${k} in the guide is the app's`);
   }
+  // Roland-Morris: a share of the first score, with a floor and a ceiling, and a fixed worsening
+  const rm = app.match(/\{k:'rmdq',[^}]*?mdc:(\d+),mdcPct:(\d+),mdcMin:(\d+)/);
+  assert.ok(rm, 'the app has the Roland-Morris thresholds');
+  assert.ok(guide.includes(`Roland-Morris: an improvement from ${rm[2]}% of the first score, at least ${rm[3]} and at most ${rm[1]} points, a worsening from ${rm[1]} points`), 'the Roland-Morris threshold in the guide is the app\'s');
+  // the usual doses the guide asks him to confirm are the ones a new item starts with (column 7 of www/exercises.js)
+  const ex = fs.readFileSync(path.join(ROOT, 'www', 'exercises.js'), 'utf8');
+  const doseOf = n => { const m = ex.match(new RegExp('^\\[' + n + ', \\d+, "[^"]*", "[^"]*", "[^"]*", "[^"]*"(?:, "([^"]*)")?\\]', 'm')); assert.ok(m, `exercise ${n} is in the catalogue`); return m[1] || ''; };
+  const said = { '3 × 30 s': '3x30s', '3 min': '3min', '10 × 5 s hold': '10x5s hold', '3 × 12': '' };
+  for (const [n, d] of [[732, '3 × 30 s'], [721, '3 min'], [470, '3 min'], [479, '3 min'], [480, '3 min'], [740, '10 × 5 s hold'], [472, '10 × 5 s hold'], [79, '3 × 30 s'], [635, '3 × 30 s']]) {
+    assert.ok(new RegExp(n + ' [a-z ]+ ' + d.replace(/[×]/g, '×')).test(guide), `the guide lists exercise ${n} at ${d}`);
+    assert.equal(doseOf(n), said[d], `exercise ${n} starts at ${d} in the app`);
+  }
+  for (const n of [443, 445, 446, 447]) { assert.ok(guide.includes(`${n} `), `the guide lists hop ${n}`); assert.equal(doseOf(n), '', `hop ${n} starts at 3 × 12`); }
   // the policy's "90 days" for exercise page ticks and pain ratings holds only with the nightly job the
   // database file sets up: the guide has the owner check that it is there
   const schema = fs.readFileSync(path.join(ROOT, 'supabase', 'schema.sql'), 'utf8');

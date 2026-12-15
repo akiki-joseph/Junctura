@@ -121,23 +121,34 @@ Before he updates, three things:
 - **Look at his reminder switch.** **Settings** → **Client reminders**: is **Junctura sends them on
   WhatsApp** ticked? Write the answer down. That switch was shown too early: nothing on our side sends
   WhatsApp reminders until part 5 is done, and while it was ticked his phone sent none of its own either.
-  The new version hides the switch until part 5 is done. If it was ticked, go through **Settings** →
-  **Client reminders** with him right after the update and set his reminders the way he wants them, before
-  the next session is due one. If it was not ticked, his reminders go on exactly as before.
+  The new version hides the switch until part 5 is done. If it was not ticked, his reminders go on exactly
+  as before. If it was ticked, the new version asks him what to do (point 2 after the update), and his
+  phone sends nothing by itself until he has answered: sit with him for that answer before the next
+  session is due a reminder.
 
 After the update, look at his app with him:
 1. **Today** shows one notice, **Is your practice in Lebanon?** He taps **Yes, Lebanon** and it is gone for
    good. Nothing he saved changes.
-2. Open a client → **Edit**: under the phone number it says **WhatsApp: +961 …** with the right number.
-3. Amounts still show with `$`, dates read as before, and his reminder wording, prices and clinics are as
-   he left them.
-4. His old treatment notes look as before. **Add note** opens with one text box, as before (the four SOAP
+2. Only if **Junctura sends them on WhatsApp** was ticked before the update: **Today** (and **Settings** →
+   **Client reminders**) shows **Automatic WhatsApp reminders are not available yet**, with two buttons.
+   **This phone sends them** brings back his own SMS reminders, at the time he had set (the evening before
+   if none was set); the phone then asks for the SMS permission if it does not have it. (On a phone set to
+   the WhatsApp notification instead of SMS, that button reads **This phone reminds me**.) **No automatic
+   reminders** leaves them off; the reminders to send are then listed on **Today**, one tap each. Either
+   answer switches the WhatsApp switch off in his account, and the notice is gone. He can change his
+   choice any time under **Settings** → **Client reminders**.
+3. Open a client → **Edit**: under the phone number it says **WhatsApp: +961 …** with the right number.
+4. Amounts still show with `$` (except the short figures inside the days of the month calendar, see below),
+   dates read as before, and his reminder wording, prices and clinics are as he left them.
+5. His old treatment notes look as before. **Add note** opens with one text box, as before (the four SOAP
    boxes are the start only for new users; he can switch under **Settings** → **Treatment notes** → **Layout
    of a new note**).
-5. **Today** may show a new card, **Notes to write**, listing done sessions of the last 7 days without a
-   note. **Hide** switches it off.
-6. A client's **Consent signed** button shows the consent he already has, with its date.
-7. Under **Outcome measures**, tapping a row opens the list of readings, each with a pencil and a bin.
+6. **Today** looks as before: the new card **Notes to write** is off for him after the update. If he wants
+   it: **Settings** → **Treatment notes** → tick **Show done sessions without a note on Today**. It then
+   lists, under the day's sessions, done sessions of the last 7 days without a note; **Hide** on the card
+   switches it off again.
+7. A client's **Consent signed** button shows the consent he already has, with its date.
+8. Under **Outcome measures**, tapping a row opens the list of readings, each with a pencil and a bin.
 
 **What to tell him, because he will see it:**
 - *First sync.* It removes sessions, notes and measurements that belonged to clients he deleted long ago
@@ -166,7 +177,10 @@ After the update, look at his app with him:
   and ticks **Lower is better**.
 - *Notifications.* The app no longer asks for them at start. If they are off and reminders are on, **Today**
   shows one notice with **Allow** and **Not now**. His SMS reminders go on as before, unless **Junctura
-  sends them on WhatsApp** was ticked (the third point before the update, above).
+  sends them on WhatsApp** was ticked: then they start again only once he taps **This phone sends them**
+  (point 2 after the update, above).
+- *Month calendar.* A day in the month view now shows a short bare number (116, 1.3k) without the `$`, so
+  no amount is cut off on a small screen; the month's total under the grid carries the currency.
 - *Plan of care.* A plan he has discharged counts the sessions done up to the discharge day. Sessions he did
   with that client afterwards are no longer added to the closed plan.
 - *Receipts.* On a done and paid session, **Send receipt** sends the text on WhatsApp; **Receipt** or
@@ -197,12 +211,23 @@ and anything he wants different is a small change for me. Give him this list.
    shows its source when a measure is opened): pain 2 points · range of motion 5° · strength 1 grade ·
    PSFS 3 points for one activity, 2 for the average · Timed Up and Go 3 s · 30-second chair stand 2 stands ·
    five times sit to stand 2.3 s · 6-minute walk 30 m · 10-metre walk speed 0.1 m/s · grip 5 kg ·
-   Roland-Morris 30% of the first score · Oswestry 10 points · Neck Disability Index 5 points ·
-   QuickDASH 8 points · KOOS 8 points · global rating of change 2 points. Single-leg stance has none.
+   Roland-Morris: an improvement from 30% of the first score, at least 2 and at most 5 points, a worsening
+   from 5 points · Oswestry 10 points · Neck Disability Index 5 points · QuickDASH 8 points · KOOS 8 points ·
+   global rating of change 2 points. Single-leg stance has none. Two of these deserve his own view: the
+   Roland-Morris lower limit of 2 points (it keeps one tick more or less from being called meaningful on a
+   low first score, and no paper gives it), and QuickDASH, where published figures run from 8 to 16 points
+   and some use 11: is 8 right?
 2. **The dose a new exercise starts with** (the therapist changes it per client): stretches and balance
    positions 3 × 30 s · isometric and muscle-setting exercises 10 × 5 s hold · planks and wall sits
    3 × 20 s · prone lying and knee-straightening positions 2 min · gait practice 2 min · breathing 3 min ·
-   walking 5 min · cycling and jogging 10 min · everything else 3 × 12.
+   walking 5 min · cycling and jogging 10 min · everything else 3 × 12. Nine exercises were given their own
+   start after a review, please confirm them: 732 gentle jaw stretch with fingers 3 × 30 s · 721 relaxed jaw
+   rest position 3 min · 470 supported pelvic floor relaxation 3 min · 479 pelvic floor relaxation in
+   supported butterfly 3 min · 480 pelvic floor release in supported child pose 3 min · 740 jaw hold with
+   tongue up 10 × 5 s hold · 472 pelvic floor sustained contraction 10 × 5 s hold · 79 suitcase carry
+   3 × 30 s · 635 farmer carry 3 × 30 s. Four hops were left at 3 × 12 on purpose, for him to say: 443
+   squat jump and hold, 445 forward hop and hold, 446 lateral hop and hold, 447 diagonal hop and hold. A
+   change here only affects exercises added from now on; programs already made keep their dose.
 3. **The exercises marked "Teach in clinic first"** (124 of the 800; the app asks before one becomes
    homework). Open **Clients** → **Exercise library** and look for the mark. The ones marked most recently
    deserve a second look: 762 and 763 (pelvic floor); 564, 567, 570 and 575 (hip replacement: the wording
@@ -218,7 +243,7 @@ hand for the same reason (the ICD list needs a licence inside paid software).
 
 **i. Have each language read by a native speaker, before you advertise that language.** I wrote the
 translations; no native-speaking therapist has read them. English needs nothing. For Arabic, French,
-Spanish, German and Portuguese there are two things to read, and a third only if you do part 5:
+Spanish, German and Portuguese there are three things to read, and a fourth only if you do part 5:
 1. *The messages therapists send to clients* (reminder, receipt, birthday, check-in, exercise link, waitlist
    offer). Tell me **"make the message sheet for French"** (or another language) and I put every sentence of
    that language on one page for the reader. In the app the language is chosen under **Settings** → **Client
@@ -228,7 +253,12 @@ Spanish, German and Portuguese there are two things to read, and a third only if
    program and open the link: the reader goes through the page, starts a guided session and rates the pain.
    Exercise names and cues stay in English for now. (Links your friend sent before this update stay in
    English, as they were.)
-3. *The automatic WhatsApp reminder* in that language (the table in part 5 step 4), before you submit it to
+3. *The invoice and the receipt.* They are written in the same language (headings such as INVOICE,
+   BILLED TO, DESCRIPTION, AMOUNT, PAID, the payment words and the footer). With that language chosen, make
+   an invoice and a receipt for a sample client (**Invoice** on an unpaid done session, **Receipt** on a paid
+   one, then **Save and share PDF**) and send both PDFs to the reader. An invoice keeps the language it was
+   made in.
+4. *The automatic WhatsApp reminder* in that language (the table in part 5 step 4), before you submit it to
    Meta.
 
 Until a language has been read, leave it out of the store descriptions (part 3 step 7 and part 6 step 8).
