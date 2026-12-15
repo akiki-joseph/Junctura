@@ -2294,17 +2294,18 @@ function restoreFrom(t){
     const trash=S.calTrash;trashCal(S.appts.filter(a=>!B.appts.some(b=>b.id===a.id)));S=B;
     S.settings={...S.settings,pinHash:keep.pinHash,onboarded:true,calSync:keep.calSync,calId:keep.calId,calName:keep.calName};S.calTrash=trash;
     S.appts.forEach(fixCal);S.rev=rev;MASS_OK=true;save();applyTheme();toast('Backup restored')};
-  // adds the file's records to what is here; a record that exists in both takes the file's version; nothing is removed
+  // adds the file's records that are no longer here; a record that exists in both stays exactly as it is now (a session paid,
+  // a note signed or a price changed since the backup is not put back to the file's older version); nothing is removed
   const merge=()=>{
-    for(const k of DATA_KINDS){const cur=S[k]=S[k]||[];for(const r of B[k]){const i=cur.findIndex(x=>x.id===r.id);
-      if(k==='appts'){if(i>=0)for(const f of DEVICE_APPT_FIELDS)if(cur[i][f]!=null)r[f]=cur[i][f];fixCal(r)}
-      if(i>=0)cur[i]=r;else cur.push(r)}}
+    for(const k of DATA_KINDS){const cur=S[k]=S[k]||[];for(const r of B[k]){
+      if(cur.some(x=>String(x.id)===String(r.id)))continue;
+      if(k==='appts')fixCal(r);cur.push(r)}}
     S.settings.onboarded=true;S.rev=rev;save();toast('Backup added to your account')};
   const what=`It holds ${B.clients.length} client${B.clients.length===1?'':'s'} and ${B.appts.length} session${B.appts.length===1?'':'s'}.`;
   if(!acct){ask('Restore this backup?',`${what} It replaces what is on this phone now.`,[{label:'Restore',run:replace}]);return}
   const lost=k=>S[k].filter(x=>!x.demo&&!B[k].some(b=>b.id===x.id)).length;
   const gone=[[lost('clients'),'client'],[lost('appts'),'session'],[lost('notes'),'note'],[lost('measures'),'measurement'],[lost('invoices'),'invoice'],[lost('expenses'),'expense']].filter(x=>x[0]).map(([n,w])=>`${n} ${w}${n===1?'':'s'}`);
-  ask('Restore this backup?',`${what} You are signed in, so a restore changes your account <b>${esc(SESSION.user.email)}</b> on all your devices, not only this phone.<br><br><b>Add to my account</b> brings back everything in the file and removes nothing.<br><br><b>Replace everything</b> makes the account exactly like the file${gone.length?`: ${gone.join(', ')} that ${gone.length===1&&/^1 /.test(gone[0])?'is':'are'} not in the file will be deleted, together with your current settings`:'; nothing you have now is missing from it, but your settings go back to those in the file'}.`,
+  ask('Restore this backup?',`${what} You are signed in, so a restore changes your account <b>${esc(SESSION.user.email)}</b> on all your devices, not only this phone.<br><br><b>Add to my account</b> brings back what is in the file and no longer in your account. What you have now stays exactly as it is, and nothing is removed.<br><br><b>Replace everything</b> makes the account exactly like the file${gone.length?`: ${gone.join(', ')} that ${gone.length===1&&/^1 /.test(gone[0])?'is':'are'} not in the file will be deleted, together with your current settings`:'; nothing you have now is missing from it, but your settings go back to those in the file'}.`,
     [{label:'Replace everything',cls:'bad',run:replace},{label:'Add to my account',run:merge}]);
 }
 /* --- .ics import (Google Calendar, Outlook, Apple) --- */

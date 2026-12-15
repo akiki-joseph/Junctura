@@ -198,7 +198,7 @@ test('restore a backup while signed in: adds by default, replacing is a separate
   await page.click('.modal [data-act=askBtn]:has-text("Add to my account")');
   await page.waitForTimeout(3600);
   assert.equal(await page.evaluate(() => S.clients.map(c => c.id).sort().join()), 'c1,c2,c9');
-  assert.equal(await page.evaluate(() => getClient('c1').name), 'Client 01 (from the backup)');
+  assert.equal(await page.evaluate(() => getClient('c1').name), 'Client 01', 'a client that is still here stays as it is now, not as the file has it');
   assert.equal(await page.evaluate(() => S.settings.currency), '$', 'settings stay as they are');
   let srv = await fakeServer(page);
   assert.equal(srv.records.filter(r => r.deleted).length, 0, 'nothing was removed from the account');
@@ -224,6 +224,53 @@ test('restore a backup while signed in: adds by default, replacing is a separate
   await page.waitForTimeout(500);
   assert.match(await page.textContent('.modal'), /deleted from your account karim@example\.com, on all your devices/);
   assert.match(await page.textContent('.modal [data-act=askBtn]'), /Erase from my account/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('Add to my account brings back what was deleted and leaves the rest as it is now: a paid session, a signed note and today’s price are not put back', async () => {
+  const { page, errors, ctx } = await start();
+  await page.evaluate(() => {
+    S.settings.docName = 'Karim Haddad PT';
+    S.clients.push({ id: 'c1', name: 'Maya Khoury', phone: '' }, { id: 'c2', name: 'Deleted by mistake', phone: '' });
+    S.appts.push({ id: 'a1', clientId: 'c1', serviceId: 's1', date: today(), time: '10:00', duration: 45, price: 30, status: 'scheduled', paid: false },
+      { id: 'a2', clientId: 'c2', serviceId: 's1', date: today(), time: '11:00', duration: 45, price: 30, status: 'scheduled', paid: false });
+    S.notes.push({ id: 'n1', clientId: 'c1', apptId: 'a1', date: today(), text: 'First draft', pain: '' });
+    save();
+  });
+  await page.waitForTimeout(3200);
+  const backup = await page.evaluate(() => JSON.stringify({ app: 'Junctura', data: { ...S, settings: { ...S.settings, pinHash: '' } } }));
+  // the days after the backup: the session is done and paid, the note is finished and signed, a price changes, a client is deleted by mistake
+  await page.evaluate(() => {
+    Object.assign(S.appts.find(a => a.id === 'a1'), { status: 'done', paid: true, method: 'Cash' });
+    const n = S.notes.find(x => x.id === 'n1'); n.text = 'Final wording'; n.pain = 3; signNote(n);
+    S.services.find(x => x.id === 's1').price = 45;
+    S.clients = S.clients.filter(c => c.id !== 'c2'); S.appts = S.appts.filter(a => a.clientId !== 'c2');
+    save();
+  });
+  await page.waitForTimeout(3200);
+  let srv = await fakeServer(page);
+  assert.equal(row(srv, 'c2').deleted, true);
+  const t1 = row(srv, 'a1').updated_at, t2 = row(srv, 'n1').updated_at, signedAt = row(srv, 'n1').data.signedAt;
+  assert.ok(signedAt);
+  await page.evaluate(t => restoreFrom(t), backup);
+  await page.waitForTimeout(500);
+  const text = await page.textContent('.modal');
+  assert.match(text, /Add to my account brings back what is in the file and no longer in your account\. What you have now stays exactly as it is, and nothing is removed\./);
+  await page.click('.modal [data-act=askBtn]:has-text("Add to my account")');
+  await page.waitForTimeout(3600);
+  const now = await page.evaluate(() => { const a = S.appts.find(x => x.id === 'a1'), n = S.notes.find(x => x.id === 'n1');
+    return { c2: !!getClient('c2'), a2: S.appts.some(x => x.id === 'a2'), status: a.status, paid: a.paid, text: n.text, signedAt: n.signedAt, altered: noteAltered(n), price: S.services.find(x => x.id === 's1').price }; });
+  assert.deepEqual(now, { c2: true, a2: true, status: 'done', paid: true, text: 'Final wording', signedAt, altered: false, price: 45 });
+  srv = await fakeServer(page);
+  assert.equal(row(srv, 'c2').deleted, false, 'the deleted client is back in the account');
+  assert.equal(row(srv, 'a2').deleted, false);
+  assert.equal(row(srv, 'a1').updated_at, t1, 'the paid session was not uploaded again');
+  assert.equal(row(srv, 'n1').updated_at, t2, 'the signed note was not uploaded again');
+  assert.equal(row(srv, 'a1').data.paid, true);
+  assert.equal(row(srv, 'n1').data.text, 'Final wording');
+  assert.equal(row(srv, 'n1').data.signedAt, signedAt);
+  assert.equal(srv.records.filter(r => r.deleted).length, 0, 'nothing was removed');
   assert.deepEqual(errors, []);
   await ctx.close();
 });
