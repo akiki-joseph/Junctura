@@ -192,3 +192,47 @@ test('home page: for professionals anywhere, "from" prices, both stores as plain
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'fits a phone');
   await page.close();
 });
+
+// The guide and the README send the owner and the therapist to buttons by name. A label that was renamed in the app
+// would send them looking for something that is not there.
+test('launch guide and README: every app label they quote is in the app, and the steps that protect users are there', () => {
+  const plain = s => s.replace(/[’‘]/g, "'");
+  const app = plain(fs.readFileSync(path.join(ROOT, 'www', 'index.html'), 'utf8'));
+  const guide = plain(fs.readFileSync(path.join(ROOT, 'docs', 'LAUNCH.md'), 'utf8')).replace(/\s+/g, ' ');
+  const readme = plain(fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8')).replace(/\s+/g, ' ');
+  const inGuide = ['Load sample data', 'Privacy & look', 'Set PIN', 'See Pro', 'Upgrade', 'Manage subscription', 'Delete my account', 'Restore purchases',
+    'Junctura sends them on WhatsApp', 'The evening before', 'WhatsApp sent by Junctura', 'Back up now', 'Phone calendar', 'Import from phone calendar',
+    "Junctura and your phone's calendar", 'Bring in your calendar', 'Import a calendar file (.ics)', 'Save and share PDF', 'Export record', 'PDF to read or print',
+    'Save and sign', 'Entered in error', 'Mark void', 'Remove the name', 'Next invoice number', 'Owed to you', 'Teach in clinic first', 'Set with numbers',
+    'Lower is better', 'Notes to write', 'Consent signed', 'Layout of a new note', 'Language of messages to clients', 'Consent text clients sign',
+    'Invoices, letters and consent', 'Get a reminder before each session?', 'Allow notifications', 'Send receipt', 'Reach out', 'Exercise library',
+    'Outcome measures', 'Home exercises', 'Is your practice in', 'Treatment notes', 'Add note', 'an appointment just opened', 'changed after signing'];
+  for (const l of inGuide) { assert.ok(guide.includes(l), `the guide quotes "${l}"`); assert.ok(app.includes(l), `the app has "${l}", which the guide quotes`); }
+  const inReadme = ['Import from phone calendar', 'Add my sessions to the calendar automatically', 'Send test SMS', 'Notify me to send it on WhatsApp', 'Exercise library',
+    'Teach in clinic first', 'Save and sign', 'Entered in error', 'Export record', 'Mark void', 'Money only', 'With clinical columns', 'Import a calendar file (.ics)',
+    'From a file (.ics)', 'Back up now', 'Restore a backup', 'Sync now', 'Change password', 'Sign out', 'Delete my account', 'Reminders to send', 'How did these go?'];
+  for (const l of inReadme) { assert.ok(readme.includes(l), `the README quotes "${l}"`); assert.ok(app.includes(l), `the app has "${l}", which the README quotes`); }
+  // names that are gone from the app are gone from both
+  for (const old of ['McKenzie', 'Needs supervision', 'supervision or advanced-stage label', 'Import Google / Outlook calendar', '3 sets × 12 reps by default', 'as a clean image'])
+    assert.ok(!readme.includes(old), `the README no longer says "${old}"`);
+  for (const old of ['Settings → Privacy →', 'McKenzie']) assert.ok(!guide.includes(old), `the guide no longer says "${old}"`);
+  // the steps that stand between this build and real users
+  assert.match(guide, /Ask the physiotherapist to review the clinical content, before the stores open/);
+  assert.match(guide, /Have each language read by a native speaker, before you advertise that language/);
+  assert.match(guide, /your friend's phone must run the new version/);
+  assert.match(guide, /rewrites that time zone from the phone at every sync/);
+  assert.match(guide, /The Free plan's limits start with the app version that carries the key/);
+  assert.match(guide, /The \*\*directly installed Android app\*\* \(your friend's\) cannot sell/);
+  assert.match(guide, /identifier exactly `pro`/);
+  assert.match(guide, /package \*\*Monthly\*\*: the two monthly products; package \*\*Annual\*\*: the two yearly products/);
+  // the numbers the physiotherapist is asked to review are the ones in the app
+  const high = app.match(/PAIN_HIGH=(\d+),PAIN_DAYS=(\d+)/);
+  assert.ok(guide.includes(`rates their pain ${high[1]} out of 10 or more`) && guide.includes(`for ${high[2]} days`), 'the pain alarm in the guide is the app\'s');
+  const mdc = k => +app.match(new RegExp("\\{k:'" + k + "',[^}]*?mdc:([\\d.]+)"))[1];
+  for (const [k, said] of [['pain', 'pain 2 points'], ['rom', 'range of motion 5°'], ['tug', 'Timed Up and Go 3 s'], ['sts5', 'five times sit to stand 2.3 s'], ['6mwt', '6-minute walk 30 m'], ['grip', 'grip 5 kg'], ['odi', 'Oswestry 10 points'], ['ndi', 'Neck Disability Index 5 points'], ['qdash', 'QuickDASH 8 points'], ['koos', 'KOOS 8 points']]) {
+    assert.ok(guide.includes(said), `the guide lists "${said}"`);
+    assert.equal(mdc(k), +said.match(/([\d.]+)\D*$/)[1], `the threshold for ${k} in the guide is the app's`);
+  }
+  // what the stores are told about the calendar is what the app does
+  assert.match(guide, /Calendar events \| Collected · optional/);
+});
