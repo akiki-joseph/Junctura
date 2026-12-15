@@ -325,6 +325,7 @@ small.hint{display:block}.phprev.warn{color:var(--warn);font-weight:600}
 .ex .info b{display:block;font-size:14px}
 .ex .info span{color:var(--muted);font-size:12.5px}
 .ex input{width:96px;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:7px 8px;font-size:14px}
+.pex.wide{flex-wrap:wrap}.pex.wide input{order:9;flex:1 1 100%;width:auto;min-width:0}
 .pex .info .linkbtn{display:block;border:0;background:none;padding:2px 0;color:var(--primary-2);font-weight:650;font-size:12.5px;text-align:left}
 .pex .info em{font-style:normal;font-weight:650}.pex .info em.tag-S{color:var(--warn)}.pex .info em.tag-A{color:var(--bad)}
 .dosebtn{flex:none;max-width:46%;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:7px 9px;font-size:13.5px;font-weight:650;color:var(--text);text-align:left;font-variant-numeric:tabular-nums}
@@ -2755,8 +2756,10 @@ function rxEditor(x,i){const r=x.rx,timed=!r.reps;
     <div class="seg" role="group" aria-label="Side">${[['','Side not set'],['both','Each side'],['L','Left'],['R','Right']].map(([v,l])=>`<button type="button" data-act="rxSide" data-i="${i}" data-v="${v}" class="${(r.side||'')===v?'on':''}">${l}</button>`).join('')}</div>
     <input class="rxnote" maxlength="80" value="${esc(r.note||'')}" data-input="rxNote" data-i="${i}" placeholder="Short note, e.g. red band, slow on the way down" aria-label="Note for ${esc(x.name)}">
     <button type="button" class="btn sm ghost" data-act="rxOff" data-i="${i}">Write the dose as text instead</button></div>`}
+// a dose written as text that is longer than the small box beside the name gets a line of its own under it
+const doseLong=t=>String(t).length>12;
 function progItemsHtml(){return PROG.items.length?PROG.items.map((x,i)=>{const tags=exTags(EXN[x.n]),open=PROG.open===i&&x.rx;
-  return`<div class="ex pex">${thumb(x.n)}<div class="info"><b>${esc(x.name)}</b>${x.n||tags.length?`<span>${x.n?'#'+x.n:''}${tags.map(k=>` · <em class="tag-${k}">${EX_TAGS[k]}</em>`).join('')}</span>`:''}${x.rx?'':`<button type="button" class="linkbtn" data-act="rxOn" data-i="${i}">Set with numbers</button>`}</div>
+  return`<div class="ex pex${!x.rx&&doseLong(x.dose||EX_DOSE)?' wide':''}">${thumb(x.n)}<div class="info"><b>${esc(x.name)}</b>${x.n||tags.length?`<span>${x.n?'#'+x.n:''}${tags.map(k=>` · <em class="tag-${k}">${EX_TAGS[k]}</em>`).join('')}</span>`:''}${x.rx?'':`<button type="button" class="linkbtn" data-act="rxOn" data-i="${i}">Set with numbers</button>`}</div>
     ${x.rx?`<button type="button" class="dosebtn${open?' on':''}" data-act="rxOpen" data-i="${i}" aria-expanded="${open?'true':'false'}" aria-label="Dose of ${esc(x.name)}"><span id="rx-dose-${i}">${esc(doseText(x.rx))}</span></button>`
     :`<input value="${esc(x.dose||EX_DOSE)}" maxlength="120" data-input="progDose" data-i="${i}" aria-label="Dose of ${esc(x.name)}, as text">`}
     <button type="button" class="btn sm ghost icon" data-act="progDel" data-i="${i}" aria-label="Remove ${esc(x.name)}">${ic('x',15)}</button></div>${open?rxEditor(x,i):''}`}).join(''):`<p class="muted small" style="margin:0">No exercises yet. Pick a body area or search below.</p>`}
@@ -2798,7 +2801,7 @@ ACT.progCustom=()=>{const v=$('#prog-custom').value.trim().slice(0,80);if(!v){to
 ACT.progSave=()=>{const c=getClient(PROG.cid);const tok=c.program&&c.program.token;c.program={items:PROG.items.filter(x=>x.name).map(progItemOut),freq:$('#prog-freq').value,note:$('#prog-note').value.trim(),at:today()};
   if(tok&&c.program.items.length){c.program.token=tok;if(planPro())progPublish(c).then(ok=>ok&&toast(`${firstName(c)}’s exercise page is updated`))}else if(tok)progUnpublish(tok);
   save();closeModal();render();toast(c.program.items.length?'Program saved':'Program cleared')};
-INPUT.progDose=el=>{PROG.items[+el.dataset.i].dose=el.value};
+INPUT.progDose=el=>{PROG.items[+el.dataset.i].dose=el.value;const r=el.closest('.pex');if(r&&doseLong(el.value))r.classList.add('wide')};
 // the program as Save would keep it now: what the builder is compared with before Back, Esc or a tap outside closes it
 const progSnap=()=>JSON.stringify([PROG.items.filter(x=>x.name).map(progItemOut),($('#prog-freq')||{}).value||'',String(($('#prog-note')||{}).value||'').trim()]);
 // what is kept of a builder row: the numbers checked, and the text written from them

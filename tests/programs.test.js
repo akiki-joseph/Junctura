@@ -200,6 +200,34 @@ test('a program from before keeps its dose as text: still editable as text, turn
   await ctx.close();
 });
 
+test('a long dose written as text gets a line of its own to be read and edited; a short one stays beside the name (UX-8)', async () => {
+  const { page, errors, ctx } = await openApp();
+  await begin(page);
+  await page.evaluate(() => { const rx = { sets: 3, reps: 10, hold: 5, side: 'each', perDay: 2 }; getClient('c1').program = { items: [{ n: 47, name: 'Cat and camel', dose: '3 × 12' }, { n: 224, name: 'Bridge', dose: doseText(rx), rx }], freq: 'Every day', note: '', at: today() }; save(); });
+  await builder(page);
+  const box = i => page.evaluate(i => { const r = document.querySelectorAll('#prog-items .pex')[i], f = r.querySelector('input[data-input=progDose]'), b = r.querySelector('.info b').getBoundingClientRect(), x = f.getBoundingClientRect();
+    return { w: f.clientWidth, beside: x.top < b.bottom, fits: f.scrollWidth <= f.clientWidth }; }, i);
+  // the dose set with numbers, then written as text: the whole text can be seen
+  await page.click('[data-act=rxOpen][data-i="1"]');
+  await page.waitForTimeout(200);
+  await page.click('[data-act=rxOff][data-i="1"]');
+  await page.waitForTimeout(200);
+  assert.equal(await page.inputValue('#prog-items input[data-input=progDose] >> nth=1'), await page.evaluate(() => doseText({ sets: 3, reps: 10, hold: 5, side: 'each', perDay: 2 })));
+  const long = await box(1);
+  assert.ok(long.w >= 200, `the field is ${long.w}px wide`);
+  assert.deepEqual([long.beside, long.fits], [false, true]);
+  // an old short dose keeps its small box on the name's line
+  assert.deepEqual(await box(0), { w: await page.evaluate(() => document.querySelector('#prog-items input[data-input=progDose]').clientWidth), beside: true, fits: true });
+  assert.ok((await box(0)).w < 120);
+  // typing a longer text widens the field without a redraw (the cursor stays in it)
+  await page.click('#prog-items input[data-input=progDose] >> nth=0');
+  await page.keyboard.type(', slowly, both directions');
+  assert.ok((await box(0)).w >= 200);
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.i), '0');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test('“Teach in clinic first”: the app asks before such an exercise goes into a home program and keeps saying so', async () => {
   const { page, errors, ctx } = await openApp();
   await begin(page);
