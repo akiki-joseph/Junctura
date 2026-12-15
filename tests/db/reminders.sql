@@ -183,6 +183,66 @@ begin
 end $$;
 delete from auth.users where id::text ~ '-0000000000e[1-4]$';
 
+-- ---- time zones under their older names, and phone numbers typed in Arabic or Persian digits -------
+-- Phones in India, Argentina and Ukraine report "Asia/Calcutta", "America/Buenos_Aires" and "Europe/Kiev",
+-- and the app saves the name as it gets it. Not every database lists those spellings.
+-- Sessions on 2027-06-10 at 09:00 only, reminder the evening before.
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-0000000000b1', 'kolkata@example.com'),
+  ('00000000-0000-0000-0000-0000000000b2', 'buenosaires@example.com'),
+  ('00000000-0000-0000-0000-0000000000b3', 'kyiv@example.com'),
+  ('00000000-0000-0000-0000-0000000000b4', 'riyadh@example.com'),
+  ('00000000-0000-0000-0000-0000000000b5', 'nocode2@example.com');
+update public.profiles set plan = 'pro' where id::text ~ '-0000000000b[1-5]$';
+insert into public.records (user_id, kind, id, data)
+  select ('00000000-0000-0000-0000-0000000000b' || x.n)::uuid, v.kind, v.id, v.data
+  from (values (1, 'Asia/Calcutta', '91', '098765 43210'), (2, 'America/Buenos_Aires', '54', '011 15-2345-6789'), (3, 'Europe/Kiev', '380', '050 123 4567'),
+               (4, 'Asia/Riyadh', '966', '٠٥٠ ١٢٣ ٤٥٦٧'), (5, 'Asia/Riyadh', '', '٠٠٩٦٦ ٥٠ ١٢٣ ٤٥٦٧')) as x(n, tz, cc, phone),
+  lateral (values ('settings', 'main', jsonb_build_object('autoRemind', true, 'autoBefore', 'eve', 'tz', x.tz, 'cc', x.cc)),
+                  ('clients', 'k1', jsonb_build_object('name', 'Client One', 'phone', x.phone)),
+                  ('appts', 'a1', jsonb_build_object('clientId', 'k1', 'date', '2027-06-10', 'time', '09:00', 'status', 'scheduled'))) as v(kind, id, data);
+insert into public.records (user_id, kind, id, data) values
+  -- Riyadh also has a client whose number is in Persian digits, one with too few digits, and (b5, no country code) a local number
+  ('00000000-0000-0000-0000-0000000000b4', 'clients', 'k2', '{"name":"Client Two","phone":"۰۵۰۱۲۳۴۵۶۸"}'),
+  ('00000000-0000-0000-0000-0000000000b4', 'clients', 'k3', '{"name":"Client Three","phone":"٠٥٠"}'),
+  ('00000000-0000-0000-0000-0000000000b4', 'appts', 'a2', '{"clientId":"k2","date":"2027-06-10","time":"09:00","status":"scheduled"}'),
+  ('00000000-0000-0000-0000-0000000000b4', 'appts', 'a3', '{"clientId":"k3","date":"2027-06-10","time":"09:00","status":"scheduled"}'),
+  ('00000000-0000-0000-0000-0000000000b5', 'clients', 'k2', '{"name":"Client Two","phone":"٠٥٠ ١٢٣ ٤٥٦٧"}'),
+  ('00000000-0000-0000-0000-0000000000b5', 'appts', 'a2', '{"clientId":"k2","date":"2027-06-10","time":"09:00","status":"scheduled"}');
+do $$
+declare got text; z record;
+begin
+  -- each is due a minute after 8 pm where the practice is, and not an hour before
+  for z in select * from (values ('b1', '+05:30'), ('b2', '-03'), ('b3', '+03')) as v(who, off) loop
+    if (select count(*) from public.due_reminders(('2027-06-09 20:01:00' || z.off)::timestamptz) where user_id::text like '%' || z.who) <> 1 then
+      raise exception 'the account % with an older time zone name was not due at 20:01 its own time', z.who; end if;
+    if exists (select 1 from public.due_reminders(('2027-06-09 19:01:00' || z.off)::timestamptz) where user_id::text like '%' || z.who) then
+      raise exception 'the account % was due an hour early', z.who; end if;
+  end loop;
+  -- "today" is the practice's day under the older name too (20:01 in Kolkata is 14:31 in the database's UTC)
+  select today_local into got from public.due_reminders('2027-06-09 20:01:00+05:30') where user_id::text like '%b1';
+  if got is distinct from '2027-06-09' then raise exception 'today in Kolkata: %', got; end if;
+  -- the list behind it: a name the database lists stands for itself, an older one for a name the database lists,
+  -- no saved name is there twice, and an unknown one is not there at all
+  if (select name from public.known_zones() where saved = 'Asia/Beirut') is distinct from 'Asia/Beirut'
+    or (select name from public.known_zones() where saved = 'Europe/Paris') is distinct from 'Europe/Paris' then raise exception 'a listed zone was changed'; end if;
+  if (select name from public.known_zones() where saved = 'Asia/Calcutta') not in ('Asia/Calcutta', 'Asia/Kolkata')
+    or (select name from public.known_zones() where saved = 'Asia/Saigon') not in ('Asia/Saigon', 'Asia/Ho_Chi_Minh')
+    or (select count(*) from public.known_zones() where saved in ('America/Godthab', 'Asia/Katmandu', 'Africa/Asmera', 'America/Indianapolis')) <> 4 then
+    raise exception 'an older zone name was not found'; end if;
+  if exists (select 1 from public.known_zones() kz where not exists (select 1 from pg_timezone_names n where n.name = kz.name)) then raise exception 'a zone was given a name the database does not list'; end if;
+  if exists (select 1 from public.known_zones() group by saved having count(*) > 1) then raise exception 'a zone name is listed twice'; end if;
+  if exists (select 1 from public.known_zones() where saved in ('Mars/Olympus', '') or saved is null) then raise exception 'an unknown zone was given a name'; end if;
+  if (select count(*) from public.due_reminders('2027-06-09 20:01:00+05:30') where user_id::text like '%b1') <> 1 then raise exception 'an account came back twice'; end if;
+
+  -- numbers typed with an Arabic or Persian keyboard count as numbers: both clients are due, the number is passed on as typed,
+  -- three digits are still too few, and "٠٠" in front is a number written in full (b5 has no country code)
+  select string_agg(appt_id || '>' || phone, ',' order by appt_id) into got from public.due_reminders('2027-06-09 20:01:00+03') where user_id::text like '%b4';
+  if got is distinct from 'a1>٠٥٠ ١٢٣ ٤٥٦٧,a2>۰۵۰۱۲۳۴۵۶۸' then raise exception 'numbers in Arabic or Persian digits: %', got; end if;
+  select string_agg(appt_id, ',' order by appt_id) into got from public.due_reminders('2027-06-09 20:01:00+03') where user_id::text like '%b5';
+  if got is distinct from 'a1' then raise exception 'without a country code only the number written in full goes out, got %', got; end if;
+end $$;
+
 -- ---- limits: one account, or many accounts together, cannot flood people ---------------------------
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000ca', 'busytrial@example.com'),

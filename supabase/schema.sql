@@ -444,10 +444,38 @@ begin
 exception when others then return null;
 end $$;
 
+-- Every time zone name an account may have saved, with the name this database has for it: each name
+-- the database lists, as it is, and the older spellings it does not list, with today's name. Phones
+-- still report the older names (India is "Asia/Calcutta", Argentina "America/Buenos_Aires", Ukraine
+-- "Europe/Kiev"), the app saves what the phone says, and not every database lists both spellings.
+-- One row for each saved name, so no account is counted twice; the list is read once for each run.
+create or replace function public.known_zones() returns table (saved text, name text)
+language sql stable set search_path = public as $$
+  with zn as materialized (select n.name from pg_timezone_names n)
+  select zn.name, zn.name from zn
+  union all
+  select o.old, o.today
+  from (values ('Asia/Calcutta', 'Asia/Kolkata'), ('Asia/Saigon', 'Asia/Ho_Chi_Minh'), ('Asia/Katmandu', 'Asia/Kathmandu'),
+               ('Asia/Rangoon', 'Asia/Yangon'), ('Asia/Dacca', 'Asia/Dhaka'), ('Europe/Kiev', 'Europe/Kyiv'),
+               ('America/Buenos_Aires', 'America/Argentina/Buenos_Aires'), ('America/Catamarca', 'America/Argentina/Catamarca'),
+               ('America/Cordoba', 'America/Argentina/Cordoba'), ('America/Jujuy', 'America/Argentina/Jujuy'),
+               ('America/Mendoza', 'America/Argentina/Mendoza'), ('America/Indianapolis', 'America/Indiana/Indianapolis'),
+               ('America/Louisville', 'America/Kentucky/Louisville'), ('America/Godthab', 'America/Nuuk'),
+               ('Atlantic/Faeroe', 'Atlantic/Faroe'), ('Africa/Asmera', 'Africa/Asmara'),
+               ('Pacific/Enderbury', 'Pacific/Kanton'), ('Pacific/Ponape', 'Pacific/Pohnpei'), ('Pacific/Truk', 'Pacific/Chuuk')) as o(old, today)
+  where o.today in (select zn.name from zn) and o.old not in (select zn.name from zn)
+$$;
+-- A phone number typed with an Arabic or Persian keyboard, in the digits the checks below count
+-- (the same step as latinDigits in _shared/reminders.js).
+create or replace function public.latin_digits(p text) returns text language sql immutable as $$
+  select translate(coalesce(p, ''), '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789')
+$$;
+
 -- What is due now. Everything read from an account's settings is checked before it is used, so
 -- one account's odd values can never stop the reminders of the others.
 --   tz       the practice's time zone (settings.tz). Accounts from before the setting existed have
---            none and are timed for Beirut, as before; a zone the database does not know is skipped.
+--            none and are timed for Beirut, as before; a zone the database does not know, under the
+--            saved name or today's name for it (known_zones), is skipped.
 --   cc       the country calling code; without one only numbers written with + or 00 can be sent
 --   nsn, trunk  how local numbers are written in that country (see waNumber in _shared/reminders.js)
 --   lang, country  the language of messages to clients (settings.msgLang) and the practice's country
@@ -476,7 +504,7 @@ language sql stable security definer set search_path = public as $$
       (select count(*) from public.reminder_log l where l.user_id = r.user_id and l.sent_at > p_now - interval '24 hours') as day_used
     from public.records r
     join public.profiles p on p.id = r.user_id
-    join pg_timezone_names z on z.name = coalesce(nullif(trim(r.data->>'tz'), ''), 'Asia/Beirut')
+    join public.known_zones() z on z.saved = coalesce(nullif(trim(r.data->>'tz'), ''), 'Asia/Beirut')
     where r.kind = 'settings' and r.id = 'main' and not r.deleted
       and r.data->>'autoRemind' = 'true' and public.has_pro(r.user_id)
   ), a as (
@@ -506,8 +534,8 @@ language sql stable security definer set search_path = public as $$
       -- time, or a run was missed): only between 8 am and 9 pm at the practice, never in the night
       and (t.remind_at > p_now - interval '30 minutes' or (p_now at time zone t.tz)::time between '08:00' and '21:00')
       and t.starts > p_now + interval '30 minutes'
-      and length(regexp_replace(coalesce(c.data->>'phone', ''), '[^0-9]', '', 'g')) >= 6
-      and (regexp_replace(coalesce(t.st->>'cc', ''), '[^0-9]', '', 'g') <> '' or trim(c.data->>'phone') ~ '^(\+|00)')
+      and length(regexp_replace(public.latin_digits(c.data->>'phone'), '[^0-9]', '', 'g')) >= 6
+      and (regexp_replace(coalesce(t.st->>'cc', ''), '[^0-9]', '', 'g') <> '' or trim(public.latin_digits(c.data->>'phone')) ~ '^(\+|00)')
       and not exists (select 1 from public.reminder_log l
                       where l.user_id = t.user_id and l.appt_id = t.appt_id and l.appt_key = (t.ad->>'date') || ' ' || (t.ad->>'time'))
   )
@@ -558,6 +586,8 @@ revoke all on function public.claim_reminder(uuid, text, text, text) from public
 revoke all on function public.has_pro(uuid) from public, anon, authenticated;
 revoke all on function public.session_start(text, text, text) from public, anon, authenticated;
 revoke all on function public.evening_before(text, text) from public, anon, authenticated;
+revoke all on function public.known_zones() from public, anon, authenticated;
+revoke all on function public.latin_digits(text) from public, anon, authenticated;
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'service_role') then
     grant execute on function public.due_reminders(timestamptz, int) to service_role;

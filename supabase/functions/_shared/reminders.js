@@ -8,13 +8,16 @@ import { sameSecret, projectKey, NO_DATABASE_KEY } from './secret.js';
 // A client's number as WhatsApp wants it (country code first, digits only). The same rules as the
 // app's waNum(): cc is the practice's calling code, nsn the longest local number in that country
 // (missing = 8) and trunk the prefix local numbers are dialled with (missing = '0', '' = none).
+// A number typed with an Arabic or Persian keyboard (٠١٢٣٤٥٦٧٨٩, ۰۱۲۳۴۵۶۷۸۹) is the same number: its digits
+// are read as 0 to 9 first (latin_digits in supabase/schema.sql does the same for the database's own check).
+const latinDigits = v => String(v ?? '').replace(/[٠-٩۰-۹]/g, c => String(c.charCodeAt(0) & 15));
 export function waNumber(phone, cc, nsn, trunk) {
-  const raw = String(phone || '').replace(/[^\d+]/g, '');
+  const raw = latinDigits(phone || '').replace(/[^\d+]/g, '');
   const d = (raw.startsWith('+') ? '+' : '') + raw.replace(/\D/g, '');
-  cc = String(cc || '').replace(/\D/g, '');
+  cc = latinDigits(cc || '').replace(/\D/g, '');
   if (d.startsWith('+')) return ar(d.slice(1));
   if (d.startsWith('00')) return ar(d.slice(2));
-  const t = trunk === undefined || trunk === null ? '0' : String(trunk);
+  const t = trunk === undefined || trunk === null ? '0' : latinDigits(trunk);
   const n = Number(nsn) || 8, own = x => (cc === '54' ? ar(cc + x) : cc + x);
   if (t && d.startsWith(t)) return own(d.slice(t.length));
   if (cc && d.length <= n) return own(d);
@@ -113,7 +116,7 @@ const LINK = /:\/\/|www\.|\.[a-z]{2,}\/|\b[\w-]+\.(com|net|org|info|biz|io|co|me
 const short = (v, max = 40) => { const t = String(v ?? '').replace(/\s+/g, ' ').trim(); return LINK.test(t) ? '' : t.slice(0, max).trim(); };
 // the name to greet: nothing at all when the client's name holds a link, else the first name by the app's rule
 const greetName = v => (short(v, 120) ? short(firstName(v)) : '');
-const phoneText = v => { const t = String(v ?? '').replace(/[^\d+ ()-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20); return t.replace(/\D/g, '').length >= 6 ? t : ''; };
+const phoneText = v => { const t = latinDigits(v).replace(/[^\d+ ()-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20); return t.replace(/\D/g, '').length >= 6 ? t : ''; };
 
 // The template registered in WhatsApp Manager as utility template "session_reminder", once per language.
 // English body:

@@ -76,6 +76,22 @@ test('phone numbers: every country gets its own rule, and Lebanese numbers work 
   assert.equal(waNumber('555 0100', '', 10, ''), '5550100');
 });
 
+test('phone numbers typed with an Arabic or Persian keyboard are the same numbers', async () => {
+  const { waNumber, templateParams, whatsappMessage } = await load('reminders.js');
+  // Saudi Arabia: 9 digits after a 0
+  assert.equal(waNumber('٠٥٠١٢٣٤٥٦٧', '966', 9, '0'), '966501234567');
+  assert.equal(waNumber('٠٥٠ ١٢٣ ٤٥٦٧', '966', 9, '0'), waNumber('050 123 4567', '966', 9, '0'));
+  assert.equal(waNumber('+٩٦٦ ٥٠ ١٢٣ ٤٥٦٧', '966', 9, '0'), '966501234567');
+  assert.equal(waNumber('٠٠٩٦٦ ٥٠ ١٢٣ ٤٥٦٧', '', 9, '0'), '966501234567', 'written in full with ٠٠');
+  assert.equal(waNumber('۰۹۱۲ ۳۴۵ ۶۷۸۹', '98', 10, '0'), '989123456789', 'Persian digits');
+  assert.equal(waNumber('٧١ ٢٢٢ ٣٣٣', '961'), '96171222333', 'a Lebanese number on an account from before country rules');
+  assert.equal(waNumber('050 123 4567', '٩٦٦', 9, '٠'), '966501234567', 'the code and the prefix too');
+  assert.equal(whatsappMessage({ ...ROW, phone: '٧١ ٢٢٢ ٣٣٣' }).to, '96171222333');
+  // the therapist's own number is no longer dropped from the message; it is written in the digits of the time beside it
+  assert.equal(templateParams({ ...ROW, therapist_phone: '٧٠ ١٢٣ ٤٥٦' })[4], 'Karim Haddad (\u200E70 123 456)');
+  assert.equal(templateParams({ ...ROW, therapist_phone: '۷۰ ۱۲۳ ۴۵۶' }, 'ar')[4], 'Karim Haddad (\u200E70 123 456)');
+});
+
 test('phone numbers: an Argentine mobile gets its 9 and loses its 15, however it was written', async () => {
   const { waNumber, whatsappMessage } = await load('reminders.js');
   // a practice in Argentina (calling code 54, numbers of up to 10 digits, 0 in front inside the country)
