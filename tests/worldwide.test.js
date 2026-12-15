@@ -727,3 +727,57 @@ test('screens can be translated: t() and tn() fall back to English, plural forms
   assert.deepEqual(en.errors, []);
   await en.ctx.close();
 });
+
+test('a name that is too long for its row is cut at its end in any writing: the given name of an Arabic name stays', async () => {
+  const { page, errors, ctx } = await openApp();
+  await page.fill('#o-name', 'Karim Haddad');
+  await page.click('[data-act=onbStart]:not([data-demo])');
+  await page.waitForTimeout(300);
+  await page.evaluate(() => {
+    const names = ['محمد عبد الله الخطيب', 'فاطمة الزهراء حسن', 'Maximilian Alexander von Hohenberg'];
+    names.forEach((name, i) => {
+      S.clients.push({ id: 'c' + i, name, phone: '71 230 91' + i });
+      const ap = (id, date, time, status) => S.appts.push({ id, clientId: 'c' + i, serviceId: S.services[0].id, placeId: 'own', kind: 'private', date, time, duration: 45, price: 30, cut: 0, cost: 0, status, paid: status === 'done', method: 'Cash', notes: '' });
+      ap('d' + i, addDays(today(), -1), '0' + (8 + i) + ':00', 'done'); ap('t' + i, today(), '0' + (8 + i) + ':00', 'scheduled');
+    });
+    S.clients.push({ id: 'cx', name: 'Rami Saad' });
+    S.notes.push({ id: 'n1', at: new Date().toISOString(), clientId: 'cx', apptId: '', date: addDays(today(), -30), pain: '', text: 'An unrelated note.', by: 'Karim Haddad' });
+    save(); go('today');
+  });
+  // where the first word of each name lies, against the box of the element that prints the name
+  const firstWords = sel => page.evaluate(sel => [...document.querySelectorAll(sel)].map(b => {
+    const tn = b.firstChild, word = tn.data.split(' ')[0], r = document.createRange(); r.setStart(tn, 0); r.setEnd(tn, word.length);
+    const w = r.getBoundingClientRect(), box = b.getBoundingClientRect();
+    return { name: tn.data, cut: b.scrollWidth > b.clientWidth, dir: b.getAttribute('dir'), inside: w.width > 0 && w.left >= box.left - 1 && w.right <= box.right + 1, room: Math.round(box.width) };
+  }), sel);
+  for (const width of [360, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.evaluate(() => { go('today'); render(); });
+    await page.waitForTimeout(400);
+    const due = await firstWords('#notes-due .row .info b'), day = await firstWords('#app section.card:not(#notes-due) .row .info b');
+    assert.equal(due.length, 3); assert.ok(day.length >= 3);
+    for (const x of [...due, ...day]) { assert.equal(x.dir, 'auto'); assert.ok(x.inside, `${width}px: the first word of "${x.name}" is outside its ${x.room}px box`); }
+    assert.ok(due.every(x => x.room >= 95), `${width}px: the name has room in "Notes to write": ${due.map(x => x.room)}`);
+    assert.ok(due.some(x => x.cut), 'a long name is still cut, at its end');
+    // the Write button is its icon here and keeps its name for a screen reader
+    assert.deepEqual(await page.$eval('#notes-due [data-act=newNote]', b => [b.getAttribute('aria-label'), getComputedStyle(b.querySelector('.wr')).display]), ['Write a note', 'none']);
+    await page.evaluate(() => go('clients'));
+    await page.waitForTimeout(300);
+    for (const x of await firstWords('#client-list .row .info b')) { assert.equal(x.dir, 'auto'); assert.ok(x.inside, `${width}px, client list: "${x.name}"`); }
+    await page.evaluate(() => { UI.calMode = 'day'; UI.calDate = today(); go('calendar'); render(); });
+    await page.waitForTimeout(300);
+    const blocks = await firstWords('.blk b');
+    assert.ok(blocks.length >= 3);
+    for (const x of blocks) { assert.equal(x.dir, 'auto'); assert.ok(x.inside, `${width}px, calendar: "${x.name}"`); }
+  }
+  // the name in the middle of the dial
+  assert.equal(await page.evaluate(() => { const A = [{ id: 'z', clientId: 'c0', serviceId: S.services[0].id, placeId: 'own', date: today(), time: fromMin(Math.min(nowMin() + 5, 1439)), duration: 30, status: 'scheduled' }]; const d = document.createElement('div'); d.innerHTML = dayDial(A); const b = d.querySelector('.dial-center b'); return b ? b.getAttribute('dir') : 'no name shown'; }), 'auto');
+  // on a wide screen the button has its word
+  await page.setViewportSize({ width: 900, height: 800 });
+  await page.evaluate(() => go('today'));
+  await page.waitForTimeout(300);
+  assert.equal(await page.$eval('#notes-due [data-act=newNote]', b => b.textContent.trim()), 'Write');
+  assert.notEqual(await page.$eval('#notes-due .wr', e => getComputedStyle(e).display), 'none');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

@@ -195,6 +195,9 @@ a{color:var(--primary)}
 .row .stripe{width:5px;align-self:stretch;border-radius:5px;background:var(--svc,var(--primary));flex:none}
 .row .info{flex:1;min-width:0}
 .row .info b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* A name that is cut keeps its beginning: each name element has dir="auto", so an Arabic name loses its tail, not the given
+   name. In "Notes to write" the row also holds two buttons: on a phone the first is its icon alone, to leave the name room. */
+@media(max-width:480px){#notes-due .wr{display:none}}
 .row .info span{display:block;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row .end{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
 .row.cancelled .info b{text-decoration:line-through;color:var(--muted)}
@@ -1173,7 +1176,7 @@ function apptRow(a,opts={}){
   return`<div class="row ${a.status}" role="button" tabindex="0" data-act="openAppt" data-id="${esc(a.id)}" style="--svc:${okColor(s.color)}">
     <div class="t">${opts.showDate?esc(fmtD(a.date,{day:'numeric',month:'short'})):fmtTs(a.time)}<small>${opts.showDate?fmtT(a.time):(+a.duration||0)+' min'}</small></div>
     <span class="stripe"></span>
-    <div class="info"><b>${esc(opts.noName?s.name:(c?.name||'Unknown client'))}</b><span>${opts.noName?(+a.duration||0)+' min':esc(s.name)} · ${money(earn(a))}${whereLabel(a)?' · '+esc(whereLabel(a)):''}${a.seriesId?' · '+ic('repeat',12).replace('class="ic"','class="ic" style="display:inline;vertical-align:-1px"'):''}</span></div>
+    <div class="info"><b dir="auto">${esc(opts.noName?s.name:(c?.name||'Unknown client'))}</b><span>${opts.noName?(+a.duration||0)+' min':esc(s.name)} · ${money(earn(a))}${whereLabel(a)?' · '+esc(whereLabel(a)):''}${a.seriesId?' · '+ic('repeat',12).replace('class="ic"','class="ic" style="display:inline;vertical-align:-1px"'):''}</span></div>
     <div class="end">${right}</div></div>`;
 }
 
@@ -1255,8 +1258,8 @@ function dayDial(A){
   const live=A.filter(a=>a.status==='scheduled').sort(byTime);
   const cur=live.find(a=>toMin(a.time)<=n&&toMin(a.time)+(+a.duration)>n),next=live.find(a=>toMin(a.time)>n);
   let center;
-  if(cur){const c=getClient(cur.clientId);center=`<span class="eyebrow">With now</span><b>${esc(c?.name||'Client')}</b><span>until ${fmtT(fromMin(toMin(cur.time)+(+cur.duration)))}</span><button data-act="openAppt" data-id="${esc(cur.id)}">Open</button>`}
-  else if(next){const c=getClient(next.clientId);center=`<span class="eyebrow">Next · in ${inWords(toMin(next.time)-n)}</span><b>${esc(c?.name||'Client')}</b><span>${fmtT(next.time)} · ${esc(whereLabel(next)||getSvc(next.serviceId).name)}</span><button data-act="openAppt" data-id="${esc(next.id)}">Open</button>`}
+  if(cur){const c=getClient(cur.clientId);center=`<span class="eyebrow">With now</span><b dir="auto">${esc(c?.name||'Client')}</b><span>until ${fmtT(fromMin(toMin(cur.time)+(+cur.duration)))}</span><button data-act="openAppt" data-id="${esc(cur.id)}">Open</button>`}
+  else if(next){const c=getClient(next.clientId);center=`<span class="eyebrow">Next · in ${inWords(toMin(next.time)-n)}</span><b dir="auto">${esc(c?.name||'Client')}</b><span>${fmtT(next.time)} ·${esc(whereLabel(next)||getSvc(next.serviceId).name)}</span><button data-act="openAppt" data-id="${esc(next.id)}">Open</button>`}
   else if(A.some(a=>a.status!=='cancelled')){const d=A.filter(a=>a.status==='done').length;center=`<span class="eyebrow">Day done</span><span class="big">${d}</span><span>seen today</span>`}
   else center=`<span class="eyebrow">Free day</span><b>Nothing booked</b><button data-act="newAppt">Book a session</button>`;
   return`<div class="dial"><svg viewBox="0 0 300 300" role="img" aria-label="Today's sessions from ${fmtT(pad(h0)+':00')} to ${fmtT(pad(h1%24)+':00')}">${g}</svg><div class="dial-center">${center}</div></div>`;
@@ -1381,7 +1384,7 @@ function dayTimeline(d){
     const top=(it.s-h0*60)*HH/60,ht=Math.max(26,(it.e-it.s)*HH/60-3);
     const w=`calc((100% - 58px) / ${it.n} - 3px)`,l=`calc(58px + (100% - 58px) * ${it.col} / ${it.n})`;
     g+=`<button class="blk ${a.status}" data-act="openAppt" data-id="${esc(a.id)}" style="--svc:${okColor(s.color)};top:${top}px;height:${ht}px;left:${l};width:${w}">
-      ${a.status==='done'?`<span class="ck">${ic('check',14)}</span>`:''}<b>${esc(c?.name||'Client')}</b><span>${fmtTs(a.time)}–${fmtT(fromMin(it.s+(+a.duration)))}${ht>44?'':' · '+esc(s.name)}</span>${ht>44?`<span>${esc(whereLabel(a)||s.name)} · ${money(earn(a))}</span>`:''}</button>`;
+      ${a.status==='done'?`<span class="ck">${ic('check',14)}</span>`:''}<b dir="auto">${esc(c?.name||'Client')}</b><span>${fmtTs(a.time)}–${fmtT(fromMin(it.s+(+a.duration)))}${ht>44?'':' · '+esc(s.name)}</span>${ht>44?`<span>${esc(whereLabel(a)||s.name)} · ${money(earn(a))}</span>`:''}</button>`;
   }
   if(d===today()){const n=nowMin();if(n>=h0*60&&n<=h1*60)g+=`<div class="now" style="top:${(n-h0*60)*HH/60}px"></div>`}
   return g+'</div>';
@@ -1443,7 +1446,7 @@ function clientList(){
     .sort((a,b)=>{const an=a.st.next?.date||'9',bn=b.st.next?.date||'9';return an===bn?a.c.name.localeCompare(b.c.name):an.localeCompare(bn)});
   if(!L.length)return`<div class="empty">${S.clients.length?'No client matches that search.':'<div class="h2">No clients yet</div><p>They are added when you book their first session, or tap New client.</p>'}</div>`;
   return L.map(({c,st})=>`<a class="row" href="#client-${esc(c.id)}">${avatar(c)}
-    <div class="info"><b>${esc(c.name)}</b><span>${esc([c.condition,st.next?'Next '+relLabel(st.next.date)+' '+fmtT(st.next.time):st.last?'Last seen '+fmtD(st.last.date,{day:'numeric',month:'short'}):''].filter(Boolean).join(' · ')||c.phone||'')}</span></div>
+    <div class="info"><b dir="auto">${esc(c.name)}</b><span>${esc([c.condition,st.next?'Next '+relLabel(st.next.date)+' '+fmtT(st.next.time):st.last?'Last seen '+fmtD(st.last.date,{day:'numeric',month:'short'}):''].filter(Boolean).join(' · ')||c.phone||'')}</span></div>
     <div class="end">${st.owed?`<span class="badge b-unpaid">Owes ${money(st.owed)}</span>`:''}<span class="muted small">${st.done} session${st.done===1?'':'s'}</span></div></a>`).join('');
 }
 function viewClient(id){
@@ -3027,7 +3030,7 @@ function notesDue(){
 function notesDueCard(){
   const L=notesDue();if(!L.length)return'';
   return`<section class="card" id="notes-due"><div class="card-head"><div><h2 class="h2">Notes to write</h2><div class="muted small">${L.length} session${L.length>1?'s':''} from the last 7 days ${L.length>1?'have':'has'} no treatment note yet.</div></div><button class="btn sm ghost" data-act="noteAskOff">Hide</button></div>
-    <div class="list">${L.slice(0,5).map(a=>apptRow(a,{showDate:a.date!==today(),right:`<div class="btn-row" style="flex-wrap:nowrap;gap:6px"><button class="btn sm soft" data-act="newNote" data-client="${esc(a.clientId)}" data-appt="${esc(a.id)}">${ic('note',15)} Write</button><button class="btn sm ghost icon" data-act="noNote" data-id="${esc(a.id)}" aria-label="No note needed">${ic('x',15)}</button></div>`})).join('')}</div>
+    <div class="list">${L.slice(0,5).map(a=>apptRow(a,{showDate:a.date!==today(),right:`<div class="btn-row" style="flex-wrap:nowrap;gap:6px"><button class="btn sm soft" data-act="newNote" data-client="${esc(a.clientId)}" data-appt="${esc(a.id)}" aria-label="Write a note">${ic('note',15)}<span class="wr"> Write</span></button><button class="btn sm ghost icon" data-act="noNote" data-id="${esc(a.id)}" aria-label="No note needed">${ic('x',15)}</button></div>`})).join('')}</div>
     ${L.length>5?`<p class="hint" style="margin-top:8px">and ${L.length-5} more. They show up here as you write these.</p>`:''}</section>`;
 }
 ACT.noNote=el=>{const a=S.appts.find(x=>x.id===el.dataset.id);if(!a)return;a.noNote=true;save();render();toast('Left without a note')};
