@@ -775,7 +775,7 @@ function tidy(kind,r){
     if(r.void!=null){if(!isObj(r.void))delete r.void;else tStr(r.void,'at','by','reason')}}
   else if(kind==='measures'){tNeedDate(r,'date');tId(r,'clientId');tStr(r,'kind','name','at');if(typeof r.name!=='string')r.name='';if(typeof r.kind!=='string')r.kind='custom';if(typeof r.value!=='number'||!isFinite(r.value))r.value=+r.value||0;tStr(r,'unit','updatedAt');tBool(r,'lower');if(r.mdc!=null&&!(typeof r.mdc==='number'&&r.mdc>0))delete r.mdc;if(typeof r.unit==='string'&&(r.unit.length>12||/[<>&"'`]/.test(r.unit)))r.unit=r.unit.replace(/[<>&"'`]/g,'').slice(0,12)}
   else if(kind==='waitlist'){if(typeof r.name!=='string')r.name=r.name==null||typeof r.name==='object'?'':String(r.name);tStr(r,'phone','pref','note');tId(r,'clientId');tNeedDate(r,'added')}
-  else if(kind==='invoices'){tStr(r,'no','name','phone','address','cur','at','by','taxName','was');for(const k of['no','name'])if(typeof r[k]!=='string')r[k]='';
+  else if(kind==='invoices'){tStr(r,'no','name','phone','address','cur','at','by','taxName','was','lang');for(const k of['no','name'])if(typeof r[k]!=='string')r[k]='';
     tNeedDate(r,'date');tDate(r,'paidAt');tId(r,'clientId');tNum(r,'total','paidAmt','rate');tBool(r,'paid');
     if(!Array.isArray(r.apptIds))r.apptIds=[];tList(r,'apptIds',x=>typeof x==='string'&&SAFE_ID.test(x));
     if(!Array.isArray(r.lines))r.lines=[];tList(r,'lines',l=>{if(!isObj(l))return false;tStr(l,'a','text');tDate(l,'date');tNum(l,'amount');tBool(l,'ns');return true});
@@ -1750,7 +1750,8 @@ function apptDetail(a){
 /* ================= messages to clients =================
    What a client reads (reminder, receipt, birthday wish, check-in, exercise link, waitlist offer) is written in the language
    chosen in Settings (settings.msgLang), and the day and the time are written in that language too. The polite form is
-   used throughout. The server's automatic reminder has its own approved wording per language (_shared/reminders.js). */
+   used throughout. The server's automatic reminder has its own approved wording per language (_shared/reminders.js).
+   `doc` holds the fixed words of an invoice or receipt, the one document that is handed to the client (invDoc()). */
 const MSG={
   en:{label:'English',today:'today',tomorrow:'tomorrow',on:d=>'on '+d,
     reminder:'Hello {name}, just a reminder of your appointment {day} at {time}. See you soon!',
@@ -1761,6 +1762,10 @@ const MSG={
     program:'Hi {name}, here are your home exercises. Open the link to see how to do each one, step by step, and tick them off when they’re done:\n{link}',
     progTitle:'Home exercises for {name}',often:'How often: {freq}',stop:'Stop any exercise that causes sharp pain and tell me.',
     waitlist:'Hello {name}, an appointment just opened {day} at {time}. Would you like it? Reply to confirm.',
+    doc:{invoice:'INVOICE',receipt:'RECEIPT',billedTo:'BILLED TO',address:'ADDRESS',phone:'PHONE',date:'DATE',sessions:'SESSIONS',desc:'DESCRIPTION',amount:'AMOUNT',
+      total:'Total',before:'Before {tax}',tax:'Tax',paid:'Paid',balance:'Balance due',stampPaid:'PAID',stampVoid:'VOID',paidBy:'Paid by {methods}.',
+      settle:'Please settle the balance at your next session or by transfer. Thank you.',voidOn:'This invoice was cancelled on {date} and is not to be paid.',voided:'This invoice was cancelled and is not to be paid.',
+      thanks:'Thank you',page:'Page {n} of {m}',missed:'Missed appointment ({service})',pkg:'{service} (package)',fileInvoice:'Invoice',fileReceipt:'Receipt'},
     freq:{},methods:{}},
   fr:{label:'Français',today:'aujourd’hui',tomorrow:'demain',on:d=>'le '+d,
     reminder:'Bonjour {name}, petit rappel de votre rendez-vous {day} à {time}. À bientôt !',
@@ -1771,6 +1776,10 @@ const MSG={
     program:'Bonjour {name}, voici vos exercices à faire à la maison. Ouvrez le lien pour voir comment réaliser chaque exercice, étape par étape, et cochez-les une fois faits :\n{link}',
     progTitle:'Exercices à domicile pour {name}',often:'Fréquence : {freq}',stop:'Arrêtez tout exercice qui provoque une douleur vive et prévenez-moi.',
     waitlist:'Bonjour {name}, un rendez-vous vient de se libérer {day} à {time}. Souhaitez-vous le prendre ? Répondez à ce message pour confirmer.',
+    doc:{invoice:'FACTURE',receipt:'REÇU',billedTo:'FACTURÉ À',address:'ADRESSE',phone:'TÉLÉPHONE',date:'DATE',sessions:'SÉANCES',desc:'DESCRIPTION',amount:'MONTANT',
+      total:'Total',before:'Montant hors {tax}',tax:'Taxe',paid:'Payé',balance:'Reste à payer',stampPaid:'PAYÉ',stampVoid:'ANNULÉE',paidBy:'Mode de paiement : {methods}.',
+      settle:'Merci de régler le solde lors de votre prochaine séance ou par virement.',voidOn:'Cette facture a été annulée le {date} et ne doit pas être payée.',voided:'Cette facture a été annulée et ne doit pas être payée.',
+      thanks:'Merci',page:'Page {n} sur {m}',missed:'Rendez-vous manqué ({service})',pkg:'{service} (forfait)',fileInvoice:'Facture',fileReceipt:'Reçu'},
     freq:{'Every day':'tous les jours','Twice a day':'deux fois par jour','3 times a day':'3 fois par jour','Every other day':'un jour sur deux','3 times a week':'3 fois par semaine'},
     methods:{Cash:'espèces',Card:'carte','Bank transfer':'virement bancaire','Wallet app':'paiement mobile',Insurance:'assurance',Package:'forfait',Clinic:'cabinet'}},
   es:{label:'Español',today:'hoy',tomorrow:'mañana',on:d=>'el '+d,
@@ -1782,6 +1791,10 @@ const MSG={
     program:'Hola {name}, aquí tiene sus ejercicios para casa. Abra el enlace para ver cómo hacer cada uno, paso a paso, y márquelos cuando los termine:\n{link}',
     progTitle:'Ejercicios en casa para {name}',often:'Frecuencia: {freq}',stop:'Deje cualquier ejercicio que le cause un dolor agudo y avíseme.',
     waitlist:'Hola {name}, acaba de quedar libre una cita {day} a las {time}. ¿Le interesa? Responda a este mensaje para confirmar.',
+    doc:{invoice:'FACTURA',receipt:'RECIBO',billedTo:'FACTURADO A',address:'DIRECCIÓN',phone:'TELÉFONO',date:'FECHA',sessions:'SESIONES',desc:'DESCRIPCIÓN',amount:'IMPORTE',
+      total:'Total',before:'Importe sin {tax}',tax:'Impuesto',paid:'Pagado',balance:'Saldo pendiente',stampPaid:'PAGADO',stampVoid:'ANULADA',paidBy:'Forma de pago: {methods}.',
+      settle:'Le rogamos que abone el saldo pendiente en su próxima sesión o por transferencia. Gracias.',voidOn:'Esta factura fue anulada el {date} y no debe pagarse.',voided:'Esta factura fue anulada y no debe pagarse.',
+      thanks:'Gracias',page:'Página {n} de {m}',missed:'Cita a la que no asistió ({service})',pkg:'{service} (bono de sesiones)',fileInvoice:'Factura',fileReceipt:'Recibo'},
     freq:{'Every day':'todos los días','Twice a day':'dos veces al día','3 times a day':'3 veces al día','Every other day':'cada dos días','3 times a week':'3 veces por semana'},
     methods:{Cash:'efectivo',Card:'tarjeta','Bank transfer':'transferencia bancaria','Wallet app':'pago móvil',Insurance:'seguro',Package:'bono de sesiones',Clinic:'clínica'},
     fix:s=>s.replace(/\ba las (0?1:\d\d)/g,'a la $1')},
@@ -1794,6 +1807,10 @@ const MSG={
     program:'Guten Tag {name}, hier sind Ihre Übungen für zu Hause. Öffnen Sie den Link, um jede Übung Schritt für Schritt zu sehen, und haken Sie sie ab, wenn Sie fertig sind:\n{link}',
     progTitle:'Übungen für zu Hause für {name}',often:'Häufigkeit: {freq}',stop:'Brechen Sie jede Übung ab, die einen stechenden Schmerz auslöst, und geben Sie mir Bescheid.',
     waitlist:'Guten Tag {name}, {day} um {time} Uhr ist kurzfristig ein Termin frei geworden. Möchten Sie ihn übernehmen? Antworten Sie zur Bestätigung bitte auf diese Nachricht.',
+    doc:{invoice:'RECHNUNG',receipt:'QUITTUNG',billedTo:'RECHNUNG AN',address:'ADRESSE',phone:'TELEFON',date:'DATUM',sessions:'BEHANDLUNGEN',desc:'LEISTUNG',amount:'BETRAG',
+      total:'Gesamtbetrag',before:'Betrag ohne {tax}',tax:'Steuer',paid:'Bezahlt',balance:'Offener Betrag',stampPaid:'BEZAHLT',stampVoid:'STORNIERT',paidBy:'Zahlungsart: {methods}.',
+      settle:'Bitte begleichen Sie den offenen Betrag bei Ihrem nächsten Termin oder per Überweisung. Vielen Dank.',voidOn:'Diese Rechnung wurde am {date} storniert und ist nicht zu bezahlen.',voided:'Diese Rechnung wurde storniert und ist nicht zu bezahlen.',
+      thanks:'Vielen Dank',page:'Seite {n} von {m}',missed:'Versäumter Termin ({service})',pkg:'{service} (Behandlungspaket)',fileInvoice:'Rechnung',fileReceipt:'Quittung'},
     freq:{'Every day':'täglich','Twice a day':'zweimal täglich','3 times a day':'dreimal täglich','Every other day':'jeden zweiten Tag','3 times a week':'dreimal pro Woche'},
     methods:{Cash:'bar',Card:'Karte','Bank transfer':'Überweisung','Wallet app':'mobile Zahlung',Insurance:'Versicherung',Package:'Behandlungspaket',Clinic:'Praxis'},
     fix:s=>s.replace(/ (AM|PM) Uhr/g,' $1')},
@@ -1806,6 +1823,10 @@ const MSG={
     program:'Olá {name}, aqui estão os seus exercícios para fazer em casa. Abra o link para ver como fazer cada um, passo a passo, e marque quando terminar:\n{link}',
     progTitle:'Exercícios em casa para {name}',often:'Frequência: {freq}',stop:'Pare qualquer exercício que cause dor forte e me avise.',
     waitlist:'Olá {name}, acabou de surgir um horário {day} às {time}. Você tem interesse? Responda a esta mensagem para confirmar.',
+    doc:{invoice:'FATURA',receipt:'RECIBO',billedTo:'CLIENTE',address:'ENDEREÇO',phone:'TELEFONE',date:'DATA',sessions:'SESSÕES',desc:'DESCRIÇÃO',amount:'VALOR',
+      total:'Total',before:'Valor sem {tax}',tax:'Imposto',paid:'Pago',balance:'Saldo a pagar',stampPaid:'PAGO',stampVoid:'CANCELADA',paidBy:'Forma de pagamento: {methods}.',
+      settle:'Pedimos que o saldo seja pago na próxima sessão ou por transferência.',voidOn:'Esta fatura foi cancelada em {date} e não deve ser paga.',voided:'Esta fatura foi cancelada e não deve ser paga.',
+      thanks:'Agradeço a confiança',page:'Página {n} de {m}',missed:'Falta à consulta ({service})',pkg:'{service} (pacote de sessões)',fileInvoice:'Fatura',fileReceipt:'Recibo'},
     freq:{'Every day':'todos os dias','Twice a day':'duas vezes por dia','3 times a day':'3 vezes por dia','Every other day':'dia sim, dia não','3 times a week':'3 vezes por semana'},
     methods:{Cash:'dinheiro',Card:'cartão','Bank transfer':'transferência bancária','Wallet app':'carteira digital',Insurance:'seguro ou convênio',Package:'pacote de sessões',Clinic:'clínica'},
     fix:s=>s.replace(/(^|\s)às (0?1:\d\d)/g,'$1à $2')},
@@ -1818,6 +1839,10 @@ const MSG={
     program:'مرحبًا {name}، هذه تمارينكم المنزلية. افتحوا الرابط لمشاهدة طريقة أداء كل تمرين خطوة بخطوة، وضعوا علامة عند الانتهاء منها:\n{link}',
     progTitle:'التمارين المنزلية لـ {name}',often:'عدد المرات: {freq}',stop:'توقفوا عن أي تمرين يسبب ألمًا حادًا وأخبروني.',
     waitlist:'مرحبًا {name}، أصبح لدينا موعد متاح {day} الساعة {time}. هل ترغبون فيه؟ يُرجى الرد على هذه الرسالة للتأكيد.',
+    doc:{invoice:'فاتورة',receipt:'إيصال',billedTo:'الاسم',address:'العنوان',phone:'الهاتف',date:'التاريخ',sessions:'الجلسات',desc:'البيان',amount:'المبلغ',
+      total:'الإجمالي',before:'المبلغ قبل {tax}',tax:'الضريبة',paid:'المدفوع',balance:'المبلغ المتبقي',stampPaid:'مدفوعة',stampVoid:'ملغاة',paidBy:'طريقة الدفع: {methods}.',
+      settle:'يُرجى تسديد المبلغ المتبقي في جلستكم القادمة أو عبر تحويل مصرفي. شكرًا لكم.',voidOn:'أُلغيت هذه الفاتورة بتاريخ {date} ولا يجب دفعها.',voided:'أُلغيت هذه الفاتورة ولا يجب دفعها.',
+      thanks:'شكرًا لكم',page:'صفحة {n} من {m}',missed:'تغيّب عن الموعد ({service})',pkg:'{service} (باقة جلسات)',fileInvoice:'فاتورة',fileReceipt:'إيصال'},
     freq:{'Every day':'كل يوم','Twice a day':'مرتين في اليوم','3 times a day':'3 مرات في اليوم','Every other day':'يومًا بعد يوم','3 times a week':'3 مرات في الأسبوع'},
     methods:{Cash:'نقدًا',Card:'بطاقة','Bank transfer':'تحويل مصرفي','Wallet app':'محفظة إلكترونية',Insurance:'تأمين',Package:'باقة جلسات',Clinic:'العيادة'}},
 };
@@ -3514,13 +3539,13 @@ async function renderDoc(d){
       lines.forEach((l,i)=>unit(36+(i===lines.length-1?6:0),y=>{if(!i)T('•',rtl?W-M:M,y,F(25,700),ACC,rtl?'right':'left');T(l,rtl?M:M+34,y,F(25),INK,'left',CW-34)}))}
     if(b.kv)for(const r of b.kv){const lines=wrap(r[1],F(24,600),CW-380);if(!lines.length)lines.push('');
       lines.forEach((l,i)=>unit(34+(i===lines.length-1?8:0),y=>{if(!i)T(r[0],M,y,F(22,600),MUT);T(l,M+380,y,F(24,600),INK,'left',CW-380)}))}
-    if(b.stamp)unit(70,y=>{if(!on)return;x.save();x.strokeStyle=b.stamp.col;x.lineWidth=4;x.translate(W-M-140,y+20);x.rotate(-.08);x.strokeRect(-130,-44,260,76);x.font=F(36,800);x.fillStyle=b.stamp.col;x.textAlign='center';x.direction='ltr';x.fillText(b.stamp.t,0,8);x.restore()});
+    if(b.stamp)unit(70,y=>{if(!on)return;x.save();x.strokeStyle=b.stamp.col;x.lineWidth=4;x.translate(b.stamp.left?M+140:W-M-140,y+20);x.rotate(-.08);x.strokeRect(-130,-44,260,76);x.font=docFont(F(36,800),b.stamp.t);x.fillStyle=b.stamp.col;x.textAlign='center';x.direction='ltr';x.fillText(b.stamp.t,0,8);x.restore()});
   }
   if(d.sign){const sh=sig&&sig.width?Math.min(140,300*sig.height/sig.width)+6:50;
     unit(40+sh+34+32+20,y=>{y+=40;if(sig&&sig.width&&on)x.drawImage(sig,M,y,300,300*sig.height/sig.width);y+=sh;rect(INK,M,y,320,2);y+=34;T(st.docName||st.therapist||'',M,y,F(24,700));y+=32;T(st.docTitle||(st.ww?'':'Physiotherapist'),M,y,F(21),MUT)})}
   // Closing lines: the business address, the practice's own legal line (Settings) and "Thank you". One address line shares
   // its line with "Thank you", as before; several lines each get their own.
-  const addr=String(st.docAddress||'').split('\n').map(l=>l.trim()).filter(Boolean),thanks=d.noThanks?'':'Thank you';
+  const addr=String(st.docAddress||'').split('\n').map(l=>l.trim()).filter(Boolean),thanks=d.noThanks?'':d.thanks||'Thank you';
   const legal=wrap(String(st.docFooter||'').trim(),F(20),CW).filter(Boolean);
   const foot=d.footer?wrap(d.footer,F(20),CW):addr.length<2?[[addr[0],legal.length?'':thanks].filter(Boolean).join(' · '),...legal,legal.length?thanks:''].filter(Boolean):[...addr,...legal,thanks].filter(Boolean);
   if(d.footer&&legal.length)foot.push(...legal);
@@ -3552,7 +3577,7 @@ async function renderDoc(d){
       if(num)T(num,W-M,140,F(26,600),'#a9b8d8','right');
     }
     for(const it of items)it.u.draw(it.y);
-    rect(LINE,M,H-92,CW,1);T(run,M,H-58,fit(run,18,500,'Manrope',CW-200,12),MUT);T(`Page ${i+1} of ${pages.length}`,W-M,H-58,F(18,600),MUT,'right');
+    rect(LINE,M,H-92,CW,1);T(run,M,H-58,fit(run,18,500,'Manrope',CW-200,12),MUT);T(fill(d.pageTpl||'Page {n} of {m}',{n:i+1,m:pages.length}),W-M,H-58,F(18,600),MUT,'right');
     return c};
   page(0);
   return{count:pages.length,page,paper,title:[d.title,d.number].filter(Boolean).join(' ')};
@@ -3643,28 +3668,39 @@ function invDraft(c,appts){
   const st=S.settings,A=appts.slice().sort(byTime),rate=+st.taxRate>0&&+st.taxRate<100?+st.taxRate:0;
   // A charged no-show is not a treatment: its line says so and carries the mark `ns`, so the document does not count it as a
   // session. The wording is stored on the invoice for good; invoices kept before this have no mark and print as they did.
-  const lines=A.map(a=>{const svc=getSvc(a.serviceId).name;return a.status==='noshow'?{a:a.id,date:a.date,text:'Missed appointment ('+svc+')',amount:+a.price||0,ns:true}:{a:a.id,date:a.date,text:svc+(a.pkg?' (package)':''),amount:+a.price||0}});
+  // The language: an invoice is what the client is handed, so a practice that writes to its clients in another language
+  // (settings.msgLang) gets the invoice's own words in it. It is stored on the invoice (`lang`) and stays for good: changing
+  // the setting later never rewords an invoice already issued. Data from before the country was asked (no settings.ww) and
+  // English write no `lang`, and their invoices read exactly as they always did.
+  const lang=st.ww&&msgLang()!=='en'?msgLang():'',W=invWords({lang});
+  const lines=A.map(a=>{const svc=getSvc(a.serviceId).name;return a.status==='noshow'?{a:a.id,date:a.date,text:fill(W.missed,{service:svc}),amount:+a.price||0,ns:true}:{a:a.id,date:a.date,text:a.pkg?fill(W.pkg,{service:svc}):svc,amount:+a.price||0}});
   const v={id:uid(),no:invLabel(nextInvNo()),date:today(),clientId:c.id,name:c.name,phone:c.phone||'',address:String(c.address||'').slice(0,200),apptIds:A.map(a=>a.id),lines,total:sum(lines,l=>l.amount),
-    rate,taxName:rate?String(st.docTaxLabel||'').trim()||'Tax':'',cur:curKey(),paid:false,paidAmt:0,methods:[]};
+    rate,taxName:rate?String(st.docTaxLabel||'').trim()||W.tax:'',cur:curKey(),paid:false,paidAmt:0,methods:[]};
+  if(lang)v.lang=lang;
   Object.assign(v,invPaidNow(v,A));if(v.paid)v.paidAt=today();if(c.demo)v.demo=true;
   return v;
 }
 // With a tax rate the prices are taken as including the tax, and the document shows what is before tax, the tax and the
 // total. With a currency code the total names it. With neither, the document is as it always was.
 const invSessions=v=>(v.lines||[]).filter(l=>!l.ns).length;
+// the fixed words of an invoice: those of the language it was made in, English for every invoice without one
+const invWords=v=>(v&&typeof v.lang==='string'&&MSG_LANGS.includes(v.lang)&&MSG[v.lang].doc)||MSG.en.doc;
 function invDoc(v){
-  const st=S.settings,m=n=>moneyAs(n,v.cur),total=+v.total||0,paid=+v.paidAmt||0,paidAll=!!v.paid,D=d=>fmtD(d,{day:'numeric',month:'short',year:'numeric'});
-  const rate=+v.rate>0&&+v.rate<100?+v.rate:0,taxName=String(v.taxName||'').trim()||'Tax',code=/^[A-Z]{3}$/.test(v.cur||'')?v.cur:'';
-  const net=rMoney(total/(1+rate/100)),totalRows=[...(rate?[['Before '+taxName,m(net)],[taxName+' '+rate+'%',m(rMoney(total-net))]]:[]),['Total'+(code?' ('+code+')':''),m(total),1]];
+  const st=S.settings,W=invWords(v),own=W!==MSG.en.doc,m=n=>moneyAs(n,v.cur),total=+v.total||0,paid=+v.paidAmt||0,paidAll=!!v.paid;
+  const o={day:'numeric',month:'short',year:'numeric'},D=d=>own?msgDate(d,o,v.lang):fmtD(d,o),how=x=>own&&MSG[v.lang].methods[x]||x;
+  const rate=+v.rate>0&&+v.rate<100?+v.rate:0,taxName=String(v.taxName||'').trim()||W.tax,code=/^[A-Z]{3}$/.test(v.cur||'')?v.cur:'';
+  const net=rMoney(total/(1+rate/100)),totalRows=[...(rate?[[fill(W.before,{tax:taxName}),m(net)],[taxName+' '+rate+'%',m(rMoney(total-net))]]:[]),[W.total+(code?' ('+code+')':''),m(total),1]];
   const formal=!!(rate||String(st.docTaxId||'').trim()),addr=String(v.address||'').split('\n')[0].slice(0,40);
-  return{title:paidAll&&!v.void?'RECEIPT':'INVOICE',number:v.no,
-    left:[['BILLED TO',v.name],...(formal&&addr?[['ADDRESS',addr]]:[]),['PHONE',v.phone||'–']],right:[['DATE',D(v.date)],['SESSIONS',String(invSessions(v))]],
-    blocks:[{table:{cols:['DATE','DESCRIPTION','AMOUNT'],rows:v.lines.map(l=>[D(l.date),l.text,m(l.amount)]),totals:[...totalRows,...(paid&&!paidAll?[['Paid',m(paid)],['Balance due',m(total-paid),1]]:[])]}},
-      ...(v.void?[{stamp:{t:'VOID',col:'#c0392b'}},{p:'This invoice was cancelled'+(v.void.at?' on '+D(isoDay(v.void.at)):'')+' and is not to be paid.'}]
-        :paidAll?[{stamp:{t:'PAID',col:'#11845a'}},{p:'Paid by '+((v.methods||[]).join(', ')||'Cash')+'.'}]:[{p:'Please settle the balance at your next session or by transfer. Thank you.'}])],
-    sign:true};
+  // the stamp stands on the side the sentence under it does not start from: left where the writing runs right to left
+  const side=rtlText(W.stampPaid)?{left:true}:{};
+  return{title:paidAll&&!v.void?W.receipt:W.invoice,number:v.no,
+    left:[[W.billedTo,v.name],...(formal&&addr?[[W.address,addr]]:[]),[W.phone,v.phone||'–']],right:[[W.date,D(v.date)],[W.sessions,String(invSessions(v))]],
+    blocks:[{table:{cols:[W.date,W.desc,W.amount],rows:v.lines.map(l=>[D(l.date),l.text,m(l.amount)]),totals:[...totalRows,...(paid&&!paidAll?[[W.paid,m(paid)],[W.balance,m(total-paid),1]]:[])]}},
+      ...(v.void?[{stamp:{t:W.stampVoid,col:'#c0392b',...side}},{p:v.void.at?fill(W.voidOn,{date:D(isoDay(v.void.at))}):W.voided}]
+        :paidAll?[{stamp:{t:W.stampPaid,col:'#11845a',...side}},{p:fill(W.paidBy,{methods:((v.methods||[]).length?v.methods:['Cash']).map(how).join(', ')})}]:[{p:W.settle}])],
+    sign:true,...(own?{thanks:W.thanks,pageTpl:W.page}:{})};
 }
-const invFile=v=>`${v.paid&&!v.void?'Receipt':'Invoice'} ${v.no} ${v.name}.pdf`;
+const invFile=v=>{const W=invWords(v);return`${v.paid&&!v.void?W.fileReceipt:W.fileInvoice} ${v.no} ${v.name}.pdf`};
 async function makeInvoice(c,appts){
   if(!appts.length){toast('No sessions to put on it');return}
   const ids=appts.map(a=>a.id).sort().join('|'),had=(S.invoices||[]).find(v=>!v.void&&v.clientId===c.id&&(v.apptIds||[]).slice().sort().join('|')===ids);

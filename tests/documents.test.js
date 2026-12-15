@@ -408,3 +408,103 @@ test('long amounts and long names: the total never prints over its label, and a 
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('an invoice or receipt is written in the language the practice writes to its clients in, and keeps that language for good', async () => {
+  // a new install in Germany: messages to clients are German, and so is what the client is handed
+  const { page, errors, ctx } = await openApp({ tz: 'Europe/Berlin', locale: 'de-DE' });
+  await begin(page, () => { S.appts.find(a => a.id === 'a2').status = 'noshow'; S.appts.find(a => a.id === 'a2').paid = true; S.appts.find(a => a.id === 'a1').paid = true; S.appts.find(a => a.id === 'a1').method = 'Card'; S.appts.find(a => a.id === 'a3').pkg = 'p1'; save(); });
+  assert.deepEqual(await page.evaluate(() => [S.settings.ww, S.settings.msgLang, S.settings.currencyCode]), [1, 'de', 'EUR']);
+  const words = d => [d.title, ...d.left.map(r => r[0]), ...d.right.map(r => r[0]), ...d.blocks[0].table.cols, ...d.blocks[0].table.totals.map(r => r[0]), ...d.blocks.filter(b => b.stamp).map(b => b.stamp.t), ...d.blocks.filter(b => b.p).map(b => b.p), d.thanks, d.pageTpl];
+  const svc = await page.evaluate(() => getSvc('s1').name);
+  let r = await page.evaluate(() => { const v = invDraft(getClient('c1'), S.appts.filter(a => a.clientId === 'c1')); v.id = 'v-de'; v.at = new Date().toISOString(); S.invoices.push(v); save(); return { v, d: invDoc(v), file: invFile(v), day: msgDate(v.date, { day: 'numeric', month: 'short', year: 'numeric' }, 'de') }; });
+  assert.equal(r.v.lang, 'de', 'the language is kept on the invoice');
+  assert.deepEqual(words(r.d), ['QUITTUNG', 'RECHNUNG AN', 'TELEFON', 'DATUM', 'BEHANDLUNGEN', 'DATUM', 'LEISTUNG', 'BETRAG', 'Gesamtbetrag (EUR)', 'BEZAHLT', 'Zahlungsart: Karte, bar.', 'Vielen Dank', 'Seite {n} von {m}']);
+  assert.deepEqual(r.v.lines.map(l => l.text), [svc, `Versäumter Termin (${svc})`, `${svc} (Behandlungspaket)`]);
+  assert.deepEqual(r.d.right.map(x => x[1]), [r.day, '2'], 'the date is written the German way, and the missed appointment is not a session');
+  assert.match(r.day, /Dez/);
+  assert.equal(r.file, 'Quittung INV-0001 Maya Khoury.pdf');
+  assert.doesNotMatch(JSON.stringify(r.d), /BILLED TO|RECEIPT|Paid by|Thank you|"Total|PHONE/);
+  // it really draws: the German words are on the page, and "Seite 1 von 1" at its foot
+  let seen = (await drawn(page, `async () => renderDoc(invDoc(S.invoices[0]))`)).seen.map(s => s.t);
+  for (const t of ['QUITTUNG', 'RECHNUNG AN', 'LEISTUNG', 'Gesamtbetrag (EUR)', 'BEZAHLT', 'Zahlungsart: Karte, bar.', 'Seite 1 von 1']) assert.ok(seen.includes(t), t);
+  assert.ok(seen.some(t => /Vielen Dank/.test(t)) && !seen.some(t => /Thank you|Page 1 of 1/.test(t)));
+  // unpaid, with a tax rate and no label of the practice's own; then cancelled
+  r = await page.evaluate(() => { S.settings.taxRate = 19; const v = invDraft(getClient('c2'), S.appts.filter(a => a.clientId === 'c2')); const d = invDoc(v); v.void = { at: new Date().toISOString() }; const dv = invDoc(v); delete v.void.at; S.settings.taxRate = 0; return { v, d, dv, dv2: invDoc(v), file: invFile(v) }; });
+  assert.equal(r.v.taxName, 'Steuer');
+  assert.deepEqual(words(r.d).slice(0, 1).concat(r.d.blocks[0].table.totals.map(x => x[0]), r.d.blocks.filter(b => b.p).map(b => b.p)), ['RECHNUNG', 'Betrag ohne Steuer', 'Steuer 19%', 'Gesamtbetrag (EUR)', 'Bitte begleichen Sie den offenen Betrag bei Ihrem nächsten Termin oder per Überweisung. Vielen Dank.']);
+  assert.deepEqual(r.dv.blocks[1].stamp, { t: 'STORNIERT', col: '#c0392b' });
+  assert.match(r.dv.blocks[2].p, /^Diese Rechnung wurde am \d.* storniert und ist nicht zu bezahlen\.$/);
+  assert.equal(r.dv2.blocks[2].p, 'Diese Rechnung wurde storniert und ist nicht zu bezahlen.');
+  assert.match(r.file, /^Rechnung INV-/);
+
+  // the practice changes its message language: the invoice already issued stays German, a new one is French
+  r = await page.evaluate(() => { S.settings.msgLang = 'fr'; save(); const w = invDraft(getClient('c2'), S.appts.filter(a => a.clientId === 'c2')); return { kept: invDoc(S.invoices[0]), fresh: invDoc(w), lang: w.lang }; });
+  assert.equal(r.kept.title, 'QUITTUNG');
+  assert.equal(r.kept.blocks[2].p, 'Zahlungsart: Karte, bar.');
+  assert.deepEqual([r.lang, r.fresh.title, r.fresh.left[0][0], r.fresh.blocks[1].p], ['fr', 'FACTURE', 'FACTURÉ À', 'Merci de régler le solde lors de votre prochaine séance ou par virement.']);
+  // the language survives a backup and the cloud; one this version does not know reads as English, and is not thrown away
+  assert.deepEqual(await page.evaluate(() => { const v = tidy('invoices', JSON.parse(JSON.stringify(S.invoices[0]))), x = tidy('invoices', { ...JSON.parse(JSON.stringify(S.invoices[0])), lang: 'ja' }), y = tidy('invoices', { ...JSON.parse(JSON.stringify(S.invoices[0])), lang: 7 }); return [v.lang, x.lang, invDoc(x).title, typeof y.lang, invDoc(y).title]; }), ['de', 'ja', 'RECEIPT', 'string', 'RECEIPT']);
+  // every language has every word, with the same blanks to fill
+  const gaps = await page.evaluate(() => { const en = MSG.en.doc, holes = s => (String(s).match(/\{\w+\}/g) || []).sort().join(), bad = [];
+    for (const l of MSG_LANGS) { const d = MSG[l].doc || {}; for (const k in en) if (typeof d[k] !== 'string' || !d[k].trim() || holes(d[k]) !== holes(en[k])) bad.push(l + '.' + k); for (const k in d) if (!(k in en)) bad.push(l + '.' + k + ' (extra)');
+      for (const m of [...METHODS, 'Package', 'Clinic']) if (l !== 'en' && !MSG[l].methods[m]) bad.push(l + ' method ' + m); }
+    return bad; });
+  assert.deepEqual(gaps, []);
+  // English messages: no language is stored, and the invoice is the one it always was
+  r = await page.evaluate(() => { S.settings.msgLang = 'en'; const w = invDraft(getClient('c2'), S.appts.filter(a => a.clientId === 'c2')); return ['lang' in w, invDoc(w).title, 'thanks' in invDoc(w)]; });
+  assert.deepEqual(r, [false, 'INVOICE', false]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+
+  // Arabic: the words are Arabic, each drawn right to left in a font that has the letters
+  const sa = await openApp({ tz: 'Asia/Riyadh', locale: 'ar-SA' });
+  await begin(sa.page, () => { for (const a of S.appts) a.paid = true; save(); });
+  assert.equal(await sa.page.evaluate(() => S.settings.msgLang), 'ar');
+  const ar = await drawn(sa.page, `async () => renderDoc(invDoc(invDraft(getClient('c1'), S.appts.filter(a => a.clientId === 'c1'))))`);
+  for (const t of ['إيصال', 'الاسم', 'الهاتف', 'التاريخ', 'الجلسات', 'البيان', 'المبلغ', 'مدفوعة', 'طريقة الدفع: نقدًا.', 'صفحة 1 من 1']) { const s = ar.seen.find(s => s.t === t || (t === 'إيصال' && s.t === t)); assert.ok(s, t); if (t !== 'مدفوعة') assert.equal(s.dir, 'rtl', t); assert.doesNotMatch(s.font, /Manrope|Unbounded/, t); }
+  assert.ok(!ar.seen.some(s => /BILLED TO|RECEIPT|Thank you|Paid by/.test(s.t)));
+  // the sentence under the stamp starts from the right, so the stamp stands on the left, clear of it
+  assert.deepEqual(await sa.page.evaluate(() => invDoc(invDraft(getClient('c1'), S.appts.filter(a => a.clientId === 'c1'))).blocks[1].stamp), { t: 'مدفوعة', col: '#11845a', left: true });
+  assert.deepEqual(sa.errors, []);
+  await sa.ctx.close();
+
+  // data from before the country was asked: English as always, whatever the message language, and nothing new on the record
+  const oldData = { v: 1, settings: { therapist: 'Karim Haddad', currency: '$', cc: '961', onboarded: true, countryAsked: true, msgLang: 'de' }, places: [{ id: 'own', name: 'Private (no clinic)', cut: 0, fee: 0, own: true }],
+    services: [{ id: 's1', name: 'Physiotherapy session', price: 30, duration: 45, color: '#5b4bff' }], clients: [{ id: 'c1', name: 'Maya Khoury', phone: '71 230 914' }],
+    appts: [{ id: 'a1', clientId: 'c1', serviceId: 's1', placeId: 'own', kind: 'private', date: '2026-01-10', time: '10:00', duration: 45, price: 30, cut: 0, cutPct: 0, cost: 0, status: 'done', paid: true, method: 'Cash', notes: '' }],
+    expenses: [], notes: [], measures: [], waitlist: [],
+    invoices: [{ id: 'v0', no: 'INV-0001', date: '2026-01-10', clientId: 'c1', name: 'Maya Khoury', phone: '71 230 914', address: '', apptIds: ['a1'], lines: [{ a: 'a1', date: '2026-01-10', text: 'Physiotherapy session', amount: 30 }], total: 30, rate: 0, taxName: '', cur: '$', paid: true, paidAmt: 30, methods: ['Cash'], paidAt: '2026-01-10' }] };
+  const was = await openApp({ store: { 'physiodesk.v1': JSON.stringify(oldData) } });
+  r = await was.page.evaluate(() => { const kept = invDoc(S.invoices[0]), w = invDraft(getClient('c1'), S.appts), d = invDoc(w); return { keptRec: S.invoices[0], kept, fresh: d, lang: 'lang' in w, file: invFile(w), ww: S.settings.ww }; });
+  assert.equal(r.ww, undefined);
+  assert.equal(JSON.stringify(r.keptRec), JSON.stringify(oldData.invoices[0]), 'the kept invoice is untouched');
+  for (const d of [r.kept, r.fresh]) {
+    assert.deepEqual([d.title, d.left.map(x => x[0]), d.right.map(x => x[0]), d.blocks[0].table.cols, d.blocks[0].table.totals, d.blocks[1].stamp.t, d.blocks[2].p, 'thanks' in d, 'pageTpl' in d],
+      ['RECEIPT', ['BILLED TO', 'PHONE'], ['DATE', 'SESSIONS'], ['DATE', 'DESCRIPTION', 'AMOUNT'], [['Total', '$30', 1]], 'PAID', 'Paid by Cash.', false, false]);
+  }
+  assert.deepEqual([r.lang, r.file], [false, 'Receipt INV-0002 Maya Khoury.pdf']);
+  seen = (await drawn(was.page, `async () => renderDoc(invDoc(S.invoices[0]))`)).seen.map(s => s.t);
+  assert.ok(seen.includes('Page 1 of 1') && seen.some(t => /Thank you/.test(t)));
+  assert.deepEqual(was.errors, []);
+  await was.ctx.close();
+});
+
+test('the invoice words of every language fit the page: nothing outside the margins, nothing printed over something else', async () => {
+  const { page, errors, ctx } = await openApp({ tz: 'Europe/Berlin', locale: 'de-DE' });
+  await begin(page, () => { S.settings.taxRate = 19; S.settings.docTaxId = 'DE123456789'; getClient('c1').address = 'Musterstraße 12, 10115 Berlin'; S.appts.find(a => a.id === 'a2').status = 'noshow'; S.appts.find(a => a.id === 'a2').paid = true; S.appts.find(a => a.id === 'a1').pkg = 'p1'; save(); });
+  for (const l of ['en', 'ar', 'fr', 'es', 'de', 'pt']) {
+    // partly paid (totals with "paid" and "balance"), fully paid (stamp), and cancelled
+    for (const state of ['part', 'paid', 'void']) {
+      const r = await drawn(page, `async () => { S.settings.msgLang = ${JSON.stringify(l)}; const A = S.appts.filter(a => a.clientId === 'c1'); A.forEach(a => { a.paid = ${state === 'paid'} || a.id !== 'a3'; });
+        const v = invDraft(getClient('c1'), A); if (${state === 'void'}) v.void = { at: new Date().toISOString() }; return renderDoc(invDoc(v)); }`);
+      assert.equal(r.count, 1, l);
+      // the stamp is drawn turned, around its own middle (x 0): it must fit its frame of 260
+      const stamp = r.seen.filter(s => s.x === 0 && s.al === 'center');
+      assert.equal(stamp.length, state === 'part' ? 0 : 1, l + ' ' + state);
+      for (const s of stamp) assert.ok(s.w <= 240, `${l}: the stamp "${s.t}" is ${s.w} wide`);
+      clean(r.seen.filter(s => !stamp.includes(s)), l + ' ' + state);
+    }
+  }
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
