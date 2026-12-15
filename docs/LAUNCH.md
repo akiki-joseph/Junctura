@@ -200,9 +200,11 @@ Spanish, German and Portuguese there are two things to read, and a third only if
    offer). Tell me **"make the message sheet for French"** (or another language) and I put every sentence of
    that language on one page for the reader. In the app the language is chosen under **Settings** → **Client
    reminders** → **Language of messages to clients**.
-2. *The client exercise page.* Set a spare phone to that language, send yourself an exercise program and
-   open the link: the reader goes through the page, starts a guided session and rates the pain. Exercise
-   names and cues stay in English for now.
+2. *The client exercise page.* It is written in the language chosen in the app (the same setting as in 1),
+   not in the language of the phone that opens it. Choose the language there, send yourself an exercise
+   program and open the link: the reader goes through the page, starts a guided session and rates the pain.
+   Exercise names and cues stay in English for now. (Links your friend sent before this update stay in
+   English, as they were.)
 3. *The automatic WhatsApp reminder* in that language (the table in part 5 step 4), before you submit it to
    Meta.
 

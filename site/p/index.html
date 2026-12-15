@@ -179,8 +179,11 @@ html[lang=ar] *{letter-spacing:0!important}
    Whatever arrives (from the link, from the cloud, from this phone's storage) is treated as untrusted:
    clean() keeps only fields of the expected type and length, and every text is escaped before it is shown.
    Languages: every visible string comes from T[lang]. The language is the one the therapist chose for
-   messages to clients (lang in the program), else the browser's, else English. Exercise names and cues
-   come from the English catalogue unless a translated catalogue (../exercises.<lang>.js) is published. */
+   messages to clients (lang in the program). A program without one is a link sent before the app knew
+   languages: that page was English, with English exercise names, cues and advice, and it stays English
+   whatever the phone speaks. Only what is shown before a program is open (loading, "cannot open")
+   follows the browser's language. Exercise names and cues come from the English catalogue unless a
+   translated catalogue (../exercises.<lang>.js) is published. */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CFG=window.PD_CONFIG||{};
@@ -807,7 +810,7 @@ function fail(code){$('#app').innerHTML=`<div class="hero"><div class="wrap"><di
     const r=await load();
     if(r.error){fail(r.error);return}
     P=r.data;ID=r.id;TOKEN=r.token||'';ITEMS=P.items;
-    setLang(P.lang);await loadCatalogue();
+    setLang(P.lang||'en');await loadCatalogue();
     const ticks=a=>Array.isArray(a)?a.filter(i=>Number.isInteger(i)&&i>=0&&i<ITEMS.length):null;
     DONE=cleanDays(store.get('jx.done.'+ID,{}),ticks);
     FEEL=Object.assign({},P.feedback,cleanDays(store.get('jx.feel.'+ID,{}),v=>Number.isInteger(v)&&v>=0&&v<=10?v:null));

@@ -376,26 +376,27 @@ test('the page speaks the language the therapist chose: six languages, right to 
   await ar.ctx.close();
 });
 
-test('language of an old link is the phone’s; the voice reads in the page’s language', async () => {
+test('a link sent before the app knew languages stays in English; the voice reads in the page’s language', async () => {
   const n = num('bridge');
   const old = program([{ n, d: '3 × 12' }]);   // no lang: sent before the app knew languages
+  // Those pages were English, with English exercise names, cues and advice from the therapist: they stay
+  // English whatever the phone speaks, stored in the cloud or carried in the link
+  for (const cloud of [true, false]) for (const locale of ['ar-LB', 'fr-FR']) {
+    const was = await client(old, { locale, cloud });
+    assert.deepEqual(await was.page.evaluate(() => [document.documentElement.lang, document.documentElement.dir]), ['en', 'ltr'], `${locale}, ${cloud ? 'stored page' : 'program in the link'}`);
+    assert.deepEqual((await chipsOf(was.page))[0], ['3 sets × 12 reps']);
+    assert.match(await was.page.textContent('h1'), /Hi Maya,\s*your home exercises/);
+    assert.equal((await was.page.textContent('#go')).trim(), 'Start today’s exercises');
+    assert.deepEqual(was.errors, []);
+    await was.ctx.close();
+  }
   const fake = () => {
     window.__said = [];
     window.SpeechSynthesisUtterance = function (t) { this.text = t; };
     Object.defineProperty(window, 'speechSynthesis', { value: { cancel() {}, speak(u) { window.__said.push({ text: u.text, lang: u.lang, voice: u.voice && u.voice.name }); }, getVoices: () => [{ name: 'Alice', lang: 'en-US' }, { name: 'Amélie', lang: 'fr_CA' }, { name: 'Thomas', lang: 'fr-FR' }] } });
   };
-  const fr = await client(old, { locale: 'fr-CA', init: fake });
-  assert.equal(await fr.page.evaluate(() => document.documentElement.lang), 'fr');
-  assert.deepEqual((await chipsOf(fr.page))[0], ['3 séries × 12 répétitions']);
-  await fr.page.click('#go');
-  await fr.page.click('[data-a=voice]');
-  await fr.page.waitForTimeout(3600);
-  const said = await fr.page.evaluate(() => window.__said);
-  assert.deepEqual(said[0], { text: 'Je compte à voix haute', lang: 'fr-CA', voice: 'Amélie' });
-  assert.deepEqual(said[1], { text: '1', lang: 'fr-CA', voice: 'Amélie' }, 'the count is spoken by a voice of that language');
-  await fr.ctx.close();
-
-  // the therapist's choice wins over the phone's language; a phone in a language the page does not have gets English
+  const fr = await client({ ...old, lang: 'fr' }, { locale: 'fr-CA', init: fake });
+  // the therapist's choice wins over the phone's language; a language the page does not have is English
   const de = await client({ ...old, lang: 'de' }, { locale: 'fr-FR' });
   assert.equal(await de.page.evaluate(() => document.documentElement.lang), 'de');
   await de.ctx.close();
@@ -403,7 +404,7 @@ test('language of an old link is the phone’s; the voice reads in the page’s 
   assert.equal(await ja.page.evaluate(() => document.documentElement.lang), 'en');
   assert.deepEqual((await chipsOf(ja.page))[0], ['3 sets × 12 reps']);
   await ja.ctx.close();
-  // messages for a page that cannot open are in the phone's language too
+  // only what is shown before a program is open follows the phone: the message for a page that cannot open
   const none = await client(null, { locale: 'es-MX', hash: '' });
   assert.match(await none.page.textContent('.msg'), /No se puede abrir este programa.*Esta página se abre con el enlace/s);
   assert.deepEqual(fr.errors.concat(de.errors, ja.errors, none.errors), []);
