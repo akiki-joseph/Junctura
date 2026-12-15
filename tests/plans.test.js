@@ -31,16 +31,18 @@ const savedPlan = page => page.evaluate(() => JSON.parse(localStorage.getItem('p
 const addClients = (page, n) => page.evaluate(n => { for (let i = 0; i < n; i++) S.clients.push({ id: 'c' + i, name: 'Client ' + i, phone: '71 000 0' + String(i).padStart(2, '0') }); save(); }, n);
 
 // A phone app with a stand-in for RevenueCat's plugin. What "the store" knows (each account's entitlement) is kept in
-// localStorage under fakeRC, so it is still there after the app restarts. o.platform: 'android' (default) or 'ios'; o.sms: the direct
+// localStorage under fakeRC, so it is still there after the app restarts. Like RevenueCat, it lists an entitlement as
+// active only until its end date, and keeps it under "all" afterwards. o.platform: 'android' (default) or 'ios'; o.sms: the direct
 // APK, which also has the SMS plugin.
 const STORE = o => {
   const get = () => JSON.parse(localStorage.getItem('fakeRC') || '{}'), put = v => localStorage.setItem('fakeRC', JSON.stringify(v));
   const ios = o.platform === 'ios';
   let user = '';
   const info = () => {
-    const e = (get().ents || {})[user];
+    const e = (get().ents || {})[user], on = !!e && Date.parse(e.until) > Date.now();
+    const pro = e ? { pro: { identifier: 'pro', isActive: on, willRenew: e.renew !== false, expirationDate: e.until, expirationDateMillis: Date.parse(e.until), store: e.store || (ios ? 'APP_STORE' : 'PLAY_STORE') } } : {};
     return { managementURL: ios ? 'https://apps.apple.com/account/subscriptions' : 'https://play.google.com/store/account/subscriptions?sku=junctura_pro&package=com.junctura.app',
-      entitlements: { active: e ? { pro: { identifier: 'pro', isActive: true, willRenew: e.renew !== false, expirationDate: e.until, expirationDateMillis: Date.parse(e.until), store: e.store || (ios ? 'APP_STORE' : 'PLAY_STORE') } } : {} } };
+      entitlements: { active: on ? pro : {}, all: pro } };
   };
   const pkg = (identifier, packageType, priceString, price, currencyCode, subscriptionPeriod) => ({ identifier, packageType, product: { identifier, priceString, price, currencyCode, subscriptionPeriod } });
   window.__rc = { calls: [], cancelNext: false, failOfferings: 0, slow: 0, silentBuy: false,
@@ -453,6 +455,70 @@ test('at start the store itself is asked: a notice the server never got cannot l
   await ctx.close();
 });
 
+test('Google Play reports a renewal late: a payer whose paid date has just passed stays Pro for a day; a plan that really ended is Free at once (SUB-2)', async () => {
+  const { page, errors, ctx } = await openStore();
+  const uid = await page.evaluate(() => SESSION.user.id);
+  const shown = () => page.evaluate(() => ({ label: planLabel(), pro: isPro(), real: planPro(), ended: document.querySelectorAll('#plan-ended').length }));
+  const restart = async () => { await page.reload(); await page.waitForTimeout(1800); };
+  // a subscriber: the server's row and the store agree
+  await setProfile(page, { plan: 'pro', pro_until: iso(30 * DAY), pro_source: 'store', store: 'play' });
+  await setStore(page, { until: iso(30 * DAY) });
+  await restart();
+  assert.deepEqual(await shown(), { label: 'Junctura Pro', pro: true, real: true, ended: 0 });
+
+  // The paid date passed 20 minutes ago. Google has charged or is charging the card, and has not reported it: the store
+  // lists no active entitlement (it is still set to renew), and the server leaves its row as it is.
+  let past = iso(-20 * 60000);
+  await setProfile(page, { pro_until: past });
+  await setStore(page, { until: past });
+  await setServer(page, { rc: { [uid]: { until: past, store: 'play', pending: true } } });
+  await restart();
+  assert.deepEqual(await shown(), { label: 'Junctura Pro', pro: true, real: true, ended: 0 }, 'nobody who pays is told that the plan has ended');
+  assert.deepEqual(await page.evaluate(() => [PLAN.st.on, PLAN.st.renew, PLAN.st.until < Date.now()]), [true, true, true]);
+  await page.evaluate(() => go('setup'));
+  await page.waitForTimeout(300);
+  assert.match(await page.textContent('.plan-row'), /Junctura ProThe paid period ended on .* Checking for the renewal\./);
+  assert.equal(await page.evaluate(() => canAddClient()), true);
+  // the same without any answer from the store (the direct APK, bought on another phone): the server's row alone is enough
+  assert.equal(await page.evaluate(() => { const st = PLAN.st; PLAN.st = null; const r = [planPro(), planLabel()]; PLAN.st = st; return r.join(); }), 'true,Junctura Pro');
+  // the renewal arrives
+  await setProfile(page, { pro_until: iso(30 * DAY) });
+  await setStore(page, { until: iso(30 * DAY) });
+  await restart();
+  assert.deepEqual(await shown(), { label: 'Junctura Pro', pro: true, real: true, ended: 0 });
+
+  // 25 hours after the paid date and still nothing: it has ended, also when the server's row was never corrected
+  past = iso(-25 * 36e5);
+  await setProfile(page, { pro_until: past });
+  await setStore(page, { until: past });
+  await setServer(page, { rc: {}, syncPlan: 'off' });
+  await restart();
+  assert.deepEqual(await shown(), { label: 'Free plan', pro: false, real: false, ended: 1 });
+  assert.match(await page.textContent('#plan-ended'), /Your Junctura Pro plan has ended/);
+  assert.equal(await page.evaluate(() => PLAN.st.on), false);
+  await closeAll(page);
+
+  // cancelled: the paid date passed 20 minutes ago, the store says it will not renew and the server has written Free
+  await setProfile(page, { plan: 'pro', pro_until: iso(30 * DAY), pro_source: 'store' });
+  await setStore(page, { until: iso(30 * DAY), renew: false });
+  await setServer(page, { syncPlan: '' });
+  await restart();
+  assert.deepEqual(await shown(), { label: 'Junctura Pro', pro: true, real: true, ended: 0 });
+  past = iso(-20 * 60000);
+  await setProfile(page, { plan: 'free', pro_until: past, pro_source: null });
+  await setStore(page, { until: past, renew: false });
+  await restart();
+  assert.deepEqual(await shown(), { label: 'Free plan', pro: false, real: false, ended: 1 }, 'a cancelled plan is not kept open');
+
+  // the store's answer by itself: one that said Pro after the date counts for a day from when it was given
+  assert.deepEqual(await page.evaluate(() => {
+    const out = [], h = 36e5, set = (endedAgo, askedAgo) => { PLAN.st = { on: true, until: Date.now() - endedAgo, at: Date.now() - askedAgo, renew: true, src: 'play', mg: '' }; out.push(storePro()); };
+    set(h, 0); set(20 * h, 19 * h); set(30 * h, 25 * h); set(2 * 24 * h, 3 * 24 * h); set(4 * 24 * h, 5 * 24 * h); set(80 * h, 0); return out;
+  }), [true, true, false, true, false, false]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test('Restore purchases brings Pro back; a second account on the same phone gets its own store identity and no Pro', async () => {
   const { page, errors, ctx } = await openStore();
   const a = await page.evaluate(() => SESSION.user.id);
@@ -679,17 +745,20 @@ test('a renewal reaches an app left open; the plan is re-read after syncs, at mo
   assert.equal(await page.evaluate(() => serverPaid()), true);
   assert.ok((await page.textContent('.plan-row')).includes('Paid until ' + dateText(365 * DAY)));
 
-  // really ended (cancelled): once the server has been read after the end date, the grace is over
+  // really ended (cancelled): the server writes the Free plan, and that counts the moment it is read
   await setServer(page, { rc: {} });
-  await setProfile(page, { pro_until: iso(-60000) });
+  await setProfile(page, { plan: 'free', pro_until: iso(-60000), pro_source: null });
   await readPlan(page);
   assert.equal(await page.evaluate(() => isPro()), false);
   assert.match(await page.textContent('.plan-row'), /Free plan/);
-  // the grace itself: only for 3 days, and only while the plan has not been read since the end date
+  // the grace itself: 3 days while the plan has not been read since the end date; once it has been read, one day, and only
+  // for a plan paid through a store (its renewal can be reported late), never for Pro given by hand or a row without a source
   assert.deepEqual(await page.evaluate(() => {
-    const out = [], day = 864e5, set = (endedAgo, readAgo) => { PROFILE.pro_until = new Date(Date.now() - endedAgo).toISOString(); PLAN.at = Date.now() - readAgo; out.push(planPro()); };
-    set(day, 2 * day); set(day, 0); set(4 * day, 5 * day); return out;
-  }), [true, false, false]);
+    const out = [], day = 864e5, set = (endedAgo, readAgo, source) => { PROFILE = { ...PROFILE, plan: 'pro', pro_source: source, pro_until: new Date(Date.now() - endedAgo).toISOString() }; PLAN.at = Date.now() - readAgo; out.push(planPro()); };
+    set(day, 2 * day, 'store'); set(day, 0, 'store'); set(4 * day, 5 * day, 'store');
+    set(20 * 60000, 0, 'store'); set(23 * 36e5, 0, 'store'); set(25 * 36e5, 0, 'store'); set(20 * 60000, 0, 'manual'); set(20 * 60000, 0, undefined); set(20 * 60000, 0, null);
+    return out;
+  }), [true, false, false, true, true, false, false, false, false]);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

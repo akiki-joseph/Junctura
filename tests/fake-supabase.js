@@ -3,7 +3,9 @@
    the records table (sync), profiles and shared_programs (client exercise pages), and the sync-plan function.
    For the plan tests: fakeServer.oldSchema = true makes profiles a table without pro_source and store (the newer
    columns); fakeServer.rc[userId] = {until, store} is what the store's records say, which sync-plan writes into the
-   profile; fakeServer.syncPlan = 'off' is a server where that function is not deployed. */
+   profile ({until, pending: true}: ended less than a day ago and set to renew, the renewal not reported yet; like the
+   real function, sync-plan then leaves the profile alone); fakeServer.syncPlan = 'off' is a server where that function
+   is not deployed. */
 (function(){
 const LS='fakeServer';const st=()=>JSON.parse(localStorage.getItem(LS)||'{"users":[],"records":[],"profiles":[],"t":0}');const put=s=>localStorage.setItem(LS,JSON.stringify(s));
 let session=JSON.parse(localStorage.getItem('fakeSession')||'null');const subs=[];
@@ -58,6 +60,7 @@ window.supabase={createClient:()=>({
     const rc=(s.rc||{})[session.user.id];
     if(rc&&p.pro_source!=='manual'){
       if(new Date(rc.until)>Date.now()){p.plan='pro';p.pro_until=rc.until;p.pro_source='store';p.store=rc.store||'play'}
+      else if(rc.pending){}
       else if(p.plan==='pro'){p.plan=new Date(p.trial_ends)>Date.now()?'trial':'free';p.pro_until=rc.until;p.pro_source=null}
       put(s)}
     return{data:{plan:p.plan,trial_ends:p.trial_ends,pro_until:p.pro_until||null,pro_source:p.pro_source||null,store:p.store||null},error:null}}},

@@ -4059,7 +4059,7 @@ const PRO_FEATURES=[
 ];
 const FREE_CLIENTS=20;
 const PLAN_KEY='physiodesk.plan';
-const GRACE=3*864e5,UNKNOWN_GRACE=7*864e5,PLAN_EVERY=6e5;
+const GRACE=3*864e5,PENDING=864e5,UNKNOWN_GRACE=7*864e5,PLAN_EVERY=6e5;
 const tms=t=>{const n=t?new Date(t).getTime():0;return isFinite(n)?n:0};
 const OK_MANAGE=/^https:\/\/(play\.google\.com|apps\.apple\.com)\//;
 
@@ -4104,16 +4104,20 @@ const serverPaid=(now=Date.now())=>!!PROFILE&&PROFILE.plan==='pro'&&(!proUntil()
 const trialOn=(now=Date.now())=>!!PROFILE&&PROFILE.plan==='trial'&&tms(PROFILE.trial_ends)>now;
 // The store's own answer on this phone. An answer without an end date is trusted for a few days, then the store is asked
 // again. One whose date has just passed still counts for a few days while the store has not been asked since: the
-// renewal may simply not have reached this phone (no signal the day after it renewed).
+// renewal may simply not have reached this phone (no signal the day after it renewed). An answer given after the date
+// that still said Pro (storeSeen: a renewal the store has not reported yet) counts for a day from when it was given.
 function storePro(now=Date.now()){const s=PLAN.st;if(!s||!s.on)return false;
   if(!s.until)return now-s.at<GRACE;
-  return s.until>now||(now-s.until<GRACE&&s.at<s.until)}
+  return s.until>now||(now-s.until<GRACE&&(s.at<s.until||now-s.at<PENDING))}
 // The real plan: what the server and the store say. The same short grace applies to the server's end date, until the row
 // has been read again (see loadProfile, which asks the store's records before it believes that a paid plan has ended).
+// Google Play can report a renewal hours after the paid date. A plan that really ended is written as Free by the server;
+// a row that still says "paid through a store" with a date less than a day old is a renewal on its way, read or not
+// (the server's has_pro() gives a store plan the same day).
 function planPro(now=Date.now()){
   if(storePro(now))return true;
   if(!PROFILE)return!PLAN.unk||now-PLAN.unk<UNKNOWN_GRACE;     // plan not known: nobody is blocked for that, for a week at most
-  if(PROFILE.plan==='pro'){const u=proUntil();return!u||u>now||(now-u<GRACE&&PLAN.at<u)}
+  if(PROFILE.plan==='pro'){const u=proUntil();return!u||u>now||(now-u<GRACE&&PLAN.at<u)||(PROFILE.pro_source==='store'&&now-u<PENDING)}
   return trialOn(now);
 }
 // What the app opens. Before subscriptions are on sale there is no way to pay, so nobody is limited.
@@ -4203,9 +4207,14 @@ function rcReady(){
 // Keeps the store's answer (RevenueCat's customerInfo). True when it says Pro. No answer changes nothing.
 function storeSeen(info){
   if(!isObj(info)||!isObj(info.entitlements))return storePro();
-  const e=(isObj(info.entitlements.active)?info.entitlements.active:{})[ENT()],now=Date.now();
+  const ents=info.entitlements,now=Date.now(),src=e=>/play/i.test(e.store)?'play':/app_store/i.test(e.store)?'app_store':'';
+  const e=(isObj(ents.active)?ents.active:{})[ENT()],was=(isObj(ents.all)?ents.all:{})[ENT()],end=isObj(was)?+was.expirationDateMillis||tms(was.expirationDate):0;
+  // Not in the store's active list, but set to renew and ended less than a day ago: the renewal has been charged or is being
+  // charged and the store has not reported it yet. That is not "ended"; the next checks rewrite this answer either way.
+  const due=!isObj(e)&&isObj(was)&&was.willRenew===true&&end>0&&end<=now&&now-end<PENDING;
   PLAN.st=isObj(e)&&e.isActive!==false
-    ?okSt({on:true,until:+e.expirationDateMillis||tms(e.expirationDate),at:now,renew:e.willRenew,src:/play/i.test(e.store)?'play':/app_store/i.test(e.store)?'app_store':'',mg:info.managementURL})
+    ?okSt({on:true,until:+e.expirationDateMillis||tms(e.expirationDate),at:now,renew:e.willRenew,src:src(e),mg:info.managementURL})
+    :due?okSt({on:true,until:end,at:now,renew:true,src:src(was),mg:info.managementURL})
     :okSt({on:false,at:now});
   return storePro();
 }
