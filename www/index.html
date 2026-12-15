@@ -1155,7 +1155,7 @@ function alertsHtml(){
   let out='';const acct=signedIn();
   const box=(cls,icon,title,text,btns)=>`<div class="banner ${cls}" role="alert">${ic(icon)}<div style="flex:1;min-width:0"><b>${title}</b><span class="small">${text}</span>${btns?`<div class="btn-row" style="margin-top:8px">${btns}</div>`:''}</div></div>`;
   if(saveFailed)out+=box('bad','alert','Changes are not being saved on this phone',`The phone’s storage is full or blocked, so what you enter now could be lost when the app closes. ${acct?'While you are online it still goes to your account. ':''}Make a backup file now, then free some space on the phone.`,`<button class="btn sm" data-act="exportBackup">Back up now</button>`);
-  if(BROKEN_COPY)out+=box('bad','alert','The data saved on this phone could not be read',`${acct?'Junctura is downloading your account’s data again. Changes made on this phone that were not uploaded yet may be missing.':'Junctura started empty. Restore your latest backup file in Settings to get your data back.'} The unreadable data was kept: save it to a file in case it is needed to recover something.`,`<button class="btn sm" data-act="brokenSave">Save it to a file</button><button class="btn sm ghost" data-act="brokenDrop">I don’t need it</button>`);
+  if(BROKEN_COPY)out+=box('bad','alert','The data saved on this phone could not be read',`${FILE_BACK?'Junctura went back to its own second copy on this phone'+(acct?' and is checking it against your account':'')+'. Check that your latest entries are there.':acct?'Junctura is downloading your account’s data again. Changes made on this phone that were not uploaded yet may be missing.':ownCount()?'Check that your latest entries are there. If something is missing, restore your latest backup file in Settings.':'Junctura started empty. Restore your latest backup file in Settings to get your data back.'} The unreadable data was kept: save it to a file in case it is needed to recover something.`,`<button class="btn sm" data-act="brokenSave">Save it to a file</button><button class="btn sm ghost" data-act="brokenDrop">I don’t need it</button>`);
   if(acct&&HELD)out+=box('','alert','Sync is waiting for your answer',`This phone is about to delete ${HELD.dels} records from your account. Nothing is uploaded until you decide.`,`<button class="btn sm" data-act="syncReview">Review</button>`);
   else if(acct&&SYNC.first&&SYNC.local==='ask'&&CLOUD.state==='held')out+=box('','alert','Sync is waiting for your answer','This phone holds data that is not in your account yet.',`<button class="btn sm" data-act="syncReview">Review</button>`);
   if(!saveFailed&&STORED>STORE_WARN)out+=box('','alert','This phone’s storage for Junctura is almost full',`${(STORED/1e6).toFixed(1)} of about ${STORE_MAX/1e6} MB are used. Make a backup file, then remove what you no longer need: signed consents take the most room.`,`<button class="btn sm" data-act="exportBackup">Back up now</button>`);
@@ -4549,7 +4549,8 @@ function wipeLocal(keepDevice){
   try{localStorage.removeItem(KEY);localStorage.removeItem(SYNC_KEY);localStorage.removeItem(KEY+'.broken');if(!keepDevice)localStorage.removeItem(LOCK_KEY)}catch(e){}
   if(!(SESSION&&PLAN.uid===SESSION.user.id))dropPlan();      // the plan read for the account that is signed in right now stays
   mirrorDelete();tmpClean(true);
-  SYNC={uid:'',lastPull:'',hashes:{}};S=freshState();Object.assign(S.settings,dev);
+  // the save counter goes on from where it was: an older file copy that was not removed in time never counts as newer (mirrorRestore)
+  {const rev=+S.rev||0;SYNC={uid:'',lastPull:'',hashes:{}};S=freshState();S.rev=rev;Object.assign(S.settings,dev)}
   LOAD_BROKEN=false;BROKEN_COPY=false;HELD=null;MASS_OK=false;MERGE_ASKED=false;REMLOG=new Map();FEEL={at:0,by:{}};
   saveQuiet();scheduleSync();
 }
@@ -4568,7 +4569,7 @@ function cleanOrphans(){
 
 /* ================= a second copy in a file (installed app only) =================
    A phone may empty a web view's storage when it runs low on space. The installed app therefore also keeps the practice
-   data (never the sign-in) in a private file, and brings it back at start-up when the storage is found empty. On iPhone
+   data (never the sign-in) in a private file, and brings it back at start-up when the storage is found empty, unreadable or older than the file. On iPhone
    the file stays out of iCloud backups. Signing out, erasing everything and deleting the account remove the file. */
 const FSP=()=>isNative()&&window.Capacitor.Plugins&&window.Capacitor.Plugins.Filesystem;
 const MIRROR_FILE='junctura-data.json';
@@ -4585,14 +4586,22 @@ function mirrorDelete(){
 }
 // the phone may close the app soon after it leaves the screen: do not let a pending copy wait
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&mirrorT)mirrorWrite()});
-// Start-up, before the first screen: only when the storage holds no data at all.
+// Start-up, before the first screen. The file is used when the storage holds no data at all, when what it holds could not
+// be read at this start, or when the file is newer than the storage (its save counter is higher: the storage refused the
+// last saves while the file was still written). In every other case the storage counts and the file is left alone.
+// wipeLocal() and "Erase everything" carry the counter over, so a file that outlived them can never look newer.
+let FILE_BACK=false;
 async function mirrorRestore(){
   const F=FSP();if(!F)return false;
-  try{if(localStorage.getItem(KEY)||BROKEN_COPY)return false}catch(e){return false}
+  let had=false;try{had=!!localStorage.getItem(KEY)}catch(e){return false}
+  if(!had&&BROKEN_COPY&&!LOAD_BROKEN)return false;         // an earlier start could not read the data and its copy is still kept: the user decides
   try{
     const r=await F.readFile({path:MIRROR_FILE,directory:mirrorDir(),encoding:'utf8'});
     const j=JSON.parse(String(r&&r.data||''));if(!j||!isObj(j.data)||!Array.isArray(j.data.clients))return false;
-    S=migrate(j.data);
+    const rev=typeof j.data.rev==='number'&&j.data.rev>=0?j.data.rev:0;
+    // a file that is behind the storage (the app was closed before its copy was written or removed) is brought up to date
+    if(had&&!LOAD_BROKEN&&!(rev>(+S.rev||0))){if(rev!==(+S.rev||0))scheduleMirror();return false}
+    S=migrate(j.data);FILE_BACK=LOAD_BROKEN;
     if(isObj(j.sync))SYNC={uid:'',lastPull:'',...j.sync,hashes:isObj(j.sync.hashes)?j.sync.hashes:{}};
     saveQuiet();try{localStorage.setItem(SYNC_KEY,JSON.stringify(SYNC))}catch(e){}
     return true;
@@ -5070,9 +5079,9 @@ function welcome(){
 
 /* ================= boot ================= */
 async function boot(){
-// an emptied storage is refilled from the file copy before anything is shown (installed app only; otherwise nothing waits)
-let empty=false;try{empty=!localStorage.getItem(KEY)&&!BROKEN_COPY}catch(e){}
-if(empty&&FSP())await mirrorRestore();
+// a storage that is empty, unreadable or behind the file copy is refilled from the file before anything is shown (installed
+// app only; otherwise nothing waits)
+if(FSP())await mirrorRestore();
 tmpClean();
 syncStartCheck();
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}   // ask the system not to clear the storage; the file copy does not rely on it
