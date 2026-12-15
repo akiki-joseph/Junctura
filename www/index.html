@@ -4647,14 +4647,33 @@ FORMS.auth=async(f,fd)=>{
     }
   }catch(e){msg.textContent=authErr(e);go.disabled=false}
 };
-let SIGNIN_UID=null,LINK_EMAIL='';
+let SIGNIN_UID=null,LINK_EMAIL='',LEAVE_OK='';
+// Records on this phone that the account it last synced with never received (new or changed since the last upload). Settings
+// and the starting services and places do not count: only what was entered.
+function unsent(){let n=0;for(const[key,r]of localRecords()){if(r.kind==='settings'||r.kind==='services'||r.kind==='places')continue;if(SYNC.hashes[key]!==hashStr(JSON.stringify(r.data)))n++}return n}
+// Another account signs in while such records are here (the first account's session ended by itself, so its data stayed on
+// the phone). Signing in removes that data, and what was never uploaded exists nowhere else: the user decides first. The
+// question is drawn on the sign-in screen, before anyone is signed in, so nothing syncs and the app stays covered.
+function leaveScreen(session,n){
+  clearInterval(pendPoll);
+  const root=$('#auth-root');root.hidden=false;
+  root.innerHTML=`<div class="auth"><div class="auth-card" style="text-align:center;align-items:center"><span class="bigicon">${ic('alert',34)}</span>
+    <h1 class="h1">This phone holds changes from another account</h1>
+    <p style="margin:0">${n} record${n===1?' was':'s were'} entered on this phone under another account and never uploaded. To keep ${n===1?'it':'them'}, go back and sign in to that account while online.</p>
+    <p class="muted" style="margin:0">If you continue as <b>${esc(session.user.email||'')}</b>, ${n===1?'it is':'they are'} removed from this phone and can’t be brought back.</p>
+    <button class="btn primary block" id="lv-back">Go back</button><button class="btn bad block" id="lv-go">Remove ${n===1?'it':'them'} and continue</button></div></div>`;
+  $('#lv-back').addEventListener('click',async()=>{clearPending();try{await sb().auth.signOut()}catch(e){}if(!SESSION){AUTH_MODE='in';authScreen()}});
+  $('#lv-go').addEventListener('click',()=>{LEAVE_OK=session.user.id;onSignedIn(session)});
+}
 const CODE_SENT=email=>'We emailed '+email+'. Open the email on this phone and tap the link, or type the code if the email shows one.';
 async function onSignedIn(session){
   if(SIGNIN_UID===session.user.id)return;
   const email=String(session.user.email||'').toLowerCase();
   // a sign-in that came from an emailed link must be for the email that asked for it on this phone
   if(LINK_EMAIL&&email!==LINK_EMAIL){LINK_EMAIL='';try{await sb().auth.signOut()}catch(e){}return}
-  LINK_EMAIL='';SIGNIN_UID=session.user.id;
+  LINK_EMAIL='';
+  if(SYNC.uid&&SYNC.uid!==session.user.id&&LEAVE_OK!==session.user.id){const n=unsent();if(n){leaveScreen(session,n);return}}
+  SIGNIN_UID=session.user.id;
   const pend=getPending();
   if(pend){clearPending();if(pend.email===email){if(pend.mode==='code')UI.mustSetPassword=true;else await confirmedScreen(pend.name||(session.user.user_metadata||{}).name)}}
   SESSION=session;AUTH_MODE='in';UI.codeSent=false;$('#auth-root').hidden=true;$('#auth-root').innerHTML='';
@@ -4680,7 +4699,7 @@ function bootCloud(){
   if(app&&app.addListener)app.addListener('appUrlOpen',e=>handleAuthUrl(e&&e.url));
   sb().auth.onAuthStateChange((ev,session)=>{
     if(ev==='SIGNED_IN'&&session&&SIGNIN_UID!==session.user.id)onSignedIn(session);
-    else if(ev==='TOKEN_REFRESHED'&&session)SESSION=session;
+    else if(ev==='TOKEN_REFRESHED'&&session&&SESSION&&SESSION.user.id===session.user.id)SESSION=session;   // never signs anyone in: that is onSignedIn's decision
     else if(ev==='SIGNED_OUT'){SESSION=null;dropPlan();SIGNIN_UID=null;AUTH_MODE='in';authScreen()}
   });
   setInterval(()=>{if(!document.hidden)cloudSync()},60000);

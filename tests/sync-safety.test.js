@@ -390,6 +390,69 @@ test('another account’s data left on the phone is never uploaded into the acco
   await ctx.close();
 });
 
+test('another account signs in while the first one’s unsent work is on the phone: a question first, and nothing is erased or uploaded until it is answered', async () => {
+  const { page, errors, ctx } = await start();
+  await page.evaluate(() => { S.clients.push({ id: 'cSynced', name: 'Uploaded Client', phone: '' }); save(); });
+  await page.waitForTimeout(3200);
+  // offline work: a client and a note that never reached the account; then the session ends by itself
+  await page.evaluate(() => { S.clients.push({ id: 'cOffline', name: 'Typed Offline', phone: '' }); S.notes.push({ id: 'nOffline', clientId: 'cOffline', date: today(), text: 'Never uploaded', pain: '' }); saveQuiet(); });
+  assert.equal(await page.evaluate(() => unsent()), 2);
+  await page.evaluate(() => sb().auth.signOut());
+  await page.waitForTimeout(500);
+  const state = () => page.evaluate(() => ({ clients: S.clients.map(c => c.id).sort().join(), notes: S.notes.length, signedIn: !!SESSION, asked: !!document.getElementById('lv-go'),
+    covered: !document.getElementById('auth-root').hidden && document.getElementById('app').inert && document.getElementById('modal-root').inert }));
+  const waiting = { clients: 'cOffline,cSynced', notes: 1, signedIn: false, asked: true, covered: true };
+  await signUp(page, 'Lara Saab', 'lara@example.com');
+  await page.waitForTimeout(1500);
+  assert.deepEqual(await state(), waiting, 'the first account’s data is still here, behind the question, and nobody is signed in');
+  const text = await page.textContent('#auth-root');
+  assert.match(text, /This phone holds changes from another account/);
+  assert.match(text, /2 records were entered on this phone under another account and never uploaded\. To keep them, go back and sign in to that account while online\./);
+  assert.match(text, /If you continue as lara@example\.com, they are removed from this phone and can’t be brought back\./);
+  assert.doesNotMatch(text, /karim@example\.com|Typed Offline/, 'the screen names neither the first account nor its clients');
+  // waiting does not answer for the user: a sync that comes round, or a refreshed sign-in token, changes nothing
+  await page.evaluate(async () => { window.__tokenRefreshed(); await new Promise(r => setTimeout(r, 50)); await cloudSync(); });
+  await page.waitForTimeout(3200);
+  assert.deepEqual(await state(), waiting);
+  let srv = await fakeServer(page);
+  assert.equal(srv.records.filter(r => r.user_id === 'u-1').length, 0, 'nothing went into the new account');
+  assert.equal(row(srv, 'cOffline'), undefined);
+  // closing the app and opening it again asks again
+  await page.reload();
+  await page.waitForTimeout(1500);
+  assert.deepEqual(await state(), waiting, 'after a restart the question is back and the data is still here');
+  // "Go back", then the first account signs in: its offline work is uploaded
+  await page.click('#lv-back');
+  await page.waitForTimeout(600);
+  assert.equal(await page.locator('#au-email').count(), 1, 'the sign-in form is back');
+  assert.equal(await page.evaluate(() => S.clients.length), 2);
+  await signIn(page);
+  await page.waitForTimeout(3600);
+  srv = await fakeServer(page);
+  assert.equal(row(srv, 'cOffline').user_id, 'u-0');
+  assert.equal(row(srv, 'nOffline').data.text, 'Never uploaded');
+  assert.equal(await page.evaluate(() => S.clients.map(c => c.id).sort().join()), 'cOffline,cSynced');
+
+  // the other answer: more unsent work, the session ends, the second account signs in and chooses to continue
+  await page.evaluate(() => { S.clients.push({ id: 'cLost', name: 'Given Up', phone: '' }); saveQuiet(); });
+  await page.evaluate(() => sb().auth.signOut());
+  await page.waitForTimeout(500);
+  await signIn(page, 'lara@example.com');
+  assert.match(await page.textContent('#auth-root'), /1 record was entered on this phone under another account and never uploaded\. To keep it,/);
+  await page.click('#lv-go');
+  await page.waitForTimeout(2500);
+  assert.equal(await page.evaluate(() => S.clients.length + S.notes.length), 0, 'the second account starts with an empty phone');
+  assert.equal(await page.evaluate(() => SESSION.user.email), 'lara@example.com');
+  assert.equal(await page.evaluate(() => document.getElementById('auth-root').hidden && !document.getElementById('modal-root').inert), true);
+  await page.waitForTimeout(3200);
+  srv = await fakeServer(page);
+  assert.equal(srv.records.filter(r => r.user_id === 'u-1' && ['clients', 'notes'].includes(r.kind)).length, 0, 'and its account holds nothing of the first one');
+  assert.equal(row(srv, 'cLost'), undefined);
+  assert.deepEqual(['cSynced', 'cOffline'].map(id => row(srv, id).user_id + row(srv, id).deleted), ['u-0false', 'u-0false'], 'the first account keeps what it had');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test('data typed into the phone before any account: an empty account takes it, an account with data asks first', async () => {
   const { page, errors, ctx } = await start();
   await addClients(page, 1);

@@ -19,6 +19,8 @@ window.fakeAuth={token(email,o={}){const u=st().users.find(u=>u.email===email)||
   link(email,type,o){const u=st().users.find(u=>u.email===email)||{id:'nobody'};return'junctura://auth/callback#access_token='+window.fakeAuth.token(email,o)+'&refresh_token=r-'+u.id+'&type='+(type||'signup')}};
 const signIn=u=>{session={access_token:window.fakeAuth.token(u.email),refresh_token:'r-'+u.id,user:{id:u.id,email:u.email,user_metadata:{name:u.name}}};localStorage.setItem('fakeSession',JSON.stringify(session));emit('SIGNED_IN',session);return{data:{session},error:null}};
 const emit=(ev,s)=>setTimeout(()=>subs.forEach(f=>f(ev,s)),0);
+// tests can play what the real client does by itself about once an hour: window.__tokenRefreshed()
+window.__tokenRefreshed=()=>emit('TOKEN_REFRESHED',session);
 const now=s=>{s.t++;return new Date(1700000000000+s.t*1000).toISOString()};
 const hasPro=(s,id)=>{const p=s.profiles.find(x=>x.id===id),now=Date.now();return!!p&&((p.plan==='pro'&&(!p.pro_until||new Date(p.pro_until)>now))||(p.plan==='trial'&&new Date(p.trial_ends)>now))};
 function shares(){let del=false,filters=[],single=false;const api={
