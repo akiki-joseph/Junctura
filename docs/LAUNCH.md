@@ -44,7 +44,7 @@ How to read it:
 **Not live yet**: Google Play (part 3), paying for Pro (part 4), automatic WhatsApp reminders (part 5),
 iPhone (part 6).
 
-### Bringing this work live (15 minutes)
+### Bringing this work live (about 1 hour, then two readings by other people)
 
 **a. Merge.** Open https://github.com/akiki-joseph/Junctura/compare/main...claude/worldwide → **Create pull
 request** → **Merge pull request** → **Confirm merge**. About 5 to 8 minutes later a new build is in
