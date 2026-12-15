@@ -32,14 +32,15 @@ const addClients = (page, n) => page.evaluate(n => { for (let i = 0; i < n; i++)
 
 // A phone app with a stand-in for RevenueCat's plugin. What "the store" knows (each account's entitlement) is kept in
 // localStorage under fakeRC, so it is still there after the app restarts. Like RevenueCat, it lists an entitlement as
-// active only until its end date, and keeps it under "all" afterwards. o.platform: 'android' (default) or 'ios'; o.sms: the direct
+// active only until its end date, and keeps it under "all" afterwards (unless the entitlement says active: true, as the real SDK does
+// when it goes by the store's clock rather than the phone's). o.platform: 'android' (default) or 'ios'; o.sms: the direct
 // APK, which also has the SMS plugin.
 const STORE = o => {
   const get = () => JSON.parse(localStorage.getItem('fakeRC') || '{}'), put = v => localStorage.setItem('fakeRC', JSON.stringify(v));
   const ios = o.platform === 'ios';
   let user = '';
   const info = () => {
-    const e = (get().ents || {})[user], on = !!e && Date.parse(e.until) > Date.now();
+    const e = (get().ents || {})[user], on = !!e && (e.active === true || Date.parse(e.until) > Date.now());
     const pro = e ? { pro: { identifier: 'pro', isActive: on, willRenew: e.renew !== false, expirationDate: e.until, expirationDateMillis: Date.parse(e.until), store: e.store || (ios ? 'APP_STORE' : 'PLAY_STORE') } } : {};
     return { managementURL: ios ? 'https://apps.apple.com/account/subscriptions' : 'https://play.google.com/store/account/subscriptions?sku=junctura_pro&package=com.junctura.app',
       entitlements: { active: on ? pro : {}, all: pro } };
@@ -515,6 +516,28 @@ test('Google Play reports a renewal late: a payer whose paid date has just passe
     const out = [], h = 36e5, set = (endedAgo, askedAgo) => { PLAN.st = { on: true, until: Date.now() - endedAgo, at: Date.now() - askedAgo, renew: true, src: 'play', mg: '' }; out.push(storePro()); };
     set(h, 0); set(20 * h, 19 * h); set(30 * h, 25 * h); set(2 * 24 * h, 3 * 24 * h); set(4 * 24 * h, 5 * 24 * h); set(80 * h, 0); return out;
   }), [true, true, false, true, false, false]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('a phone whose clock runs a day ahead, in the last hours of a paid period: the store says Pro, and so does the app (SUB-6)', async () => {
+  const { page, errors, ctx } = await openStore();
+  // The store goes by its own clock (RevenueCat trusts the server's time while the phone is within 3 days of it): 6 hours
+  // are left and it lists Pro as active. This phone's clock is one day ahead, so by its own date the period has ended.
+  await setStore(page, { until: iso(6 * 36e5), active: true });
+  await page.evaluate(() => { const real = Date.now; Date.now = () => real() + 864e5; });
+  await page.evaluate(() => storeCheck(true));
+  assert.deepEqual(await page.evaluate(() => [PLAN.st.on, PLAN.st.until < Date.now(), storePro(), isPro(), planLabel()]), [true, true, true, true, 'Junctura Pro']);
+  await page.evaluate(() => { PLAN.st = null; paywall('docs'); });
+  await page.waitForTimeout(500);
+  await page.click('[data-act=payRestore]');
+  await page.waitForTimeout(900);
+  const toastText = await page.textContent('#toast');
+  assert.doesNotMatch(toastText, /No Junctura Pro purchase was found/);
+  assert.match(toastText, /Welcome to Junctura Pro/);
+  assert.equal(await page.evaluate(() => isPro()), true);
+  // such an answer (given after its own date, by this phone's clock) counts for a day from when it was given, no longer
+  assert.equal(await page.evaluate(() => { PLAN.st.until = Date.now() - 26 * 36e5; PLAN.st.at = Date.now() - 25 * 36e5; return storePro(); }), false);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
