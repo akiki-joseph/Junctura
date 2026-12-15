@@ -317,7 +317,7 @@ test('Today lists done sessions of the last week that have no note, once the pra
   await begin(page);
   await page.evaluate(() => go('today'));
   await page.waitForTimeout(400);
-  assert.equal(await page.$('#notes-due'), null, 'nothing is asked of a practice that writes no notes');
+  assert.equal(await page.locator('#notes-due').count(), 0, 'nothing is asked of a practice that writes no notes');
   await page.evaluate(() => {
     S.clients.push({ id: 'c2', name: 'Rami Haddad' });
     S.appts.push({ id: 'b1', clientId: 'c2', serviceId: 's1', placeId: 'own', kind: 'private', date: addDays(today(), -1), time: '09:00', duration: 45, price: 30, cut: 0, status: 'done', paid: true });
@@ -328,6 +328,8 @@ test('Today lists done sessions of the last week that have no note, once the pra
   // a2 has its note, a1 is older than a week, b2 was a no-show: a3 (today) and b1 (yesterday) are left
   assert.deepEqual(await page.evaluate(() => notesDue().map(a => a.id)), ['a3', 'b1']);
   assert.match(await page.textContent('#notes-due'), /Notes to write[\s\S]*2 sessions from the last 7 days have no treatment note yet/);
+  // the day comes first: the card sits under "Today's sessions"
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#app h2')].map(h => h.textContent).filter(x => /Today's sessions|Notes to write/.test(x))), ["Today's sessions", 'Notes to write']);
   await page.click('#notes-due [data-act=newNote] >> nth=0');
   await page.waitForTimeout(400);
   assert.match(await page.textContent('.modal .card-head'), /Maya Khoury · Session 3/);
@@ -354,18 +356,49 @@ test('Today lists done sessions of the last week that have no note, once the pra
   await page.click('#notes-due [data-act=noNote]');
   await page.waitForTimeout(300);
   assert.equal(await page.evaluate(() => S.appts.find(a => a.id === 'b1').noNote), true);
-  assert.equal(await page.$('#notes-due'), null);
+  assert.equal(await page.locator('#notes-due').count(), 0);
   // and the whole card can be switched off, and on again in Settings
   await page.evaluate(() => { delete S.appts.find(a => a.id === 'b1').noNote; save(); render(); });
   await page.click('#notes-due [data-act=noteAskOff]');
   await page.waitForTimeout(300);
-  assert.equal(await page.$('#notes-due'), null);
+  assert.equal(await page.locator('#notes-due').count(), 0);
   assert.equal(await page.evaluate(() => S.settings.noteAsk), false);
   await page.evaluate(() => go('setup'));
   await page.waitForTimeout(400);
   assert.equal(await page.isChecked('#set-noteAsk'), false);
   await page.check('#set-noteAsk');
   assert.equal(await page.evaluate(() => notesDue().length), 1);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('data from before the "Notes to write" card: Today keeps its cards as they were until the card is switched on in Settings', async () => {
+  const d = n => { const x = new Date(Date.now() + n * 864e5); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  const ap = (id, date, status) => ({ id, clientId: 'c1', serviceId: 's1', placeId: 'own', kind: 'private', date, time: '08:00', duration: 45, price: 30, cut: 0, cost: 0, status, paid: status === 'done', method: 'Cash', notes: '' });
+  // a practice that writes notes, with done sessions of this week that have none
+  const old = { v: 1, settings: { therapist: 'Karim Haddad', onboarded: true, countryAsked: true, country: 'LB' },
+    clients: [{ id: 'c1', name: 'Maya Khoury', phone: '71 230 914' }], appts: [ap('a1', d(-3), 'done'), ap('a2', d(-2), 'done'), ap('a3', d(0), 'scheduled')], expenses: [], measures: [], waitlist: [],
+    notes: [{ id: 'n-old', at: '2026-11-02T09:15:00.000Z', clientId: 'c1', apptId: '', date: '2026-11-02', pain: 6, text: 'Old style note.' }] };
+  const { page, errors, ctx } = await openApp({ store: seed(old) });
+  await page.waitForTimeout(300);
+  const heads = () => page.evaluate(() => [...document.querySelectorAll('#app section.card h2')].map(h => h.textContent));
+  assert.equal(await page.locator('#notes-due').count(), 0, 'no new card above or below the day’s list');
+  assert.equal((await heads())[0], "Today's sessions");
+  assert.equal(await page.evaluate(() => 'noteAsk' in S.settings), false, 'and nothing was written into the settings for it');
+  // Settings shows the switch as it is (off), and ticking it brings the card, under the day's list
+  await page.evaluate(() => go('setup'));
+  await page.waitForTimeout(400);
+  assert.equal(await page.isChecked('#set-noteAsk'), false);
+  await page.check('#set-noteAsk');
+  await page.evaluate(() => go('today'));
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('#notes-due').count(), 1);
+  assert.deepEqual((await heads()).slice(0, 2), ["Today's sessions", 'Notes to write']);
+  assert.deepEqual(await page.evaluate(() => notesDue().map(a => a.id)), ['a2', 'a1']);
+  // Hide switches it off again
+  await page.click('#notes-due [data-act=noteAskOff]');
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('#notes-due').count(), 0);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

@@ -1208,11 +1208,11 @@ function viewToday(){
     ${review.length>1?`<button class="btn sm ok" data-act="reviewAllDone">${ic('check',16)} All done & paid</button>`:''}</div>
     <div class="list">${review.slice(0,6).map(a=>apptRow(a,{showDate:a.date!==t,right:`<div class="btn-row"><button class="btn sm ok" data-act="quickDone" data-id="${esc(a.id)}" aria-label="Done">${ic('check',16)}</button><button class="btn sm bad" data-act="quickNoshow" data-id="${esc(a.id)}" aria-label="No-show">${ic('x',16)}</button></div>`})).join('')}</div>
     ${review.length>6?`<p class="hint" style="margin-top:8px">and ${review.length-6} more. Mark these first and the rest show up here.</p>`:''}</section>`;
-  out+=notesDueCard();
   out+=followUps();
   out+=`<section class="card"><div class="card-head"><h2 class="h2">Today's sessions</h2><a class="btn sm ghost" href="#calendar">${ic('cal',16)} Calendar</a></div>
     ${todays.length?`<div class="list">${todays.map(a=>apptRow(a)).join('')}</div>`:
     `<div class="empty"><div class="h2">A free day</div><p>Tap + to book a session.</p></div>`}</section>`;
+  out+=notesDueCard();      // under the day's list: the day comes first
   out+=remindersCard();
   out+=goalCard();
   out+=`<div class="page-head"><h2 class="h2">Your numbers ${esc(P.label)}</h2>
@@ -3015,9 +3015,12 @@ ACT.noteHistory=el=>{const n=S.notes.find(x=>x.id===el.dataset.id);if(!n)return;
   <div>${(n.rev||[]).slice().reverse().map(v=>`<div class="note"><div class="meta"><span>${esc(stamp(v.at)?'Written '+stamp(v.at):'First version')}${v.by?' · '+esc(v.by):''}</span>${v.pain!==''&&v.pain!=null?`<span class="painchip">Pain ${+v.pain}/10</span>`:''}</div><p>${esc(v.text)}</p></div>`).join('')}</div>
   <div class="sheet-actions"><button type="button" class="btn" data-act="close">Close</button></div></div>`;
   stack.length?replaceModal(html):openModal(html)};
-/* Today: sessions marked done in the last 7 days that have no note. Shown once the practice writes notes at all. */
+/* Today: sessions marked done in the last 7 days that have no note. Shown once the practice writes notes at all.
+   The setting noteAsk is missing on installs from before the card existed: there the card stays off until it is switched
+   on in Settings (Today looks as it did), while a new install (settings.ww) starts with it on. */
+const noteAskOn=()=>S.settings.noteAsk==null?S.settings.ww===1:S.settings.noteAsk!==false;
 function notesDue(){
-  if(S.settings.noteAsk===false||!S.notes.length)return[];
+  if(!noteAskOn()||!S.notes.length)return[];
   const t=today(),from=addDays(t,-7),live=S.notes.filter(n=>!n.void),byAppt=new Set(live.map(n=>n.apptId).filter(Boolean)),byDay=new Set(live.map(n=>n.clientId+'|'+n.date));
   return S.appts.filter(a=>a.status==='done'&&!a.noNote&&a.date>=from&&a.date<=t&&getClient(a.clientId)&&!byAppt.has(a.id)&&!byDay.has(a.clientId+'|'+a.date)).sort(byTime).reverse();
 }
@@ -3037,7 +3040,7 @@ function notesSettings(){
     <label class="fld"><span>Layout of a new note</span><select id="set-noteMode" data-change="setting" data-k="noteMode"><option value="soap" ${noteModeDef()==='soap'?'selected':''}>SOAP: four boxes</option><option value="free" ${noteModeDef()==='free'?'selected':''}>Free text: one box</option></select></label>
     <label class="fld"><span>Quick phrases <i>(one per line)</i></span><textarea id="set-phrases" rows="5" data-change="phrases">${esc(phrases().join('\n'))}</textarea></label>
     <p class="hint">While writing a note, tap a phrase to add it. Empty the box to get the standard list back.</p>
-    <label class="chk"><input type="checkbox" id="set-noteAsk" data-change="noteAsk" ${s.noteAsk===false?'':'checked'}> Show done sessions without a note on Today</label></section>`;
+    <label class="chk"><input type="checkbox" id="set-noteAsk" data-change="noteAsk" ${noteAskOn()?'checked':''}> Show done sessions without a note on Today</label></section>`;
 }
 
 /* ---------- clinical alerts ----------
