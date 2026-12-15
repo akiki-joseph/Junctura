@@ -384,6 +384,37 @@ test('the page speaks the language the therapist chose: six languages, right to 
   await ar.ctx.close();
 });
 
+// The caption under a figure changes while it plays ("Langsam bewegen · andere Seite"). Beside a long one the speed button
+// used to be squeezed until its one word broke in the middle ("Langsa/m"). The caption is what wraps; the button never does.
+test('the speed button keeps its word on one line beside a long caption, on a narrow phone, in every language', async () => {
+  const w = {}; new Function('window', fs.readFileSync(path.join(ROOT, 'www', 'exercises.js'), 'utf8'))(w);
+  const items = [...new Set(w.EX_ALL.map(r => r[5]).filter(Boolean))].slice(0, 6).map(k => ({ n: num(k), d: 'x', rx: { sets: 2, reps: 10, side: 'both' } }));
+  for (const lang of ['de', 'fr', 'pt', 'es', 'en', 'ar']) {
+    const { ctx, page, errors } = await client(program(items, { lang }), { wait: 300 });
+    for (const width of [360, 320]) {
+      await page.setViewportSize({ width, height: 640 });
+      const r = await page.evaluate(() => new Promise(done => {
+        const btns = [...document.querySelectorAll('.chipbtn')], step = document.querySelector('.card .cap .step'), was = step.textContent;
+        // one line: the button beside a caption of one letter; then beside a caption too long for any phone
+        step.textContent = 'x'; const line = btns[0].offsetHeight;
+        step.textContent = 'Gleichmäßigen Rhythmus halten · andere Seite · ' + was; const forced = btns[0].offsetHeight, stepLines = Math.round(step.offsetHeight / line);
+        step.textContent = was;
+        // and as the figures really play, for a second and a half
+        let max = 0; const t0 = performance.now();
+        (function look() { for (const b of btns) max = Math.max(max, b.offsetHeight); if (performance.now() - t0 < 1500) requestAnimationFrame(look); else done({ n: btns.length, line, forced, stepLines, max, wide: document.documentElement.scrollWidth > innerWidth, inside: btns.every(b => { const a = b.getBoundingClientRect(), s = b.closest('.stage').getBoundingClientRect(); return a.left >= s.left && a.right <= s.right; }) }); })();
+      }));
+      assert.equal(r.n, 6, 'every figure has its speed button');
+      assert.ok(r.line > 20 && r.line < 36, `one line is about 31px (${r.line})`);
+      assert.equal(r.forced, r.line, `${lang} ${width}: beside a long caption the button is still one line high`);
+      assert.ok(r.stepLines >= 2, `${lang} ${width}: the long caption is what wraps`);
+      assert.equal(r.max, r.line, `${lang} ${width}: and it stays so while the figures play`);
+      assert.ok(!r.wide && r.inside, `${lang} ${width}: nothing sticks out of the picture or the page`);
+    }
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+
 test('a link sent before the app knew languages stays in English; the voice reads in the page’s language', async () => {
   const n = num('bridge');
   const old = program([{ n, d: '3 × 12' }]);   // no lang: sent before the app knew languages
