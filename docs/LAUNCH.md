@@ -518,7 +518,9 @@ other phone signed in to his account.
     be sent. I switch it on in the app (`autoRemindLive` in `www/config.js`; one merge).
 11. **Try it.** In the app: **Settings → Client reminders** → tick **Junctura sends them on WhatsApp** → "The
     evening before". Book a session tomorrow with your own number as the client and wait for 8 pm. The
-    session's details then show "WhatsApp sent by Junctura".
+    session's details then show "WhatsApp sent by Junctura". (If you book it after 8 pm, the reminder is
+    late: before 9 pm it goes out within 5 minutes, after 9 pm it waits for 8 the next morning. A late
+    reminder is never sent in the night.)
     Read the message on the phone that received it: it ends with your name and your phone number in
     brackets. The app puts an invisible mark in front of that number so that it reads in the right order
     after a name written in Arabic. WhatsApp has not been tried with that mark yet: if the session's details

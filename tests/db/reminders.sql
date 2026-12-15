@@ -144,6 +144,45 @@ begin
   if got is distinct from 'mdy' then raise exception 'the chosen date order did not come along: %', got; end if;
 end $$;
 
+-- ---- no reminder in the night unless the therapist chose that hour ---------------------------------
+-- New York (UTC-5 in January), sessions on 2027-01-15 only.
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-0000000000e1', 'eve10@example.com'),
+  ('00000000-0000-0000-0000-0000000000e2', 'two07@example.com'),
+  ('00000000-0000-0000-0000-0000000000e3', 'eve07@example.com'),
+  ('00000000-0000-0000-0000-0000000000e4', 'day1130@example.com');
+update public.profiles set plan = 'pro' where id::text ~ '-0000000000e[1-4]$';
+insert into public.records (user_id, kind, id, data)
+  select ('00000000-0000-0000-0000-0000000000e' || x.n)::uuid, v.kind, v.id, v.data
+  from (values (1, 'eve', '10:00'), (2, '120', '07:00'), (3, 'eve', '07:00'), (4, '1440', '11:30')) as x(n, before, at),
+  lateral (values ('settings', 'main', jsonb_build_object('autoRemind', true, 'autoBefore', x.before, 'tz', 'America/New_York', 'cc', '1', 'nsn', 10, 'trunk', '1')),
+                  ('clients', 'k1', '{"name":"Ann Lee","phone":"(212) 555-0100"}'::jsonb),
+                  ('appts', 'a1', jsonb_build_object('clientId', 'k1', 'date', '2027-01-15', 'time', x.at, 'status', 'scheduled'))) as v(kind, id, data);
+do $$
+declare
+  got text;
+  -- for one account, 't' or 'f' for each local time: is its reminder due then?
+  q text := $q$ select string_agg(case when exists (select 1 from public.due_reminders((w || '-05')::timestamptz) d where d.user_id::text like '%' || $1) then 't' else 'f' end, '' order by i)
+                from unnest($2::text[]) with ordinality as x(w, i) $q$;
+begin
+  -- "the evening before, at 8 pm", session at 10:00. On time at 20:00 and for the next half hour. A session
+  -- entered later that evening or in the night is NOT sent then (it used to go out at once, at 1 am too),
+  -- it goes out from 8 am, and not any more once it is 13 hours late.
+  execute q into got using 'e1', array['2027-01-14 19:55', '2027-01-14 20:00', '2027-01-14 20:20', '2027-01-14 21:00', '2027-01-14 21:05', '2027-01-14 22:30', '2027-01-14 23:30',
+    '2027-01-15 01:00', '2027-01-15 03:00', '2027-01-15 07:55', '2027-01-15 08:00', '2027-01-15 08:01', '2027-01-15 08:55', '2027-01-15 09:05'];
+  if got is distinct from 'ftttffffffttt' || 'f' then raise exception 'evening before, 10:00 session: %', got; end if;
+  -- "2 hours before" a 07:00 session is 5 am: the therapist chose it, so it goes out; half an hour late in the night it does not
+  execute q into got using 'e2', array['2027-01-15 04:55', '2027-01-15 05:00', '2027-01-15 05:20', '2027-01-15 05:40'];
+  if got is distinct from 'fttf' then raise exception 'two hours before a 07:00 session: %', got; end if;
+  -- "the evening before" a 07:00 session, entered late: never in the night (and by 8 am the session has begun)
+  execute q into got using 'e3', array['2027-01-14 20:05', '2027-01-14 23:00', '2027-01-15 04:00', '2027-01-15 06:00', '2027-01-15 06:25'];
+  if got is distinct from 'tffff' then raise exception 'evening before, 07:00 session: %', got; end if;
+  -- "24 hours before" an 11:30 session: on time, late in the afternoon (at once, as before), not at 11 pm
+  execute q into got using 'e4', array['2027-01-14 11:25', '2027-01-14 11:35', '2027-01-14 14:00', '2027-01-14 20:59', '2027-01-14 23:00', '2027-01-15 02:00'];
+  if got is distinct from 'ftttff' then raise exception '24 hours before an 11:30 session: %', got; end if;
+end $$;
+delete from auth.users where id::text ~ '-0000000000e[1-4]$';
+
 -- ---- limits: one account, or many accounts together, cannot flood people ---------------------------
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000ca', 'busytrial@example.com'),

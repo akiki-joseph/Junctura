@@ -407,6 +407,12 @@ end $$;
 --            never chose, and the order then follows the country as before
 --   client_name  the client's whole name: the sending function picks the name to greet with, by the
 --            same rule as the app (firstName in _shared/reminders.js), so "Dr. Ahmed Ali" is greeted as Ahmed
+-- When: a reminder is due from its time (2 or 3 hours before, 8 pm the evening before, 24 hours before)
+-- and goes out in the first half hour whatever the hour is, because the therapist chose that time. A
+-- reminder that is late, because the session was booked after its reminder time or a run was missed,
+-- goes out only between 8 am and 9 pm at the practice: a session entered at 1 am for the same morning
+-- must not wake the client. What was held back overnight goes out from 8 am, if it is then less than
+-- 13 hours late and the session is still more than half an hour away; otherwise it is not sent.
 -- The columns it returns have changed over time, and Postgres cannot change those in place: drop, then create.
 drop function if exists public.due_reminders(timestamptz, int);
 create function public.due_reminders(p_now timestamptz default now(), p_limit int default 200)
@@ -447,7 +453,10 @@ language sql stable security definer set search_path = public as $$
     from t
     join public.records c on c.user_id = t.user_id and c.kind = 'clients' and c.id = t.ad->>'clientId' and not c.deleted
     left join public.records pl on pl.user_id = t.user_id and pl.kind = 'places' and pl.id = t.ad->>'placeId' and not pl.deleted
-    where t.remind_at <= p_now and t.remind_at > p_now - interval '12 hours'
+    where t.remind_at <= p_now and t.remind_at > p_now - interval '13 hours'
+      -- on time: whenever the therapist chose. Late (the session was booked or synced after its reminder
+      -- time, or a run was missed): only between 8 am and 9 pm at the practice, never in the night
+      and (t.remind_at > p_now - interval '30 minutes' or (p_now at time zone t.tz)::time between '08:00' and '21:00')
       and t.starts > p_now + interval '30 minutes'
       and length(regexp_replace(coalesce(c.data->>'phone', ''), '[^0-9]', '', 'g')) >= 6
       and (regexp_replace(coalesce(t.st->>'cc', ''), '[^0-9]', '', 'g') <> '' or trim(c.data->>'phone') ~ '^(\+|00)')
