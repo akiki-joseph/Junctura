@@ -275,6 +275,35 @@ test('questionnaires are a total score only: name, range and threshold, never th
   await ctx.close();
 });
 
+test('Roland-Morris: one tick more or less is never "meaningful"; an improvement counts from 30% of the first score (2 to 5 points), a worsening from 5 points', async () => {
+  const { page, errors, ctx } = await openApp();
+  await begin(page);
+  // what the app says for a first and a latest score
+  const says = (kind, a, b) => page.evaluate(([kind, a, b]) => verdictText(serInfo({ kind, name: '', pts: [{ date: '2026-01-01', value: a }, { date: '2026-02-01', value: b }] })), [kind, a, b]);
+  const SMALL = 'Smaller than a meaningful change', UP = 'Meaningful improvement', DOWN = 'Meaningful worsening';
+  const cases = [[3, 4, SMALL], [4, 3, SMALL], [4, 2, UP], [18, 13, UP], [14, 11, SMALL], [14, 9, UP], [20, 16, SMALL], [20, 15, UP], [2, 0, UP], [1, 0, SMALL],
+    [3, 7, SMALL], [3, 8, DOWN], [10, 14, SMALL], [10, 15, DOWN]];
+  for (const [a, b, want] of cases) assert.equal(await says('rmdq', a, b), want, `Roland-Morris ${a} to ${b}`);
+  // the other questionnaires keep their one figure in both directions
+  assert.equal(await says('qdash', 50, 42), UP);
+  assert.equal(await says('qdash', 50, 43), SMALL);
+  assert.equal(await says('qdash', 42, 50), DOWN);
+  assert.equal(await says('odi', 30, 40), DOWN);
+  assert.equal(await says('odi', 30, 39), SMALL);
+  // on screen: the card and the sheet of the series say which figure was used
+  await add(page, 'rmdq', 3, { date: await day(page, -42) });
+  await add(page, 'rmdq', 4);
+  assert.equal((await row(page, 'Roland-Morris (back)')).verdict, SMALL);
+  await page.evaluate(() => { const s = measureSeries('c1').find(x => x.kind === 'rmdq'); openModal(seriesHtml(getClient('c1'), s)); });
+  await page.waitForTimeout(300);
+  const text = await page.textContent('.modal');
+  assert.match(text, /Meaningful improvement: 2 points or more\. Worsening: 5 points or more\./);
+  assert.match(text, /30% of the first score, at least 2 and at most 5 points \(Jordan 2006, Ostelo 2008\)/);
+  assert.doesNotMatch(text, /Meaningful worsening/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test('a series opens a sheet with its readings: one can be corrected or deleted, on the phone and in the account', async () => {
   const { page, errors, ctx } = await openApp({ cloud: true });
   await signUp(page);

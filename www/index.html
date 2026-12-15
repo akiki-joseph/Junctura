@@ -3045,8 +3045,9 @@ const RED_FLAGS=['Unexplained weight loss','Night pain not eased by rest','Fever
 /* Outcome measures. Each kind: k (the stored name), g (group in the list), label, unit, min and max (accepted values),
    lower (lower is better), dp (decimals shown), fixed (the chart uses the whole scale; otherwise the series' own range),
    dir (the therapist chooses the direction per series), names (suggestions for "what"), one (the series has one fixed name),
-   mdc (the change usually taken as real or important, in the unit; mdcPct = per cent of the first score; mdcAvg = for the
-   PSFS average), why (where that figure comes from, shown to the therapist), abs (the score is itself a change).
+   mdc (the change usually taken as real or important, in the unit; mdcAvg = for the PSFS average; mdcPct = an improvement
+   counts from that per cent of the first score, never less than mdcMin and never more than mdc, and a worsening from mdc:
+   the percentage is a rule for improvement, and a questionnaire counted in whole points cannot change by less than one), why (where that figure comes from, shown to the therapist), abs (the score is itself a change).
    Questionnaires are total-score only: the forms are not in the app (most need a licence), the therapist types the total.
    A kind this version does not know (recorded by a newer one) is read as "Other". The thresholds are the commonly cited
    ones and are clinical content: the physiotherapist reviews them. */
@@ -3064,7 +3065,7 @@ const MEASURES=[
   {k:'10mwt',g:1,label:'10-metre walk speed',unit:' m/s',max:5,dp:2,one:1,mdc:.1,why:'In older adults 0.05 m/s is a small and 0.10 m/s a substantial change (Perera 2006); 0.16 m/s is reported after stroke (Tilson 2010).',hint:'Comfortable walking speed in metres per second: the timed distance divided by the seconds taken (10 ÷ seconds over 10 metres).'},
   {k:'sls',g:1,label:'Single-leg stance',unit:' s',max:300,names:SIDE2('Single-leg stance'),mdc:0,why:'There is no agreed threshold for change. Less than 5 s is linked to a higher risk of falls in older adults (Vellas 1997).',hint:'Seconds standing on one leg, eyes open, hands on the hips. Stop when the raised foot touches down or the standing foot moves.'},
   {k:'grip',g:1,label:'Grip strength',unit:' kg',max:120,names:SIDE2('Grip strength'),mdc:5,why:'A change of 5 to 6.5 kg is a reasonable estimate of a meaningful change (Bohannon 2019).',hint:'Hand dynamometer, in kilograms, elbow bent to 90°. Best or average of three tries; measure the same way each time.'},
-  {k:'rmdq',g:2,label:'Roland-Morris (back)',unit:'/24',max:24,dp:0,lower:true,fixed:1,one:1,mdcPct:30,why:'An improvement of about 30% of the first score (Jordan 2006). Ostelo 2008 gives 5 points.',hint:'Roland-Morris Disability Questionnaire: the number of statements ticked, 0 to 24. Type the total from the form the client filled in. The questionnaire is free to use (rmdq.org).'},
+  {k:'rmdq',g:2,label:'Roland-Morris (back)',unit:'/24',max:24,dp:0,lower:true,fixed:1,one:1,mdc:5,mdcPct:30,mdcMin:2,why:'An improvement counts from 30% of the first score, at least 2 and at most 5 points (Jordan 2006, Ostelo 2008). A worsening counts from 5 points.',hint:'Roland-Morris Disability Questionnaire: the number of statements ticked, 0 to 24. Type the total from the form the client filled in. The questionnaire is free to use (rmdq.org).'},
   {k:'odi',g:2,label:'Oswestry (back)',unit:'/100',max:100,lower:true,fixed:1,one:1,mdc:10,why:'10 points, or 30% of the first score (Ostelo 2008).',hint:'Oswestry Disability Index as a percentage, 0 to 100.'+SCORE_ONLY},
   {k:'ndi',g:2,label:'Neck Disability Index',unit:'/50',max:50,lower:true,fixed:1,one:1,mdc:5,why:'5 points out of 50 is the usual smallest real change; 7 points or more is often asked for a clearly important one (MacDermid 2009).',hint:'Total of the ten sections, 0 to 50.'+SCORE_ONLY},
   {k:'qdash',g:2,label:'QuickDASH (arm)',unit:'/100',max:100,lower:true,fixed:1,one:1,mdc:8,why:'Reported figures run from 8 points (Mintken 2009) to 16 points (Franchignoni 2014). The app uses 8.',hint:'QuickDASH score, 0 to 100 (0 = no disability).'+SCORE_ONLY},
@@ -3243,11 +3244,14 @@ function serInfo(s){
   const lower=d.dir&&typeof s.lower==='boolean'?s.lower:!!d.lower;
   const unit=own?(s.unit?' '+s.unit:''):d.unit,dp=d.dp??(own?2:1);
   const ch=r3(+l.value-+f.value);
-  const thr=r3(own?(s.mdc>0?s.mdc:0):s.computed&&d.mdcAvg?d.mdcAvg:d.mdcPct?Math.abs(+f.value)*d.mdcPct/100:d.mdc||0);
+  // thr: from where an improvement counts. thrW: from where a worsening counts (the same figure, except for a percentage rule)
+  const pct=!own&&d.mdcPct>0;
+  const thr=r3(own?(s.mdc>0?s.mdc:0):s.computed&&d.mdcAvg?d.mdcAvg:pct?Math.min(d.mdc||Infinity,Math.max(d.mdcMin||0,Math.abs(+f.value)*d.mdcPct/100)):d.mdc||0);
+  const thrW=pct&&d.mdc?d.mdc:thr,up=lower?ch<0:ch>0;
   let v;
   if(d.abs)v=+l.value>=thr?'better':+l.value<=-thr?'worse':'within';
-  else if(n<2)v='first';else if(!ch)v='same';else if(thr&&Math.abs(ch)<thr)v='within';else v=(lower?ch<0:ch>0)?'better':'worse';
-  return{d,n,f,l,lower,unit,dp,ch,thr,v,chUnit:/^\/\d+$/.test(unit)?'':unit};
+  else if(n<2)v='first';else if(!ch)v='same';else if(up?thr&&Math.abs(ch)<thr:thrW&&Math.abs(ch)<thrW)v='within';else v=up?'better':'worse';
+  return{d,n,f,l,lower,unit,dp,ch,thr,thrW,v,chUnit:/^\/\d+$/.test(unit)?'':unit};
 }
 // On the client's file a series is judged from the baseline of the plan of care that is running: a returning patient's new
 // episode is not compared with the first score of an old one. Every reading stays in the list and in the little chart.
@@ -3258,7 +3262,7 @@ const fmtNum=(v,dp=1)=>(+v).toLocaleString(numLoc(),{maximumFractionDigits:dp});
 const fx=n=>(+n).toFixed(1);
 const mVal=(v,i)=>(i.d.abs&&+v>0?'+':'')+fmtNum(v,i.dp)+i.unit;
 const mChange=i=>(i.ch>0?'+':'')+fmtNum(i.ch,i.dp)+i.chUnit;
-const mThr=i=>i.thr?fmtNum(i.thr,Math.max(i.dp,1))+(i.chUnit||(i.d.k==='custom'?'':i.thr===1?' point':' points')):'';
+const mThr=(i,w)=>{const t=w?i.thrW:i.thr;return t?fmtNum(t,Math.max(i.dp,1))+(i.chUnit||(i.d.k==='custom'?'':t===1?' point':' points')):''};
 const VERDICT_COL={better:'var(--ok)',worse:'var(--bad)'};
 function verdictText(i){
   if(i.v==='first')return'Baseline';if(i.v==='same')return'No change since baseline';
@@ -3287,7 +3291,7 @@ function seriesHtml(c,s){
   const head=i.d.abs?`<b>${esc(mVal(i.l.value,i))}</b><span>${esc(day(i.l.date))}</span>`
     :i.n>1?`<b>${esc(mVal(i.f.value,i))} → ${esc(mVal(i.l.value,i))}</b><span>${esc(mChange(i))} since the baseline of ${esc(day(i.f.date))}</span>`:`<b>${esc(mVal(i.l.value,i))}</b><span>Baseline, ${esc(day(i.f.date))}. Measure again at the next review.</span>`;
   const why=own?(i.thr?`Meaningful change: ${esc(mThr(i))} or more (set by you).`:'No threshold is set for this measure, so any change counts.')
-    :i.d.abs?esc(i.d.why):`${i.thr?`Meaningful change: ${esc(mThr(i))} or more${i.d.mdcPct?` (${i.d.mdcPct}% of the first score)`:''}. `:''}${esc(s.computed?'2 points for the average of the activities (Stratford 1995).':i.d.why||'')}`;
+    :i.d.abs?esc(i.d.why):`${i.thr?(i.thrW!==i.thr?`Meaningful improvement: ${esc(mThr(i))} or more. Worsening: ${esc(mThr(i,1))} or more. `:`Meaningful change: ${esc(mThr(i))} or more. `):''}${esc(s.computed?'2 points for the average of the activities (Stratford 1995).':i.d.why||'')}`;
   return`<div class="form"><div class="card-head" style="margin:0"><div><div class="eyebrow">${esc(i.d.label)} · ${esc(c.name)}</div><h2 class="h2">${esc(s.name)}</h2></div><button type="button" class="btn icon ghost" data-act="close" aria-label="Close">${ic('x')}</button></div>
   <div class="mser"><div class="mnow">${head}</div>${i.v==='first'?'':`<span class="badge ${i.v==='better'?'b-done':i.v==='worse'?'b-noshow':'b-cancel'}" id="ms-verdict">${esc(verdictText(i))}</span>`}</div>
   <p class="hint" id="ms-why">${why}${i.d.dir||i.d.abs?'':` ${i.lower?'Lower':'Higher'} is better.`}</p>
