@@ -576,7 +576,7 @@ const EXP_CATS=['Rent','Equipment','Supplies','Transport','Utilities','Marketing
 const REGIONS={};
 `AD|Andorra|376|9||EUR;AE|United Arab Emirates|971|9|0|AED;AF|Afghanistan|93|9|0|AFN;AG|Antigua and Barbuda|1|10|1|XCD;
 AI|Anguilla|1|10|1|XCD;AL|Albania|355|9|0|ALL;AM|Armenia|374|8|0|AMD;AO|Angola|244|9||AOA;
-AQ|Antarctica|672|6||USD;AR|Argentina|54|10|0|ARS;AS|American Samoa|1|10|1|USD;AT|Austria|43|11|0|EUR;
+AQ|Antarctica|672|6||USD;AR|Argentina|54|11|0|ARS;AS|American Samoa|1|10|1|USD;AT|Austria|43|11|0|EUR;
 AU|Australia|61|9|0|AUD;AW|Aruba|297|7||AWG;AX|Åland Islands|358|10|0|EUR;AZ|Azerbaijan|994|9|0|AZN;
 BA|Bosnia and Herzegovina|387|9|0|BAM;BB|Barbados|1|10|1|BBD;BD|Bangladesh|880|10|0|BDT;BE|Belgium|32|9|0|EUR;
 BF|Burkina Faso|226|8||XOF;BG|Bulgaria|359|9|0|EUR;BH|Bahrain|973|8||BHD;BI|Burundi|257|8||BIF;
@@ -1815,10 +1815,16 @@ function receiptText(a){const c=getClient(a.clientId),M=MSG[msgLang()],m=a.metho
 // the USA, 8 in Russia, none in Spain or Italy) is taken off and the calling code put in front; a number without that
 // prefix gets the calling code when it is not longer than a number of that country can be. Data from before countries
 // were asked has no length or prefix saved and keeps the old rule (0, and 8 digits).
+// Argentina is the one country where WhatsApp's number is not the number people write: a mobile is 54, then 9, then the
+// area code and the number, without the "15" that is dialled after the area code inside the country ("011 15-2345-6789"
+// and "+54 11 2345-6789" are both 5491123456789). ar() does that to a number that starts with 54 and changes no other.
+// It is applied to numbers written with + or 00 and to those that received an Argentine account's own code, never to a
+// number passed on as typed. The same function, letter for letter, is waNumber()'s on the server.
+function ar(n){if(n.slice(0,2)!=='54')return n;let r=n.slice(2);if(r[0]==='0')r=r.slice(1);const m=r[0]==='9'?1:0;if(r.length===12+m){const k=m+(r.slice(m,m+2)==='11'?2:r.slice(m+3,m+5)==='15'?3:4);if(r.slice(k,k+2)==='15')r=r.slice(0,k)+r.slice(k+2)}if(r.length===10&&r[0]!=='9')r='9'+r;return'54'+r}
 function waNum(p){const raw=String(p||'').replace(/[^\d+]/g,''),d=(raw.startsWith('+')?'+':'')+raw.replace(/\D/g,''),s=S.settings,cc=String(s.cc||'').replace(/\D/g,'');
-  if(d.startsWith('+'))return d.slice(1);if(d.startsWith('00'))return d.slice(2);
-  const t=s.trunk===undefined||s.trunk===null?'0':String(s.trunk),n=Number(s.nsn)||8;
-  if(t&&d.startsWith(t))return cc+d.slice(t.length);if(cc&&d.length<=n)return cc+d;return d}
+  if(d.startsWith('+'))return ar(d.slice(1));if(d.startsWith('00'))return ar(d.slice(2));
+  const t=s.trunk===undefined||s.trunk===null?'0':String(s.trunk),n=Number(s.nsn)||8,own=x=>cc==='54'?ar(cc+x):cc+x;
+  if(t&&d.startsWith(t))return own(d.slice(t.length));if(cc&&d.length<=n)return own(d);return d}
 const CC_SET=new Set(Object.values(REGIONS).map(r=>r[1]));
 const ccOf=n=>{for(let k=3;k>=1;k--)if(CC_SET.has(n.slice(0,k)))return n.slice(0,k);return''};
 const nsnMax=cc=>Math.max(0,...ccCountries(cc).map(c=>REGIONS[c][2]));

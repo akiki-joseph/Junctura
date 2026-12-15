@@ -78,7 +78,8 @@ test('a number written the local way becomes the right international number, and
     return out;
   });
   assert.ok(all.length > 3000);
-  for (const [cc, nsn, trunk, p, got] of all) assert.equal(got, waNumber(p, cc, nsn, trunk), `cc ${cc}, length ${nsn}, prefix "${trunk}", number "${p}"`);
+  // (an Argentine account is compared in the test after the next one)
+  for (const [cc, nsn, trunk, p, got] of all) if (cc !== '54') assert.equal(got, waNumber(p, cc, nsn, trunk), `cc ${cc}, length ${nsn}, prefix "${trunk}", number "${p}"`);
   // data from before countries were asked: no length and no prefix saved, on the phone and on the server
   const legacy = await page.evaluate(() => { delete S.settings.nsn; delete S.settings.trunk; S.settings.country = ''; S.settings.cc = '961';
     return ['03 123 456', '70 123 456', '+961 3 123 456', '00961 70 123 456', '4155550123', '01 234 567'].map(p => [p, waNum(p)]); });
@@ -86,6 +87,46 @@ test('a number written the local way becomes the right international number, and
   for (const [p, got] of legacy) assert.equal(got, waNumber(p, '961', undefined, undefined), p);
   assert.deepEqual(errors, []);
   await ctx.close();
+});
+
+// Argentina (WW-1): WhatsApp wants 54, then 9, then area code and number, without the 15 dialled inside the country.
+const AR_CASES = [
+  ['011 15-2345-6789', '5491123456789'], ['11 2345-6789', '5491123456789'], ['9 11 2345 6789', '5491123456789'],
+  ['0351 15 234 5678', '5493512345678'], ['351 234 5678', '5493512345678'], ['02966 15 41 2345', '5492966412345'],
+  ['+54 9 11 2345-6789', '5491123456789'], ['+54 11 15 2345 6789', '5491123456789'], ['+54 11 2345 6789', '5491123456789'], ['0054 9 351 234 5678', '5493512345678'],
+  ['+54 9 2966 41-2345', '5492966412345'], ['54 9 11 2345 6789', '5491123456789'],
+];
+const AR_SHAPES = ['612 345 678', '(415) 555-0123', '0612345678', '8 916 123-45-67', '06 30 123 4567', '1 415 555 0123', '+44 7700 900123', '0044 7700 900123', '70 123 456', '98765 43210', '123', '', '80 29 123 45 67', '12345678901234', '+54 341 15 123 4567', '0341 15 123 4567'];
+
+test('Argentina: a mobile written the local way, with or without 0 and 15, becomes the number WhatsApp can use, and no other country’s number changes', async () => {
+  const { page, errors, ctx } = await openApp({ tz: 'America/Argentina/Buenos_Aires', locale: 'es-AR' });
+  assert.deepEqual(await page.evaluate(() => [S.settings.country, S.settings.cc, S.settings.nsn, S.settings.trunk]), ['AR', '54', 11, '0']);
+  const got = await page.evaluate(L => L.map(([p]) => { const i = phoneInfo(p); return [p, waNum(p), i.n, i.ok, phoneHint(p)]; }), AR_CASES);
+  for (const [i, [p, n, n2, ok, hint]] of got.entries()) {
+    assert.equal(n, AR_CASES[i][1], p); assert.equal(n2, n);
+    assert.equal(ok, true, p + ' is shown as a good number'); assert.match(hint, /^WhatsApp: \+54 9/, p);
+  }
+  assert.equal(await page.evaluate(() => waHref('011 15-2345-6789')), 'https://wa.me/5491123456789');
+  // a client from Argentina in another country's practice, written with the country code
+  assert.deepEqual(await page.evaluate(() => { setCountry(S.settings, 'ES'); return ['+54 11 15 2345 6789', '0054 351 234 5678', '612 345 678', '54 123 456'].map(p => waNum(p)); }),
+    ['5491123456789', '5493512345678', '34612345678', '3454123456']);
+  // nothing changes for data from before countries were asked (no length and no prefix saved), nor for other countries
+  assert.deepEqual(await page.evaluate(() => { delete S.settings.nsn; delete S.settings.trunk; S.settings.country = ''; S.settings.cc = '961';
+    return ['03 123 456', '70 123 456', '54 123 456', '+961 3 123 456', '054 123 45', '5491123456789', '541123456789', '0054 11 2345 6789'].map(p => waNum(p)); }),
+    ['9613123456', '96170123456', '96154123456', '9613123456', '9615412345', '5491123456789', '541123456789', '5491123456789']);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('Argentina: an automatic reminder from the server goes to the same number as one sent from the app', async () => {
+  const { waNumber } = await serverRule();
+  const { page, errors, ctx } = await openApp();
+  const rows = await page.evaluate(L => { setCountry(S.settings, 'AR'); const s = S.settings; return L.map(p => [s.cc, s.nsn, s.trunk, p, waNum(p)]); }, [...AR_CASES.map(x => x[0]), ...AR_SHAPES]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+  // ar() in www/index.html and ar() in supabase/functions/_shared/reminders.js are one rule
+  for (const [cc, nsn, trunk, p, got] of rows) assert.equal(waNumber(p, cc, nsn, trunk), got, `number "${p}"`);
+  assert.equal(waNumber('+54 11 15 2345 6789', '961', undefined, undefined), '5491123456789');
 });
 
 test('a new install in Spain: country and currency are offered from the phone, and every phone field shows the number WhatsApp gets', async () => {
