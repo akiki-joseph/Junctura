@@ -72,7 +72,14 @@ test('privacy policy: written for any country, names every company that helps, a
   // what the app really does (the app's own notes on data handling)
   assert.match(t, /private file that only Junctura can read/);
   assert.match(t, /leave its data out of the phone's cloud backup/);
-  assert.match(t, /kept out of iCloud backup/);
+  // iPhone: only the second copy (a file under Library/NoCloud) is out of the phone's backup. The app's normal
+  // storage is the web view's, which the phone backs up like any app's, and nothing in the iPhone build excludes
+  // it. The page may promise more only when the build does more.
+  assert.match(fs.readFileSync(path.join(ROOT, 'www', 'index.html'), 'utf8'), /const mirrorDir=\(\)=>[^;\n]*'ios'\?'LIBRARY_NO_CLOUD':'DATA'/, 'the second copy is written outside iCloud backup on iPhone');
+  if (!/isExcludedFromBackup/.test(fs.readFileSync(path.join(ROOT, 'native', 'ios', 'prepare.rb'), 'utf8'))) {
+    assert.match(t, /On iPhone this second file is kept out of iCloud backup, but the app's normal storage, which holds the same records, is part of the phone's own backup \(iCloud or a computer\) when you have that switched on/);
+    assert.doesNotMatch(t, /on iPhone (the file|its data|the app's data) is kept out of iCloud backup[.;]/i);
+  }
   // an exercise link made without a stored page carries the program inside itself (the app's progLink()), and no
   // deletion reaches it: the policy says what is inside such a link
   assert.match(fs.readFileSync(path.join(ROOT, 'www', 'index.html'), 'utf8'), /p\/#d=\$\{b64url\(progPayload\(c\)\)\}/);
