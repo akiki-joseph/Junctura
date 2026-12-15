@@ -599,6 +599,11 @@ other phone signed in to his account.
     after a name written in Arabic. WhatsApp has not been tried with that mark yet: if the session's details
     show a refusal instead, send me the reason it shows.
 
+12. **The website says it again.** In the same merge as step 10 the home page (`site/index.html`) says again
+    that reminders go out by themselves, and "(coming soon)" comes off **Automatic WhatsApp reminders** in its
+    Pro list. Until then the page offers only the one-tap reminders, because both stores read it as the
+    app's page and nobody can have the automatic ones yet. Nothing for you to do: a check fails if I forget.
+
 **Limits that protect Junctura's WhatsApp number** (built in, nothing to set): an account can send 300
 reminders in 30 days and 60 in a day (20 and 10 during the free trial), and one phone number receives at
 most 3 reminders a day, whoever sends them. Names and places are cut to 40 characters and links are removed.

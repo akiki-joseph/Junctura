@@ -90,7 +90,13 @@ test('privacy policy: written for any country, names every company that helps, a
   assert.match(t, /The iPhone app asks for no permission other than notifications/);
   assert.match(t, /ask RevenueCat when the app starts/);
   assert.match(t, /which store \(Google Play or the App Store\) bills it/);
-  assert.match(t, /installed directly from our website and the web copy never contact RevenueCat/);
+  assert.match(t, /installed directly, outside Google Play, and the web copy never contact RevenueCat/);
+  // the direct Android app comes from GitHub's release page: the pages say "from our website" only if the website offers it
+  const offers = fs.readdirSync(site).filter(f => f.endsWith('.html')).some(f => /href="[^"]*(\.apk|\/releases)/i.test(fs.readFileSync(path.join(site, f), 'utf8')));
+  const pageWords = f => fs.readFileSync(path.join(site, f), 'utf8').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  for (const f of ['privacy.html', 'terms.html']) if (!offers) assert.doesNotMatch(pageWords(f), /from (our|the) website/i, f);
+  assert.match(pageWords('privacy.html'), /SMS \(only in the Android version installed directly, outside Google Play, not in the Google Play or iPhone versions/);
+  assert.match(pageWords('terms.html'), /installed directly, outside Google Play, and the web copy do not sell subscriptions/);
   // settings kept in the account, and what the phone is read for
   assert.match(t, /tax number, phone, email address, business address and signature/);
   assert.match(t, /your country, currency, time zone and date style; the language of messages to clients/);
@@ -226,6 +232,16 @@ test('home page: for professionals anywhere, "from" prices, both stores as plain
   assert.doesNotMatch(t, /Lebanon/);
   assert.match(t, /from \$14\.99 \/ month/);
   assert.match(t, /local pricing in some countries/);
+  // Both stores read this page as the app's marketing page: it offers only what an account can have today. Automatic
+  // WhatsApp reminders exist for nobody until the switch in www/config.js is on (docs/LAUNCH.md part 5).
+  const live = /autoRemindLive:\s*true/.test(fs.readFileSync(path.join(ROOT, 'www', 'config.js'), 'utf8'));
+  const pro = await page.$$eval('.ticks li', a => a.map(x => x.textContent).filter(x => /Automatic WhatsApp reminders/.test(x)));
+  assert.equal(pro.length, 1);
+  assert.equal(/coming soon/.test(pro[0]), !live, 'the Pro list says "coming soon" exactly while automatic reminders are off');
+  if (!live) assert.doesNotMatch(t, /by themselves|Sent for you/, 'no automatic sending is promised while it is switched off');
+  assert.match(t, /One tap sends each reminder on WhatsApp|Reminders go out on WhatsApp by themselves/);
+  const guide5 = fs.readFileSync(path.join(ROOT, 'docs', 'LAUNCH.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(guide5.slice(guide5.indexOf('## 5. Automatic WhatsApp reminders'), guide5.indexOf('## 6. iPhone')), /the home page \(`site\/index\.html`\) says again that reminders go out by themselves/, 'the guide has the step that puts the sentences back');
   assert.deepEqual(await page.$$eval('.stores .store', a => a.map(x => x.textContent)), ['Coming soonGoogle Play', 'Coming soonApp Store']);
   // no store badge artwork: the only pictures are the logo and the three screenshots
   assert.deepEqual(await page.$$eval('img', a => a.map(x => x.getAttribute('src')).sort()), ['icon.svg', 'img/client.webp', 'img/page.webp', 'img/today.webp']);
