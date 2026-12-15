@@ -45,6 +45,27 @@ begin
   if (select plan from public.profiles) <> 'trial' then raise exception 'the plan changed'; end if;
 end $$;
 
+-- emptying a whole table is not stopped by the row rules, so the right itself must be missing; the same
+-- for attaching a trigger or a foreign key to a table (a real project grants all three unless told not to)
+do $$
+declare tb text; rl text; pv text;
+begin
+  foreach tb in array array['profiles', 'records', 'shared_programs', 'reminder_log', 'used_trials', 'server_keys'] loop
+    begin
+      execute 'truncate public.' || tb || ' cascade';
+      raise exception 'A could empty the table %', tb;
+    exception when insufficient_privilege then null; end;
+    foreach rl in array array['anon', 'authenticated'] loop
+      foreach pv in array array['TRUNCATE', 'REFERENCES', 'TRIGGER'] loop
+        if has_table_privilege(rl, 'public.' || tb, pv) then raise exception '% has % on %', rl, pv, tb; end if;
+      end loop;
+    end loop;
+  end loop;
+  if has_table_privilege('authenticated', 'public.profiles', 'INSERT, UPDATE, DELETE') then raise exception 'the app can write whole profile rows'; end if;
+  if not has_column_privilege('authenticated', 'public.profiles', 'name', 'UPDATE') then raise exception 'the name can no longer be changed'; end if;
+  if has_table_privilege('anon', 'public.profiles', 'SELECT') then raise exception 'a visitor can read profiles'; end if;
+end $$;
+
 -- as therapist B: sees nothing of A, changes nothing of A
 set request.uid = '00000000-0000-0000-0000-00000000000b';
 update public.records set data = '{"hacked":1}';
@@ -65,6 +86,10 @@ set role anon; set request.uid = '';
 do $$ begin
   begin perform 1 from public.records; raise exception 'anon can read records'; exception when insufficient_privilege then null; end;
   begin perform 1 from public.shared_programs; raise exception 'anon can list shared programs'; exception when insufficient_privilege then null; end;
+  begin truncate public.profiles cascade; raise exception 'a visitor could empty profiles'; exception when insufficient_privilege then null; end;
+  begin truncate public.records; raise exception 'a visitor could empty records'; exception when insufficient_privilege then null; end;
+  begin truncate public.shared_programs; raise exception 'a visitor could empty shared programs'; exception when insufficient_privilege then null; end;
+  begin truncate public.reminder_log; raise exception 'a visitor could empty the reminder log'; exception when insufficient_privilege then null; end;
   if public.get_shared_program('tokenA_aaaaaaaaaaaaaaaaaa') ->> 'who' <> 'Maya' then raise exception 'the page cannot open its program'; end if;
   if public.get_shared_program('wrong_token_aaaaaaaaaaaaa') is not null then raise exception 'a wrong link opened something'; end if;
   perform public.mark_program_done('tokenA_aaaaaaaaaaaaaaaaaa', current_date, array[0, 2]);

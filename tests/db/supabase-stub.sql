@@ -10,6 +10,11 @@ grant usage on schema auth to anon, authenticated, service_role;
 create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}');
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.uid', true), '')::uuid $$;
 grant usage on schema public to anon, authenticated, service_role;
+-- A real Supabase project hands every new table, function and sequence in "public" to all three roles;
+-- schema.sql has to take back what the app must not have, so the checks run with the same starting point.
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
 -- Supabase's sign-in audit log, as far as schema.sql touches it: entries hold the account's id and email
 -- in "payload" and are not tied to auth.users, so deleting a user leaves them unless something removes them.
 create table auth.audit_log_entries (instance_id uuid, id uuid primary key default gen_random_uuid(), payload json, created_at timestamptz default now(), ip_address varchar(64) not null default '');

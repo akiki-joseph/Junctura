@@ -49,11 +49,15 @@ drop policy if exists "read own profile" on public.profiles;
 drop policy if exists "rename own profile" on public.profiles;
 create policy "read own profile" on public.profiles for select to authenticated using (auth.uid() = id);
 create policy "rename own profile" on public.profiles for update to authenticated using (auth.uid() = id) with check (auth.uid() = id);
-revoke insert, update, delete on public.profiles from anon, authenticated;
+-- Supabase gives every new table to the app's roles with all rights, also the right to empty it
+-- (truncate), which the row rules above do not stop. So everything is taken back first, and only what
+-- the app needs is given: its own profile to read, and of that only the name to change.
+revoke all on public.profiles from anon, authenticated;
 grant select on public.profiles to authenticated;
 grant update (name) on public.profiles to authenticated;
 revoke all on public.records from anon;
 grant select, insert, update, delete on public.records to authenticated;
+revoke truncate, references, trigger on public.records from anon, authenticated;
 
 -- Server-only values. The app has no access; 'salt' makes the hashes below useless to anyone else.
 create table if not exists public.server_keys (name text primary key, value text not null);
@@ -167,6 +171,7 @@ alter table public.shared_programs enable row level security;
 -- who may read, remove, publish and update them: see "Client exercise pages are a Pro feature" below
 revoke all on public.shared_programs from anon;
 grant select, insert, update, delete on public.shared_programs to authenticated;
+revoke truncate, references, trigger on public.shared_programs from anon, authenticated;
 
 alter table public.shared_programs add column if not exists feedback jsonb not null default '{}'::jsonb;
 
