@@ -542,10 +542,11 @@ other phone signed in to his account.
 
 1. **A phone number for Junctura** that is **not** already on WhatsApp (a new SIM is easiest). Meta also gives
    a free test number to try first.
-2. https://developers.facebook.com → **My Apps** → **Create App** → type **Business** → add the **WhatsApp**
-   product. It creates a Meta Business account if you have none. (Meta may ask to verify the business; with
-   a company from part 2 this is easier.)
-3. **WhatsApp** → **API Setup**: add the number, verify it by SMS. Note the **Phone number ID**.
+2. https://developers.facebook.com → **My Apps** → **Create App** → give it a name → choose the use case
+   **Connect with customers through WhatsApp** → pick your business portfolio or create one → **Create
+   app**. Then tap **Start using the API**; it opens **API Setup**. If the screen looks different, send me a
+   screenshot. (Meta may ask to verify the business; with a company from part 2 this is easier.)
+3. **API Setup**: add the number, verify it by SMS. Note the **Phone number ID**.
 4. **WhatsApp Manager** → **Message templates** → **Create template**: category **Utility**, name
    `session_reminder`, language **English**, body exactly:
    ```
