@@ -254,7 +254,8 @@ test('“Teach in clinic first”: the app asks before such an exercise goes int
   await page.click(`#prog-lib [data-act=progAdd][data-n="${first[1][0]}"]`);
   await page.waitForTimeout(300);
   assert.equal(await page.locator('.modal').count(), 1);
-  assert.match(await page.textContent('#toast'), /Teach it in the clinic first/);
+  // on the builder the row has just appeared with its mark: the message is short and covers nothing (UX-9)
+  assert.equal((await page.textContent('#toast')).trim(), 'Teach it in the clinic first.');
   // from the exercise's own sheet the same question would be asked in a new program; here it says what the mark means
   await page.click(`#prog-lib [data-act=exInfo][data-n="${first[1][0]}"]`);
   await page.waitForTimeout(400);
@@ -264,7 +265,7 @@ test('“Teach in clinic first”: the app asks before such an exercise goes int
   // an advanced exercise is added with a word of caution and stays marked
   const adv = await page.evaluate(() => EX_ALL.find(x => x[4] === 'A')[0]);
   await addN(page, adv);
-  assert.match(await page.textContent('#toast'), /Advanced stage: check the client is ready/);
+  assert.equal((await page.textContent('#toast')).trim(), 'Advanced stage: check the client is ready.');
   assert.match(await page.locator('#prog-items .pex >> nth=2').innerText(), /Advanced stage/);
   await page.click('[data-act=progSave]');
   await page.waitForTimeout(500);

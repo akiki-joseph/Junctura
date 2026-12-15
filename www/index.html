@@ -2791,7 +2791,10 @@ function progAddAsk(n){const r=EXN[n];if(!r||!PROG)return;const tags=exTags(r),t
       <p class="hint">Asked once for each program. The exercise stays marked in the program.</p>
       <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Not now</button><button type="button" class="btn primary" data-act="progAddOk" data-n="${r[0]}">${ic('plus',16)} Add to the home program</button></div></div>`;
     if(onBuilder)openModal(html);else replaceModal(html);return}
-  progPut(n);const say=tags.includes('S')?`${r[2]} added. Teach it in the clinic first.`:tags.includes('A')?`${r[2]} added. Advanced stage: check the client is ready.`:onBuilder?'':r[2]+' added';
+  // on the builder the row has just appeared with its mark, so the caution is said without the name: a short message that
+  // does not lie over the dose controls; from the exercise's own sheet it names the exercise
+  const was=onBuilder?'':r[2]+' added. ';
+  progPut(n);const say=tags.includes('S')?was+'Teach it in the clinic first.':tags.includes('A')?was+'Advanced stage: check the client is ready.':onBuilder?'':r[2]+' added';
   if(onBuilder)progRefresh();else closeModal(progRefresh);
   if(say)toast(say)}
 ACT.progAddOk=el=>{PROG.taught=true;progPut(+el.dataset.n);closeModal(progRefresh);toast('Added. It stays marked in the program.')};
