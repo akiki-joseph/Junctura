@@ -29,7 +29,10 @@ jobs:
           version: latest
       - name: Deploy
         run: |
+          # --no-verify-jwt on all three: Supabase's own gate in front of a function only understands the
+          # old kind of sign-in token, and this project signs tokens the new way, so the gate would turn
+          # every signed-in user away. Each function checks its caller itself: send-reminders and
+          # revenuecat-webhook compare their password, sync-plan asks the sign-in service whose token it is.
           supabase functions deploy send-reminders --project-ref "$PROJECT" --no-verify-jwt
           supabase functions deploy revenuecat-webhook --project-ref "$PROJECT" --no-verify-jwt
-          # sync-plan is called by the app for the signed-in user, so Supabase checks the sign-in first
-          supabase functions deploy sync-plan --project-ref "$PROJECT"
+          supabase functions deploy sync-plan --project-ref "$PROJECT" --no-verify-jwt

@@ -213,6 +213,25 @@ z('packed.apk', {'lib/arm64-v8a/liba.so': elf64(16384)})
   fs.rmSync(dir, { recursive: true });
 });
 
+// Supabase's own sign-in gate in front of a function only understands the project's old kind of sign-in
+// token. This project signs tokens the new way, so the gate would turn every signed-in user away before the
+// function runs. Each function checks its caller itself: the user's token (sync-plan) or its own password.
+test('server functions: every one is deployed without Supabase\'s old sign-in gate, and checks its caller itself', () => {
+  const wf = read('.github/workflows/supabase-functions.yml');
+  const deploys = wf.split('\n').filter(l => /supabase functions deploy/.test(l) && !/^\s*#/.test(l));
+  assert.deepEqual(deploys.map(l => l.match(/deploy (\S+)/)[1]).sort(), fs.readdirSync(path.join(ROOT, 'supabase', 'functions')).filter(d => d !== '_shared').sort(), 'every function is deployed');
+  for (const l of deploys) assert.match(l, /--no-verify-jwt/, l.trim());
+  const shared = f => read('supabase/functions/_shared/' + f);
+  assert.match(shared('revenuecat.js'), /\/auth\/v1\/user/, 'sync-plan asks the sign-in service who the token belongs to');
+  assert.match(shared('revenuecat.js'), /sameSecret\(sent, secret\)/, 'the webhook compares its password');
+  assert.match(shared('reminders.js'), /sameSecret\(cronSecret, secret\)/, 'send-reminders compares the timer\'s password');
+  assert.doesNotMatch(read('supabase/functions/sync-plan/index.ts'), /Deployed WITH sign-in checking/);
+  // the guide's checks would catch a function that cannot do its work: the test event, and sync-plan's own list of calls
+  const guide = read('docs/LAUNCH.md').replace(/\s+/g, ' ');
+  assert.match(guide, /\*\*Send test event\*\*: it should show a green "200", which means the password matches \*\*and\*\* the function reached the database/);
+  assert.match(guide, /\*\*Edge Functions\*\* → \*\*sync-plan\*\* → \*\*Invocations\*\*: the newest lines.{0,40}show `200`/);
+});
+
 test('launch guide: names every secret the workflows and server functions read, and the pages the stores link to', () => {
   const guide = fs.readFileSync(path.join(ROOT, 'docs', 'LAUNCH.md'), 'utf8');
   const all = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? all(path.join(dir, e.name)) : [path.join(dir, e.name)]);

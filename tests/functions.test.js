@@ -398,7 +398,8 @@ test('store webhook: only RevenueCat gets in, and a purchase makes the account P
     const x = await send(ev);
     assert.equal(x.status, 200); assert.ok(x.body.ignored, ev.type + ' ignored');
   }
-  assert.equal(w.calls.length, 1);
+  // (RevenueCat's test event asks the database about an account that cannot exist: see the test further down)
+  assert.equal(w.calls.filter(c => c.p_user !== '00000000-0000-0000-0000-000000000000').length, 1);
   // an event for someone who is not a Junctura account says so instead of reporting success
   const stranger = await send(rcEvent('RENEWAL', { app_user_id: '$RCAnonymousID:1', original_app_user_id: '$RCAnonymousID:1', aliases: ['$RCAnonymousID:1'] }));
   assert.deepEqual(stranger.body, { type: 'RENEWAL', updated: 0, notes: ['no Junctura account in the event'] });
@@ -659,6 +660,63 @@ test('sync-plan: without the RevenueCat key, or when RevenueCat is down, the pla
     const r = await syncPlan({ env: w.env, fetch: w.fetch, authorization: 'Bearer t' });
     assert.deepEqual(r, { status: 200, body: { plan: 'trial', trial_ends: w.profiles[U].trial_ends, pro_until: null, pro_source: null, store: null } });
     assert.equal(w.calls.length, 0);
+  }
+});
+
+// Supabase is retiring the old "anon" and "service_role" keys. A function is handed the new ones as JSON
+// lists; when the old ones are switched off, the old variables are empty or hold a key that no longer works.
+test('the functions reach the database with Supabase\'s new keys, and with the old ones where there are no new ones', async () => {
+  const { projectKey } = await load('secret.js');
+  const env = o => k => o[k] || '';
+  assert.equal(projectKey(env({ SUPABASE_SERVICE_ROLE_KEY: 'old' }), 'secret'), 'old');
+  assert.equal(projectKey(env({ SUPABASE_ANON_KEY: 'old-anon', SUPABASE_SERVICE_ROLE_KEY: 'old' }), 'publishable'), 'old-anon');
+  assert.equal(projectKey(env({ SUPABASE_SERVICE_ROLE_KEY: 'dead', SUPABASE_SECRET_KEYS: '{"other":"sb_secret_2","default":"sb_secret_1"}' }), 'secret'), 'sb_secret_1', 'the new key wins, and "default" among several');
+  assert.equal(projectKey(env({ SUPABASE_SECRET_KEYS: '{"server":"sb_secret_2"}' }), 'secret'), 'sb_secret_2', 'no key named default: the first one');
+  assert.equal(projectKey(env({ SUPABASE_PUBLISHABLE_KEYS: '{"default":"sb_publishable_1"}', SUPABASE_SECRET_KEYS: '{"default":"sb_secret_1"}' }), 'publishable'), 'sb_publishable_1');
+  for (const odd of ['not json', '[]', '{}', '{"default":""}', '{"default":5}', '"text"', 'null'])
+    assert.equal(projectKey(env({ SUPABASE_SECRET_KEYS: odd, SUPABASE_SERVICE_ROLE_KEY: 'old' }), 'secret'), 'old', 'an unreadable list falls back to the old key: ' + odd);
+  assert.equal(projectKey(env({}), 'secret'), '');
+
+  // a project without the old keys (the stand-ins below only accept 'svc' for the database and 'anon' for sign-in)
+  const fresh = { SUPABASE_SERVICE_ROLE_KEY: '', SUPABASE_ANON_KEY: '', SUPABASE_SECRET_KEYS: '{"default":"svc"}', SUPABASE_PUBLISHABLE_KEYS: '{"default":"anon"}' };
+  // ...and one where the old variables still hold keys that were switched off
+  const dead = { ...fresh, SUPABASE_SERVICE_ROLE_KEY: 'switched-off', SUPABASE_ANON_KEY: 'switched-off' };
+  const { handleWebhook, syncPlan } = await load('revenuecat.js');
+  const { sendDue } = await load('reminders.js');
+  for (const keys of [fresh, dead]) {
+    const until = iso(Date.now() + 30 * DAY);
+    const w = fakeStore({ secrets: { ...keys, REVENUECAT_API_KEY: 'sk_test' }, tokens: { t: V }, subscribers: { [V]: rcSubscriber({ expires_date: until }) } });
+    const hook = await handleWebhook({ env: w.env, fetch: w.fetch, authorization: 'hook-secret', payload: { event: rcEvent('INITIAL_PURCHASE') } });
+    assert.deepEqual(hook, { status: 200, body: { type: 'INITIAL_PURCHASE', updated: 1 } });
+    assert.equal(w.profiles[U].plan, 'pro');
+    const mine = await syncPlan({ env: w.env, fetch: w.fetch, authorization: 'Bearer t' });
+    assert.deepEqual([mine.status, mine.body.plan, mine.body.pro_until], [200, 'pro', until]);
+    const r = fakeWorld([ROW], () => r.reply(200, { messages: [{ id: 'wamid.x' }] }), keys);
+    assert.deepEqual(await sendDue({ env: r.env, fetch: r.fetch }), { due: 1, sent: 1, failed: 0, retry: 0, skipped: 0, limited: 0 });
+  }
+});
+
+// RevenueCat's "Send test event" is the owner's only check of the webhook before real purchases.
+test('store webhook: the test event is green only when the function can really reach the database', async () => {
+  const { handleWebhook } = await load('revenuecat.js');
+  const test = { api_version: '1.0', event: rcEvent('TEST', { environment: 'SANDBOX', app_user_id: 'test-user', aliases: [] }) };
+  const w = fakeStore();
+  const ok = await handleWebhook({ env: w.env, fetch: w.fetch, authorization: 'hook-secret', payload: test });
+  assert.deepEqual(ok, { status: 200, body: { ignored: 'TEST', database: 'reached' } });
+  assert.deepEqual(w.calls.map(c => [c.p_user, c.p_type, c.p_until]), [['00000000-0000-0000-0000-000000000000', 'TEST', null]], 'asked with an account that cannot exist');
+  assert.deepEqual(Object.values(w.profiles).map(p => p.plan), ['trial', 'free', 'pro'], 'nothing changed');
+  // the wrong password is still refused first
+  assert.equal((await handleWebhook({ env: w.env, fetch: w.fetch, authorization: 'wrong', payload: test })).status, 401);
+  // no database key at all
+  const none = fakeStore({ secrets: { SUPABASE_SERVICE_ROLE_KEY: '', SUPABASE_ANON_KEY: '' } });
+  const never = async () => { throw new Error('nothing to ask without a key'); };
+  let r = await handleWebhook({ env: none.env, fetch: never, authorization: 'hook-secret', payload: test });
+  assert.equal(r.status, 500); assert.match(r.body.error, /database key/);
+  // a key the database refuses, and a database that does not have apply_store_event yet (schema.sql not run)
+  for (const status of [401, 404]) {
+    r = await handleWebhook({ env: w.env, fetch: async () => ({ ok: false, status, json: async () => ({}) }), authorization: 'hook-secret', payload: test });
+    assert.equal(r.status, 500, 'the database answered ' + status);
+    assert.match(r.body.error, new RegExp('password is right.*apply_store_event failed: ' + status));
   }
 });
 

@@ -1,7 +1,9 @@
 // The app calls this after a purchase or "Restore purchases", and once when it starts: it asks
 // RevenueCat for the signed-in account's subscription and updates the account's plan.
-// Deployed WITH sign-in checking (no --no-verify-jwt): only a signed-in user reaches it, and the
-// account is read from that user's own token, never from what the app sends.
+// The function checks the sign-in itself: it asks the project's sign-in service whose token the app
+// sent, and reads the account from the answer, never from what the app sends. It is deployed with
+// --no-verify-jwt, because Supabase's own gate in front of a function only understands the old kind
+// of sign-in token and would turn this project's users away before the function runs.
 // Secret (Supabase → Edge Functions → Secrets): REVENUECAT_API_KEY, RevenueCat's secret key
 // (starts with sk_). Without it the function answers with the plan as it is.
 import { syncPlan } from '../_shared/revenuecat.js';

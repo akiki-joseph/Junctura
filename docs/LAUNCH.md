@@ -421,8 +421,11 @@ RevenueCat is the service that tells the app and the server who has paid. Free u
    **Actions** → **New repository secret** → name `SUPABASE_ACCESS_TOKEN`. Then GitHub → **Actions** →
    **Deploy the server functions** → **Run workflow**. (Later changes go up by themselves when you merge.)
    The database must be up to date first (part 1b).
-5. **Check it answers.** RevenueCat → the webhook → **Send test event**: it should show a green "200". A red
-   "401" means the two passwords differ.
+5. **Check it answers.** RevenueCat → the webhook → **Send test event**: it should show a green "200", which
+   means the password matches **and** the function reached the database the way a real purchase will. A red
+   "401" means the two passwords differ. A red "500" means the password is right but the database did not
+   answer as it should: do part 1b again (the database file), then send the test event again; if it stays
+   red, tell me the message RevenueCat shows under the response.
 
 ### 4.5 The two public keys
 RevenueCat → **API keys** → **Public app-specific API keys**. **Send me both**; they are public and safe to send:
@@ -456,13 +459,17 @@ On each phone, with an account whose trial is over (or a fresh one: the trial sh
 2. Buy the monthly plan. Within seconds **Settings → Account** says **Junctura Pro** with "Renews on …".
 3. Supabase → **Table Editor** → **profiles** → your row: `plan` = `pro`, `pro_source` = `store`, `store` =
    `play` or `app_store`.
-4. **Manage subscription** opens the store's subscriptions page.
-5. Close the app completely and reopen it: still Pro.
-6. Sign in with the same account on the other kind of phone: Pro is there too, and it says the subscription
+4. Supabase → **Edge Functions** → **sync-plan** → **Invocations**: the newest lines, from the moment you
+   bought, show `200`. This is the app's own "check my subscription now", its safety net when a store's
+   message is late or lost, and steps 2 and 3 pass without it. If the lines show `401`, or there are none,
+   stop and tell me before going further.
+5. **Manage subscription** opens the store's subscriptions page.
+6. Close the app completely and reopen it: still Pro.
+7. Sign in with the same account on the other kind of phone: Pro is there too, and it says the subscription
    is managed on the device where you subscribed.
-7. Cancel in the store, wait for the test period to end (a few minutes): the account goes back to Free, and
+8. Cancel in the store, wait for the test period to end (a few minutes): the account goes back to Free, and
    your clients and notes are all still there.
-8. On a phone where the app was reinstalled: paywall → **Restore purchases** brings Pro back.
+9. On a phone where the app was reinstalled: paywall → **Restore purchases** brings Pro back.
 
 Tell me anything that differs. These steps could only be rehearsed with a stand-in store on my side.
 

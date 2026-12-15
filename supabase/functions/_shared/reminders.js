@@ -3,7 +3,7 @@
 // runs never send the same one and nobody receives too many, send it through the WhatsApp Cloud API
 // as the approved template in the account's language, then record "sent" or "failed". Network
 // trouble releases the claim, so the next run tries again.
-import { sameSecret } from './secret.js';
+import { sameSecret, projectKey, NO_DATABASE_KEY } from './secret.js';
 
 // A client's number as WhatsApp wants it (country code first, digits only). The same rules as the
 // app's waNum(): cc is the practice's calling code, nsn the longest local number in that country
@@ -171,9 +171,9 @@ function humanError(status, body) {
 export async function sendDue({ env, fetch, now = new Date(), limit = 200 }) {
   // the server's own switch: nothing is sent until the owner turns it on
   if (env('AUTO_REMIND_LIVE') !== 'on') return { off: 'Automatic reminders are switched off (the secret AUTO_REMIND_LIVE is not "on")' };
-  const url = env('SUPABASE_URL'), key = env('SUPABASE_SERVICE_ROLE_KEY');
+  const url = env('SUPABASE_URL'), key = projectKey(env, 'secret');
   const token = env('WHATSAPP_TOKEN'), phoneId = env('WHATSAPP_PHONE_NUMBER_ID');
-  if (!url || !key) return { error: 'SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is missing' };
+  if (!url || !key) return { error: NO_DATABASE_KEY };
   if (!token || !phoneId) return { error: 'WhatsApp is not set up yet (WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID)' };
   const db = { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' };
   const opts = { template: env('WHATSAPP_TEMPLATE') || 'session_reminder', langs: templateLanguages(env) };

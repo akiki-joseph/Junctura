@@ -6,8 +6,9 @@
 // late or repeated events, never touches Pro given by hand and never stores Pro without an end date.
 // With the REVENUECAT_API_KEY secret set, both ask RevenueCat for the subscription as it is right now
 // instead of trusting one event. Kept free of Deno APIs so tests run it in Node.
-import { sameSecret } from './secret.js';
+import { sameSecret, projectKey, NO_DATABASE_KEY } from './secret.js';
 
+const NOBODY = '00000000-0000-0000-0000-000000000000';   // no account has this id
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // the event types that say until when the account has paid access
 const PAID_UNTIL = ['INITIAL_PURCHASE', 'RENEWAL', 'PRODUCT_CHANGE', 'UNCANCELLATION', 'NON_RENEWING_PURCHASE', 'SUBSCRIPTION_EXTENDED',
@@ -23,7 +24,7 @@ const pick = row => Object.fromEntries(PROFILE.map(k => [k, row && row[k] !== un
 const sandboxAllowed = env => env('REVENUECAT_SANDBOX') === 'allow';
 
 function database({ env, fetch }) {
-  const url = env('SUPABASE_URL'), key = env('SUPABASE_SERVICE_ROLE_KEY');
+  const url = env('SUPABASE_URL'), key = projectKey(env, 'secret');
   const headers = { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' };
   return {
     ready: !!(url && key),
@@ -94,6 +95,16 @@ export async function handleWebhook({ env, fetch, authorization, payload }) {
   if (!(await sameSecret(sent, secret)) && !(await sameSecret(sent, 'Bearer ' + secret))) return { status: 401, body: { error: 'Unauthorized' } };
   const ev = payload && payload.event;
   if (!ev || !ev.type) return { status: 200, body: { ignored: 'no event' } };
+  // RevenueCat's "Send test event" is how the owner checks the webhook before real purchases, so its
+  // green 200 has to mean more than "the password matches": the function asks the database the same
+  // way a purchase would, for an account that cannot exist, which changes nothing.
+  if (ev.type === 'TEST') {
+    const db = database({ env, fetch });
+    if (!db.ready) return { status: 500, body: { error: NO_DATABASE_KEY } };
+    try { await db.apply(NOBODY, 'TEST', null, null, null); }
+    catch (e) { return { status: 500, body: { error: 'The password is right, but the database did not answer as it should: ' + String(e.message || e) + '. Run supabase/schema.sql again, then send the test event again.' } }; }
+    return { status: 200, body: { ignored: 'TEST', database: 'reached' } };
+  }
   if (![...PAID_UNTIL, ...NO_ENTITLEMENT_LIST].includes(ev.type)) return { status: 200, body: { ignored: ev.type } };
   if (String(ev.environment || '').toUpperCase() === 'SANDBOX' && !sandboxAllowed(env)) return { status: 200, body: { ignored: 'sandbox (test purchase)' } };
   if (!NO_ENTITLEMENT_LIST.includes(ev.type)) {
@@ -102,7 +113,7 @@ export async function handleWebhook({ env, fetch, authorization, payload }) {
     if (!named.includes(ent)) return { status: 200, body: { ignored: 'other entitlement' } };
   }
   const db = database({ env, fetch });
-  if (!db.ready) return { status: 500, body: { error: 'SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is missing' } };
+  if (!db.ready) return { status: 500, body: { error: NO_DATABASE_KEY } };
 
   const eventMs = Number(ev.event_timestamp_ms) || null, store = ev.store || null;
   const results = [];
@@ -150,11 +161,11 @@ export async function syncPlan({ env, fetch, authorization }) {
   const url = env('SUPABASE_URL');
   const token = String(authorization || '').replace(/^Bearer\s+/i, '').trim();
   const db = database({ env, fetch });
-  if (!db.ready) return { status: 500, body: { error: 'SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is missing' } };
+  if (!db.ready) return { status: 500, body: { error: NO_DATABASE_KEY } };
   if (!token) return { status: 401, body: { error: 'Not signed in' } };
   let user = '';
   try {
-    const who = await fetch(`${url}/auth/v1/user`, { headers: { apikey: env('SUPABASE_ANON_KEY') || env('SUPABASE_SERVICE_ROLE_KEY'), Authorization: 'Bearer ' + token } });
+    const who = await fetch(`${url}/auth/v1/user`, { headers: { apikey: projectKey(env, 'publishable') || projectKey(env, 'secret'), Authorization: 'Bearer ' + token } });
     if (who.ok) user = String((await who.json()).id || '').toLowerCase();
   } catch (e) { /* treated as not signed in */ }
   if (!UUID.test(user)) return { status: 401, body: { error: 'Not signed in' } };
