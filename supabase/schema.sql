@@ -243,6 +243,7 @@ revoke all on function public.give_pro(text, timestamptz) from public, anon, aut
 --   * Pro given by hand is never touched while it lasts
 --   * a store event never leaves Pro without an end date
 --   * when the subscription ends the account goes back to its trial if that is still running
+--   * a change of product (PRODUCT_CHANGE) can only extend: its date is the old product's
 create or replace function public.apply_store_event(p_user uuid, p_type text, p_until timestamptz, p_event_ms bigint, p_store text)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
@@ -265,6 +266,11 @@ begin
     v_reason := 'Pro given by hand';
   elsif p_event_ms is not null and p.plan_event_ms is not null and p_event_ms < p.plan_event_ms then
     v_reason := 'older than the newest event';
+  elsif p_type = 'PRODUCT_CHANGE' and (v_until is null or v_until <= v_now or (v_paid and p.pro_until >= v_until)) then
+    -- a change of product (monthly to yearly) carries the OLD product's end date, and the purchase or renewal of
+    -- the new one comes as its own notice: this one never ends or shortens the plan, and is not remembered as the
+    -- newest event, so that the purchase notice is applied whichever of the two arrives first
+    v_reason := 'a change of product does not end or shorten the plan';
   elsif p_type in ('INITIAL_PURCHASE', 'RENEWAL', 'PRODUCT_CHANGE', 'UNCANCELLATION', 'NON_RENEWING_PURCHASE', 'SUBSCRIPTION_EXTENDED',
                    'REFUND_REVERSED', 'TEMPORARY_ENTITLEMENT_GRANT', 'CANCELLATION', 'BILLING_ISSUE', 'TRANSFER', 'SYNC') then
     -- a cancelled subscription, a failed payment or a short stand-in grant never shortens what is already paid

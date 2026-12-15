@@ -264,6 +264,7 @@ function fakeStore({ secrets = {}, subscribers = {}, revenuecatDown = false, tok
     let until = t(p_until), end = false, applied = false, reason = null, released = null;
     if (p.plan === 'pro' && p.pro_source === 'manual' && (!p.pro_until || t(p.pro_until) > now)) reason = 'Pro given by hand';
     else if (p_event_ms != null && p.plan_event_ms != null && p_event_ms < p.plan_event_ms) reason = 'older than the newest event';
+    else if (p_type === 'PRODUCT_CHANGE' && (until == null || until <= now || (paid && t(p.pro_until) >= until))) reason = 'a change of product does not end or shorten the plan';
     else if (['INITIAL_PURCHASE', 'RENEWAL', 'PRODUCT_CHANGE', 'UNCANCELLATION', 'NON_RENEWING_PURCHASE', 'SUBSCRIPTION_EXTENDED', 'REFUND_REVERSED',
       'TEMPORARY_ENTITLEMENT_GRANT', 'CANCELLATION', 'BILLING_ISSUE', 'TRANSFER', 'SYNC'].includes(p_type)) {
       if (['CANCELLATION', 'BILLING_ISSUE', 'TEMPORARY_ENTITLEMENT_GRANT'].includes(p_type) && paid && t(p.pro_until) > (until ?? now)) until = t(p.pro_until);
@@ -397,6 +398,35 @@ test('store webhook: late, repeated and incomplete events never set the wrong pl
   // when the trial is over, expiry means the free plan
   await send(rcEvent('EXPIRATION', { app_user_id: V, aliases: [V], expiration_at_ms: t0 + 5000 + DAY, event_timestamp_ms: t0 + 8000, store: 'APP_STORE' }));
   assert.equal(w.profiles[V].plan, 'free');
+});
+
+test('store webhook: moving to the yearly plan never ends Pro, even when RevenueCat cannot be asked', async () => {
+  const { handleWebhook } = await load('revenuecat.js');
+  const t0 = Date.now(), year = t0 + 365 * DAY, month = t0 + 12 * DAY;
+  // RevenueCat's "product changed" notice for Google Play carries the old product's end date, already past
+  const change = rcEvent('PRODUCT_CHANGE', { expiration_at_ms: t0 - 7 * 3600e3, event_timestamp_ms: t0 + 2000, new_product_id: 'junctura_pro:yearly' });
+  const bought = rcEvent('INITIAL_PURCHASE', { expiration_at_ms: year, event_timestamp_ms: t0 + 1000, product_id: 'junctura_pro:yearly' });
+  // without the secret key, and with the key while RevenueCat's API is down: only the notices are there to go by
+  for (const secrets of [{}, { REVENUECAT_API_KEY: 'sk_test' }]) {
+    for (const order of [[bought, change], [change, bought]]) {
+      const w = fakeStore({ secrets, revenuecatDown: true });
+      const send = ev => handleWebhook({ env: w.env, fetch: w.fetch, authorization: 'hook-secret', payload: { api_version: '1.0', event: ev } });
+      await send(rcEvent('RENEWAL', { expiration_at_ms: month, event_timestamp_ms: t0 - 18 * DAY }));   // the monthly plan they had
+      const replies = [];
+      for (const ev of order) replies.push((await send(ev)).body);
+      const what = (secrets.REVENUECAT_API_KEY ? 'RevenueCat down' : 'no key') + ', ' + order.map(e => e.type).join(' then ');
+      assert.deepEqual(replies[order.indexOf(change)], { type: 'PRODUCT_CHANGE', updated: 0, notes: ['a change of product does not end or shorten the plan'] }, what);
+      assert.deepEqual([w.profiles[U].plan, w.profiles[U].pro_until, w.profiles[U].pro_source, w.profiles[U].plan_event_ms], ['pro', iso(year), 'store', t0 + 1000], what);
+    }
+  }
+  // a change notice that carries a later date than the stored one still extends, as before
+  const w = fakeStore();
+  const send = ev => handleWebhook({ env: w.env, fetch: w.fetch, authorization: 'hook-secret', payload: { api_version: '1.0', event: ev } });
+  await send(rcEvent('RENEWAL', { expiration_at_ms: month, event_timestamp_ms: t0 }));
+  await send(rcEvent('PRODUCT_CHANGE', { expiration_at_ms: month - DAY, event_timestamp_ms: t0 + 500 }));
+  assert.equal(w.profiles[U].pro_until, iso(month), 'an earlier date does not shorten');
+  await send(rcEvent('PRODUCT_CHANGE', { expiration_at_ms: year, event_timestamp_ms: t0 + 1000 }));
+  assert.equal(w.profiles[U].pro_until, iso(year));
 });
 
 test('store webhook: restoring on another account moves the subscription, with its end date', async () => {

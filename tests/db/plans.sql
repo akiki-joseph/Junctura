@@ -125,8 +125,31 @@ begin
   if not public.has_pro(d3) then raise exception 'a gift that has not ended does not count'; end if;
   update public.profiles set plan = 'trial', pro_until = null where id = d3;
 
+  -- moving to the yearly plan: the "product changed" notice carries the old product's date, already past. It
+  -- changes nothing, not even the newest-event mark, so the purchase notice sent with it still counts
+  -- although its own time is slightly older.
+  perform public.apply_store_event(d4, 'RENEWAL', month, t0 + 10000, 'PLAY_STORE');
+  r := public.apply_store_event(d4, 'PRODUCT_CHANGE', now() - interval '1 minute', t0 + 12000, 'PLAY_STORE');
+  select * into p from public.profiles where id = d4;
+  if (r->>'applied')::boolean or p.plan <> 'pro' or p.pro_until <> month or p.plan_event_ms <> t0 + 10000 or not public.has_pro(d4)
+    then raise exception 'a change of product ended or marked a paid account: % %', r, row_to_json(p); end if;
+  r := public.apply_store_event(d4, 'PRODUCT_CHANGE', null, t0 + 12000, 'PLAY_STORE');
+  r := public.apply_store_event(d4, 'PRODUCT_CHANGE', month - interval '1 day', t0 + 12000, 'PLAY_STORE');
+  select * into p from public.profiles where id = d4;
+  if (r->>'applied')::boolean or p.pro_until <> month or p.plan_event_ms <> t0 + 10000 then raise exception 'a change of product shortened the plan: % %', r, row_to_json(p); end if;
+  r := public.apply_store_event(d4, 'INITIAL_PURCHASE', month + interval '335 days', t0 + 11000, 'PLAY_STORE');
+  if not (r->>'applied')::boolean or (select pro_until from public.profiles where id = d4) <> month + interval '335 days'
+    then raise exception 'the purchase that came with a change of product was dropped: %', r; end if;
+  -- a change notice with a later date than the stored one still extends
+  r := public.apply_store_event(d4, 'PRODUCT_CHANGE', month + interval '336 days', t0 + 13000, 'PLAY_STORE');
+  if not (r->>'applied')::boolean or (select pro_until from public.profiles where id = d4) <> month + interval '336 days' then raise exception 'a change of product with a later date did not extend: %', r; end if;
+  -- and on an account that is not paid it never brings an ended plan back with a past date
+  perform public.apply_store_event(d4, 'EXPIRATION', month + interval '336 days', t0 + 14000, 'PLAY_STORE');
+  r := public.apply_store_event(d4, 'PRODUCT_CHANGE', now() - interval '1 minute', t0 + 15000, 'PLAY_STORE');
+  if (select plan from public.profiles where id = d4) <> 'free' then raise exception 'a change of product changed a free account: %', r; end if;
+
   -- events that are not about the plan, and accounts that do not exist
-  r := public.apply_store_event(d4, 'SUBSCRIPTION_PAUSED', month, t0 + 9900, 'PLAY_STORE');
+  r := public.apply_store_event(d4, 'SUBSCRIPTION_PAUSED', month, t0 + 19900, 'PLAY_STORE');
   if (r->>'applied')::boolean then raise exception 'an unknown event type changed the plan'; end if;
   r := public.apply_store_event('00000000-0000-0000-0000-0000000000ff', 'RENEWAL', month, t0, 'PLAY_STORE');
   if r->>'reason' <> 'no such account' then raise exception 'missing account: %', r; end if;
