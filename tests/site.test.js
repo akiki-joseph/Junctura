@@ -77,6 +77,45 @@ test('privacy policy: written for any country, names every company that helps, a
   assert.match(t, /The iPhone app asks for no permission other than notifications/);
   assert.match(t, /ask RevenueCat when the app starts/);
   assert.match(t, /which store \(Google Play or the App Store\) bills it/);
+  assert.match(t, /installed directly from our website and the web copy never contact RevenueCat/);
+  // settings kept in the account, and what the phone is read for
+  assert.match(t, /tax number, phone, email address, business address and signature/);
+  assert.match(t, /your country, currency, time zone and date style; the language of messages to clients/);
+  assert.match(t, /reads the phone's time zone and language, only to suggest/);
+  // other people in a client's record: the referrer and a parent or guardian
+  assert.match(t, /name and the phone number or email address of the person who referred the client/);
+  assert.match(t, /consent signed by a parent or guardian holds that person's name and relationship/);
+  // clinical records keep their history
+  assert.match(t, /clinical alerts \(precautions, contraindications, allergies and relevant medical history\)/);
+  assert.match(t, /its earlier wordings and, once you sign it, the time of signing and any addenda/);
+  assert.match(t, /marked "entered in error" with your reason and stays in the client's file, struck through/);
+  assert.match(t, /Every consent a client signs is kept/);
+  assert.match(t, /the chart of the earlier day is kept with its date/);
+  assert.match(t, /A single measurement can be corrected or deleted/);
+  // the exercise page record
+  assert.match(t, /sets, repetitions, holds, side, times a day and the short note you typed/);
+  assert.match(t, /the language of the page/);
+  assert.match(t, /points out to you a pain rating of 7 or more/);
+  // invoices are kept records, also after the client is deleted
+  assert.match(t, /A wrong invoice is marked void and stays in the list/);
+  assert.match(t, /invoices of a client you delete are not deleted with the client/);
+  assert.match(t, /Money → Invoices with the client's name, phone number and address on them/);
+  assert.match(t, /tap Remove the name to take the name, phone number and address off it for good/);
+  assert.match(t, /Invoices are deleted completely when you erase everything or delete your account/);
+  // one client's whole record, and files made for sharing
+  assert.match(t, /client's file → Details → Export record/);
+  assert.match(t, /removes the file from there the next time it starts a day or more later, and at once when you sign out/);
+  assert.match(t, /spreadsheet "With clinical columns" hold health information/);
+  // what goes into the phone's calendar on Android
+  assert.match(t, /Import reads the events of the last 12 months and the next 12 \(title, time, place and description\)/);
+  assert.match(t, /with the client's name, the service, the place .*, the client's phone number and the session's notes/);
+  assert.match(t, /may then copy those events to its own servers and to your other devices/);
+  assert.match(t, /sessions written into your phone's calendar \(Android\), which signing out or deleting your account does not remove/);
+  // the app says the same things where they happen: the labels and sentences the policy relies on are in the app
+  const app = fs.readFileSync(path.join(ROOT, 'www', 'index.html'), 'utf8');
+  for (const said of ['Export record', 'Remove the name', 'Money → Invoices', 'Entered in error', 'With clinical columns', 'Erase everything',
+    'with the client’s name, the service, the place, the phone number and the session’s notes', 'title, time, place and description', 'PAIN_HIGH=7,PAIN_DAYS=3'])
+    assert.ok(app.includes(said), `the app still says "${said}"`);
   // the kinds of data the iPhone app declares to Apple (native/ios/PrivacyInfo.xcprivacy) are all in the policy
   const declared = fs.readFileSync(path.join(ROOT, 'native', 'ios', 'PrivacyInfo.xcprivacy'), 'utf8').match(/NSPrivacyCollectedDataType[A-Z]\w+/g) || [];
   const words = { Name: /name/, EmailAddress: /email address/, PhoneNumber: /phone number/, PhysicalAddress: /home addresses/, Health: /health information/, OtherFinancialInfo: /payments and expenses/, OtherUserContent: /treatment notes/, UserID: /account number/, PurchaseHistory: /purchases of Junctura Pro/ };
@@ -102,6 +141,14 @@ test('terms: both stores, automatic renewal, refunds, and a law clause that take
   assert.match(t, /Refunds are decided and paid by the store that billed you/);
   assert.match(t, /right to withdraw from a purchase or to a refund, nothing here limits it/);
   assert.match(t, /never turns into a paid subscription by itself/);
+  assert.match(t, /can still open and export your data, including the invoices you already saved/);
+  // clinical judgement stays with the professional, and record keeping is theirs
+  assert.match(t, /mark "Teach in clinic first" and the thresholds the app shows .* are general starting points/);
+  assert.match(t, /Nobody at Junctura watches these ratings, and the page is not a way to reach urgent care/);
+  assert.match(t, /not a certified medical records system/);
+  assert.match(t, /deleting a client erases their notes, signed or not, and deleting your account erases everything/);
+  assert.match(t, /a referring doctor or a parent or guardian/);
+  assert.match(t, /client's file → Details → Export record gives that client's whole record as a PDF or as a data file, on every plan/);
   assert.match(t, /once per email address/);
   // Apple's minimum terms for an app with its own terms of use
   assert.match(t, /between you and Junctura, not Apple/);
@@ -120,6 +167,12 @@ test('terms: both stores, automatic renewal, refunds, and a law clause that take
   const del = await mainText(page, 'delete-account.html');
   assert.match(del, /Deleting your account does not cancel it: Google Play or the App Store keeps charging you until you cancel it/);
   assert.match(del, /private backup file/);
+  assert.match(del, /treatment notes \(signed or not, with their earlier versions and addenda\)/);
+  assert.match(del, /invoices, payments and expenses/);
+  assert.match(del, /That client's invoices stay under Money → Invoices/);
+  assert.match(del, /tap Remove the name: the number, date and amounts remain/);
+  assert.match(del, /are not removed by deleting the account: to remove them, use Erase everything/);
+  assert.match(del, /Settings → Sample data → Erase everything/);
   await page.close();
 });
 
@@ -135,7 +188,7 @@ test('home page: for professionals anywhere, "from" prices, both stores as plain
   assert.deepEqual(await page.$$eval('.stores .store', a => a.map(x => x.textContent)), ['Coming soonGoogle Play', 'Coming soonApp Store']);
   // no store badge artwork: the only pictures are the logo and the three screenshots
   assert.deepEqual(await page.$$eval('img', a => a.map(x => x.getAttribute('src')).sort()), ['icon.svg', 'img/client.webp', 'img/page.webp', 'img/today.webp']);
-  assert.equal(await page.$('.stores a, .stores img, .stores svg'), null);
+  assert.equal(await page.$$eval('.stores a, .stores img, .stores svg', a => a.length), 0);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'fits a phone');
   await page.close();
 });
