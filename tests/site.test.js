@@ -320,6 +320,9 @@ test('launch guide and README: every app label they quote is in the app, and the
   for (const sentence of part46.split(/(?<=[.:])\s/)) assert.ok(!(/TestFlight|iPhone/.test(sentence) && /every few minutes/.test(sentence)), sentence);
   assert.match(part46, /purchases made in a TestFlight build are free test purchases and renew once a day/);
   assert.match(part46, /a few minutes on Android, up to a day on iPhone \(look again the next day\)/);
+  // the lock on a signed note is kept by the app, not by the database: the owner is told what an older copy can still do
+  assert.match(guide, /Until every phone on his account runs this version, an older copy can still change or delete a signed note/);
+  assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'supabase', 'schema.sql'), 'utf8'), /signedAt/, 'no rule in the database rewrites what a phone uploads; if one is added, the guide and CLAUDE.md change with it');
   assert.match(guide, /He stays on the directly installed app.{0,60}he never needs the Google Play version/);
   assert.ok(app.includes('Sync now') && app.includes("'Last synced '") && app.includes("'just now'"), 'the app has the sync button and line the guide quotes');
   // what the stores are told about the calendar is what the app does

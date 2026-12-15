@@ -145,8 +145,10 @@ After the update, look at his app with him:
 - *Signing a note.* **Save and sign** locks a note for good: after that it can only get an addendum or be
   marked **Entered in error** (it stays, struck through). **Save** alone keeps it changeable. Signing needs
   his name in Settings. The lock is kept by the app, so every phone he uses must run this version (the
-  second point before the update, above): an old copy on another phone could still change a signed note
-  (the new version then shows "changed after signing").
+  second point before the update, above). Until every phone on his account runs this version, an older
+  copy can still change or delete a signed note: a change shows as "changed after signing" on the new
+  version, a deletion removes the note everywhere. The new version protects what it can: when an older copy
+  uploads a note without its signature, the updated phone keeps the signed one and puts it back.
 - *Invoices.* They are PDF files now, and they are kept. An invoice takes its number when he taps **Save
   and share PDF** and keeps it, with its amounts, even if a price changes later. A wrong invoice is not
   deleted: **Mark void** keeps it in the list and its number is not used again. Invoices made before this
