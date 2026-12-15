@@ -864,6 +864,8 @@ test('a name that is too long for its row is cut at its end in any writing: the 
   }
   // the name in the middle of the dial
   assert.equal(await page.evaluate(() => { const A = [{ id: 'z', clientId: 'c0', serviceId: S.services[0].id, placeId: 'own', date: today(), time: fromMin(Math.min(nowMin() + 5, 1439)), duration: 30, status: 'scheduled' }]; const d = document.createElement('div'); d.innerHTML = dayDial(A); const b = d.querySelector('.dial-center b'); return b ? b.getAttribute('dir') : 'no name shown'; }), 'auto');
+  // and under it the time and the place, with a space on both sides of the dot
+  assert.match(await page.evaluate(() => { const A = [{ id: 'z', clientId: 'c0', serviceId: S.services[0].id, placeId: 'own', date: today(), time: fromMin(Math.min(nowMin() + 5, 1439)), duration: 30, status: 'scheduled' }]; const d = document.createElement('div'); d.innerHTML = dayDial(A); const b = d.querySelector('.dial-center b + span'); return b ? b.textContent : 'nothing shown'; }), /^\S.* · \S/);
   // on a wide screen the button has its word
   await page.setViewportSize({ width: 900, height: 800 });
   await page.evaluate(() => go('today'));

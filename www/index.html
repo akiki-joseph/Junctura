@@ -1278,7 +1278,7 @@ function dayDial(A){
   const cur=live.find(a=>toMin(a.time)<=n&&toMin(a.time)+(+a.duration)>n),next=live.find(a=>toMin(a.time)>n);
   let center;
   if(cur){const c=getClient(cur.clientId);center=`<span class="eyebrow">With now</span><b dir="auto">${esc(c?.name||'Client')}</b><span>until ${fmtT(fromMin(toMin(cur.time)+(+cur.duration)))}</span><button data-act="openAppt" data-id="${esc(cur.id)}">Open</button>`}
-  else if(next){const c=getClient(next.clientId);center=`<span class="eyebrow">Next · in ${inWords(toMin(next.time)-n)}</span><b dir="auto">${esc(c?.name||'Client')}</b><span>${fmtT(next.time)} ·${esc(whereLabel(next)||getSvc(next.serviceId).name)}</span><button data-act="openAppt" data-id="${esc(next.id)}">Open</button>`}
+  else if(next){const c=getClient(next.clientId);center=`<span class="eyebrow">Next · in ${inWords(toMin(next.time)-n)}</span><b dir="auto">${esc(c?.name||'Client')}</b><span>${fmtT(next.time)} · ${esc(whereLabel(next)||getSvc(next.serviceId).name)}</span><button data-act="openAppt" data-id="${esc(next.id)}">Open</button>`}
   else if(A.some(a=>a.status!=='cancelled')){const d=A.filter(a=>a.status==='done').length;center=`<span class="eyebrow">Day done</span><span class="big">${d}</span><span>seen today</span>`}
   else center=`<span class="eyebrow">Free day</span><b>Nothing booked</b><button data-act="newAppt">Book a session</button>`;
   return`<div class="dial"><svg viewBox="0 0 300 300" role="img" aria-label="Today's sessions from ${fmtT(pad(h0)+':00')} to ${fmtT(pad(h1%24)+':00')}">${g}</svg><div class="dial-center">${center}</div></div>`;
