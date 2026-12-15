@@ -776,3 +776,26 @@ test('body chart: the chart of an earlier day is kept when it is changed, can be
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('a discharged plan of care is closed: its goals are shown, not ticked or unticked', async () => {
+  const { page, errors, ctx } = await openApp();
+  await begin(page);
+  await page.evaluate(() => { getClient('c1').plan.goals = [{ id: 'g1', t: 'Walk 5 km', done: false, doneAt: '' }, { id: 'g2', t: 'Stairs without pain', done: true, doneAt: addDays(today(), -9) }]; save(); render(); });
+  // while the plan runs, a goal is one tap
+  assert.equal(await page.locator('button.goal-row[data-act=toggleGoal]').count(), 2);
+  await page.click('.goal-row >> nth=0');
+  assert.deepEqual(await page.evaluate(() => { const g = getClient('c1').plan.goals[0]; return [g.done, g.doneAt === today()]; }), [true, true]);
+  await page.click('.goal-row >> nth=0');
+  // discharged two days ago
+  const before = await page.evaluate(() => { const p = getClient('c1').plan; p.status = 'discharged'; p.dischargedAt = addDays(today(), -2); save(); render(); return JSON.stringify(p.goals); });
+  assert.equal(await page.locator('.goal-row').count(), 2, 'the goals are still shown');
+  assert.equal(await page.locator('button.goal-row, .goal-row[data-act]').count(), 0, 'as plain rows');
+  assert.equal(await page.locator('.goal-row.on').count(), 1, 'the met one still reads as met');
+  await page.click('.goal-row >> nth=0');
+  await page.click('.goal-row >> nth=1');
+  // nor by a tap that was already on its way when the plan was closed (a button drawn before the discharge)
+  await page.evaluate(() => { ACT.toggleGoal({ dataset: { id: 'c1', g: 'g1' } }); ACT.toggleGoal({ dataset: { id: 'c1', g: 'g2' } }); ACT.toggleGoal({ dataset: { id: 'c1', g: 'gone' } }); ACT.toggleGoal({ dataset: { id: 'nobody', g: 'g1' } }); });
+  assert.equal(await page.evaluate(() => JSON.stringify(getClient('c1').plan.goals)), before);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
