@@ -3873,6 +3873,20 @@ async function pushChanges(){
       if(SYNC.hashes['settings:main']===h)rows.splice(si,1);else rows[si]={row:{user_id:uid,kind:r.kind,id:r.id,data:r.data,deleted:false},key:'settings:main',h};
     }
   }
+  // A note signed (or marked "entered in error") and an invoice cancelled on another device since this phone last looked
+  // must not be undone by this phone's older copy. Before a changed note or invoice goes up, the account's copies changed
+  // since the last download are read and lockMerge() decides what is kept.
+  const lk=rows.filter(x=>!x.row.deleted&&(x.row.kind==='notes'||x.row.kind==='invoices')&&SYNC.hashes[x.key]);
+  if(lk.length){let fixed=false;
+    for(const kind of new Set(lk.map(x=>x.row.kind)))for(const r of await readSince(kind)){
+      const x=lk.find(y=>y.key===kind+':'+r.id);if(!x||r.deleted||!isObj(r.data))continue;
+      const th=hashStr(JSON.stringify(r.data));if(th===SYNC.hashes[x.key])continue;                  // the account still has what this phone last saw
+      const arr=S[kind]||[],i=arr.findIndex(m=>String(m.id)===String(r.id)),theirs=tidy(kind,{...r.data,id:String(r.id)});if(i<0||!theirs)continue;
+      const m=lockMerge(kind,theirs,arr[i]);if(m===arr[i])continue;
+      arr[i]=m;fixed=true;const d=cleanRec(kind,m),h=hashStr(JSON.stringify(d));
+      if(h===th){SYNC.hashes[x.key]=h;rows.splice(rows.indexOf(x),1)}else{x.row={...x.row,data:d};x.h=h}
+    }
+    if(fixed){LOCK_KEPT=true;saveQuiet()}}
   for(let i=0;i<rows.length;i+=300){
     const part=rows.slice(i,i+300);
     const{error}=await sb().from('records').upsert(part.map(x=>x.row),{onConflict:'user_id,kind,id'});
@@ -3882,6 +3896,31 @@ async function pushChanges(){
   }
   MASS_OK=false;
   return rows.length;
+}
+// Two copies of one record, `inc` about to replace `cur`: what is kept. Everything is "the last save wins", except what the
+// app promises never to undo: a signed note keeps its signature, its wording as signed and every addendum, a note marked
+// "entered in error" stays so, and a cancelled invoice stays cancelled. Returns `inc` itself when nothing had to be protected.
+function lockMerge(kind,cur,inc){
+  if(!cur||!inc)return inc;
+  if(kind==='invoices')return cur.void&&!inc.void?cur:inc;
+  if(kind!=='notes'||!noteLocked(cur))return inc;
+  // the same signature on both: the newer copy counts (an addendum was added). Signed on one side only: the signed one.
+  // Signed separately on two phones: the earlier signature.
+  const same=!!inc.signedAt&&inc.signedAt===cur.signedAt&&inc.sh===cur.sh;
+  const base=same?inc:!inc.signedAt?cur:!cur.signedAt?inc:(inc.signedAt<cur.signedAt?inc:cur),other=base===inc?cur:inc;
+  const add=[...(base.add||[])];for(const x of other.add||[])if(!add.some(y=>y.at===x.at&&y.text===x.text))add.push(x);
+  add.sort((a,b)=>String(a.at).localeCompare(String(b.at)));
+  const out={...base};if(add.length)out.add=add;if(!out.void&&other.void)out.void=other.void;
+  return JSON.stringify(out)===JSON.stringify(inc)?inc:out;
+}
+let LOCK_KEPT=false;
+// the account's rows of one kind changed since this phone's last download (the same margin as pullChanges)
+async function readSince(kind){
+  const since=SYNC.lastPull?new Date(new Date(SYNC.lastPull).getTime()-120000).toISOString():'1970-01-01T00:00:00Z',out=[];
+  for(let off=0;;off+=PULL_PAGE){
+    const{data,error}=await sb().from('records').select('kind,id,data,deleted,updated_at').eq('kind',kind).gte('updated_at',since).order('updated_at',{ascending:true}).order('id',{ascending:true}).range(off,off+PULL_PAGE-1);
+    if(error)throw error;out.push(...data);if(data.length<PULL_PAGE)break}
+  return out;
 }
 function applyRemote(r){
   if(!r||typeof r.kind!=='string'||r.id==null)return false;
@@ -3902,6 +3941,9 @@ function applyRemote(r){
   // what comes from the cloud is checked like any outside data; a record that makes no sense is left out
   let rec=tidy(r.kind,r.data&&typeof r.data==='object'?{...r.data,id:String(r.id)}:null);if(!rec)return false;
   if(r.kind==='appts'&&i>=0)for(const f of DEVICE_APPT_FIELDS)if(arr[i][f]!=null)rec={...rec,[f]:arr[i][f]};
+  // An older copy from another device does not undo a signature or a cancelled invoice: this phone's copy is kept and, because
+  // the sync notes now hold what the account has, uploaded again by the next sync.
+  if(i>=0&&(r.kind==='notes'||r.kind==='invoices')){const m=lockMerge(r.kind,arr[i],rec);if(m!==rec){rec=m;PUSHED=null;LOCK_KEPT=true}}
   if(i>=0)arr[i]=rec;else arr.push(rec);SYNC.hashes[key]=h;return true;
 }
 let PULL_PAGE=1000;
@@ -3965,6 +4007,7 @@ async function cloudSync(){
       if(changed||SYNC.lastPull!==was||SYNC.rev!==(+S.rev||0))syncSaved();
     }
     if(pulled&&cleanOrphans()){changed=true;scheduleCloud()}
+    if(LOCK_KEPT){LOCK_KEPT=false;changed=true;scheduleCloud()}
     if(changed){scheduleSync();const a=document.activeElement;if(!stack.length&&!(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)))render()}
     HELD=null;setCloud('ok');planTick();
     if(S.settings.autoRemind){const n=REMLOG.size;loadRemLog().then(()=>{if(REMLOG.size!==n&&!stack.length&&route().tab==='today')render()})}

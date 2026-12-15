@@ -275,6 +275,101 @@ test('Add to my account brings back what was deleted and leaves the rest as it i
   await ctx.close();
 });
 
+// what another device did to one row of the account: f(data) returns the new data (a row that is not there yet is added)
+const otherDeviceDid = (page, kind, id, f) => page.evaluate(([kind, id, f]) => {
+  const s = JSON.parse(localStorage.getItem('fakeServer')); s.t++;
+  let r = s.records.find(x => x.kind === kind && x.id === id);
+  if (!r) { r = { user_id: s.users[0].id, kind, id, data: { id }, deleted: false }; s.records.push(r); }
+  r.data = new Function('d', 'return (' + f + ')(d)')(r.data); r.updated_at = new Date(1700000000000 + s.t * 1000).toISOString();
+  localStorage.setItem('fakeServer', JSON.stringify(s));
+}, [kind, id, f.toString()]);
+
+test('a note signed on another phone stays signed, with its addendum, when this phone uploads an older unsigned copy', async () => {
+  const { page, errors, ctx } = await start();
+  await page.evaluate(() => {
+    S.settings.docName = 'Karim Haddad PT';
+    S.clients.push({ id: 'c1', name: 'Maya Khoury', phone: '' });
+    S.notes.push({ id: 'n1', clientId: 'c1', date: '2026-12-01', text: 'Kne pain after running', pain: 4 }, { id: 'n2', clientId: 'c1', date: '2026-12-02', text: 'Plain note', pain: '' });
+    save();
+  });
+  await page.waitForTimeout(3200);
+  // the other phone signs the note and adds to it
+  const sh = await page.evaluate(() => noteHash(S.notes.find(n => n.id === 'n1')));
+  await page.evaluate(sh => { window.__sh = sh; }, sh);
+  await otherDeviceDid(page, 'notes', 'n1', `d => ({ ...d, signedAt: '2026-12-01T16:00:00.000Z', signedBy: 'Karim Haddad PT', sh: ${JSON.stringify(sh)}, add: [{ at: '2026-12-02T08:00:00.000Z', by: 'Karim Haddad PT', text: 'Seen by Dr. Rossi' }] })`);
+  // this phone has not synced since: it corrects a typo in its unsigned copy, and an ordinary note, then syncs
+  await page.evaluate(() => { S.notes.find(n => n.id === 'n1').text = 'Knee pain after running'; S.notes.find(n => n.id === 'n2').text = 'Plain note, edited'; save(); });
+  await page.waitForTimeout(3600);
+  await synced(page);
+  let srv = await fakeServer(page);
+  const want = { text: 'Kne pain after running', signedAt: '2026-12-01T16:00:00.000Z', sh, add: 1 };
+  const see = d => ({ text: d.text, signedAt: d.signedAt, sh: d.sh, add: (d.add || []).length });
+  assert.deepEqual(see(row(srv, 'n1').data), want, 'the account keeps the signed note');
+  assert.deepEqual(see(await page.evaluate(() => S.notes.find(n => n.id === 'n1'))), want, 'and this phone now has it');
+  assert.equal(await page.evaluate(() => noteAltered(S.notes.find(n => n.id === 'n1'))), false);
+  assert.equal(row(srv, 'n2').data.text, 'Plain note, edited', 'an ordinary edit goes up as always');
+
+  // the other way round: an older copy of the app (or a phone that raced) writes its unsigned copy straight into the account
+  await otherDeviceDid(page, 'notes', 'n1', d => { const o = { ...d, text: 'Unsigned older copy' }; delete o.signedAt; delete o.signedBy; delete o.sh; delete o.add; return o; });
+  await synced(page);
+  assert.deepEqual(see(await page.evaluate(() => S.notes.find(n => n.id === 'n1'))), want, 'the phone that holds the signed note keeps it');
+  await page.waitForTimeout(3600);
+  srv = await fakeServer(page);
+  assert.deepEqual(see(row(srv, 'n1').data), want, 'and puts it back into the account');
+  // an addendum written on each of two phones: both stay; "entered in error" on the other phone stays
+  await otherDeviceDid(page, 'notes', 'n1', d => ({ ...d, add: [...d.add, { at: '2026-12-03T09:00:00.000Z', by: 'K', text: 'From the other phone' }], void: { at: '2026-12-04T09:00:00.000Z', by: 'K', reason: 'wrong file' } }));
+  await page.evaluate(() => { const n = S.notes.find(x => x.id === 'n1'); n.add = n.add.concat([{ at: '2026-12-03T10:00:00.000Z', by: 'K', text: 'From this phone' }]); save(); });
+  await page.waitForTimeout(3600);
+  await synced(page);
+  await page.waitForTimeout(3200);
+  srv = await fakeServer(page);
+  for (const d of [row(srv, 'n1').data, await page.evaluate(() => S.notes.find(n => n.id === 'n1'))]) {
+    assert.deepEqual(d.add.map(x => x.text), ['Seen by Dr. Rossi', 'From the other phone', 'From this phone']);
+    assert.equal(d.void.reason, 'wrong file'); assert.equal(d.signedAt, want.signedAt);
+  }
+  assert.equal(srv.records.filter(r => r.deleted).length, 0);
+  assert.equal(await page.evaluate(() => CLOUD.state), 'ok');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('an invoice cancelled on another phone stays cancelled when this phone, not yet synced, marks its session paid', async () => {
+  const { page, errors, ctx } = await start();
+  await page.evaluate(() => {
+    S.clients.push({ id: 'c1', name: 'Maya Khoury', phone: '' });
+    S.appts.push({ id: 'a1', clientId: 'c1', serviceId: 's1', date: today(), time: '10:00', duration: 45, price: 30, status: 'done', paid: false });
+    const v = invDraft(getClient('c1'), [S.appts.find(a => a.id === 'a1')]); v.id = 'v1'; S.invoices.push(v); S.settings.invNext = 2;
+    save();
+  });
+  await page.waitForTimeout(3200);
+  let srv = await fakeServer(page);
+  assert.equal(row(srv, 'v1').data.no, 'INV-0001');
+  // the other phone cancels INV-0001 and bills the session again, at the corrected price, as INV-0002
+  await otherDeviceDid(page, 'invoices', 'v1', d => ({ ...d, void: { at: '2026-12-10T09:00:00.000Z', by: 'K', reason: 'wrong price' } }));
+  await otherDeviceDid(page, 'invoices', 'v2', d => ({ id: 'v2', no: 'INV-0002', date: '2026-12-10', clientId: 'c1', name: 'Maya Khoury', phone: '', address: '', apptIds: ['a1'], lines: [{ a: 'a1', date: '2026-12-10', text: 'Session', amount: 35 }], total: 35, rate: 0, taxName: '', cur: '$', paid: false, paidAmt: 0, methods: [] }));
+  // this phone only marks the session paid; the app then brings its own copy of INV-0001 in step by itself
+  await page.evaluate(() => { Object.assign(S.appts.find(a => a.id === 'a1'), { paid: true, method: 'Cash' }); save(); });
+  assert.equal(await page.evaluate(() => S.invoices.find(v => v.id === 'v1').paid), true);
+  await page.waitForTimeout(3600);
+  await synced(page);
+  srv = await fakeServer(page);
+  assert.equal(row(srv, 'v1').data.void.reason, 'wrong price', 'INV-0001 is still cancelled in the account');
+  assert.equal(row(srv, 'v1').data.paid, false);
+  assert.equal(row(srv, 'a1').data.paid, true, 'the payment itself went up');
+  const mine = await page.evaluate(() => ({ v1: !!S.invoices.find(v => v.id === 'v1').void, live: S.invoices.filter(v => !v.void).map(v => v.no), on: invOf(S.appts.find(a => a.id === 'a1')).no }));
+  assert.deepEqual(mine, { v1: true, live: ['INV-0002'], on: 'INV-0002' }, 'one session, one live invoice');
+  // and the phone that cancelled it puts it right when an older copy lands in the account all the same
+  await otherDeviceDid(page, 'invoices', 'v1', d => { const o = { ...d, paid: true }; delete o.void; return o; });
+  await synced(page);
+  await page.waitForTimeout(3600);
+  srv = await fakeServer(page);
+  assert.equal(row(srv, 'v1').data.void.reason, 'wrong price');
+  assert.equal(await page.evaluate(() => !!S.invoices.find(v => v.id === 'v1').void), true);
+  assert.equal(await page.evaluate(() => CLOUD.state), 'ok');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test('another account’s data left on the phone is never uploaded into the account that signs in next', async () => {
   const { page, errors, ctx } = await start();
   await page.evaluate(() => { S.clients.push({ id: 'cA', name: 'Patient of Karim', phone: '70 111 222', notes: 'Diabetes' }); S.settings.theme = 'dark'; save(); });
