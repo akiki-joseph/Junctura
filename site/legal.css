@@ -16,3 +16,19 @@ ul{padding-left:22px}li{margin:4px 0}
 .box{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 18px;margin:16px 0}
 footer{max-width:720px;margin:0 auto;padding:0 16px 40px;color:var(--muted);font-size:14px}
 footer a{color:var(--muted)}
+
+.scroll{overflow-x:auto;margin:14px 0}
+table{border-collapse:collapse;width:100%;min-width:520px;font-size:15px;background:var(--surface);border:1px solid var(--line);border-radius:12px}
+th,td{text-align:start;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-weight:700}
+tbody tr:last-child td{border-bottom:0}
+@media (max-width:640px){
+  table{min-width:0}
+  table,tbody,tr,td{display:block}
+  thead{display:none}
+  tr{padding:10px 0;border-bottom:1px solid var(--line)}
+  tbody tr:last-child{border-bottom:0}
+  td{border:0;padding:3px 14px}
+  td:first-child{font-weight:700}
+  td[data-l]::before{content:attr(data-l) ": ";color:var(--muted)}
+}

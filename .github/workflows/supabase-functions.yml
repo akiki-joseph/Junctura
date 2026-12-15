@@ -1,8 +1,10 @@
 name: Deploy the server functions
 
-# Puts supabase/functions on the Supabase project: send-reminders (automatic WhatsApp reminders)
-# and revenuecat-webhook (marks accounts Pro when the store says they paid).
-# Needs the SUPABASE_ACCESS_TOKEN secret (Supabase → Account → Access Tokens).
+# Puts supabase/functions on the Supabase project: send-reminders (automatic WhatsApp reminders),
+# revenuecat-webhook (marks accounts Pro when the store says they paid) and sync-plan (the app's
+# "check my subscription now").
+# Needs the SUPABASE_ACCESS_TOKEN secret (Supabase → Account → Access Tokens). Until it exists a merge deploys
+# nothing and says so; the first deployment is started by hand (docs/LAUNCH.md part 4.4 step 4).
 on:
   push:
     branches: [main]
@@ -17,16 +19,35 @@ jobs:
       PROJECT: rgodkxfkucymoqqatldc
     steps:
       - uses: actions/checkout@v5
+      # Before part 4.4 of docs/LAUNCH.md there is no token: a merge that changes the functions then ends green with
+      # a note and deploys nothing (a red run would only alarm the owner about something that is expected). A run
+      # started by hand is the owner doing 4.4, so there a missing token is an error he must see.
       - name: Check the access token is there
+        id: token
+        env:
+          EVENT: ${{ github.event_name }}
         run: |
-          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+          if [ -n "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "ready=yes" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = "workflow_dispatch" ]; then
             echo "::error::Add the SUPABASE_ACCESS_TOKEN secret first (Supabase → Account → Access Tokens → Generate), then run this again."
             exit 1
+          else
+            echo "::notice::Server functions not deployed yet: add SUPABASE_ACCESS_TOKEN (docs/LAUNCH.md part 4.4 step 4), then run this workflow by hand."
+            echo "Nothing was deployed: the SUPABASE_ACCESS_TOKEN secret is not there yet. This is expected until docs/LAUNCH.md part 4.4 step 4; after adding it, start this workflow by hand once (Actions → Deploy the server functions → Run workflow)." >> "$GITHUB_STEP_SUMMARY"
+            echo "ready=no" >> "$GITHUB_OUTPUT"
           fi
       - uses: supabase/setup-cli@v1
+        if: steps.token.outputs.ready == 'yes'
         with:
           version: latest
       - name: Deploy
+        if: steps.token.outputs.ready == 'yes'
         run: |
+          # --no-verify-jwt on all three: Supabase's own gate in front of a function only understands the
+          # old kind of sign-in token, and this project signs tokens the new way, so the gate would turn
+          # every signed-in user away. Each function checks its caller itself: send-reminders and
+          # revenuecat-webhook compare their password, sync-plan asks the sign-in service whose token it is.
           supabase functions deploy send-reminders --project-ref "$PROJECT" --no-verify-jwt
           supabase functions deploy revenuecat-webhook --project-ref "$PROJECT" --no-verify-jwt
+          supabase functions deploy sync-plan --project-ref "$PROJECT" --no-verify-jwt
