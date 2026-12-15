@@ -425,6 +425,23 @@ test('money follows the currency: no decimals for yen, three for dinars, and new
   await ll.ctx.close();
 });
 
+test('a whole amount shows its currency in every country, also where the sign is the decimal mark (Cape Verde, WW-11)', async () => {
+  const { page, errors, ctx } = await openApp();
+  const r = await page.evaluate(() => {
+    const at = c => { S.settings.country = c; S.settings.currencyCode = REGIONS[c][4]; return [money(30), money(1234.5), moneyShort(30), moneyShort(12000)]; };
+    const visible = v => v.replace(/[\d\s.,'\u00a0\u066b\u066c\u200b-\u200f\u202f\u2212-]/g, '').replace(/k/g, '') !== '';
+    const bare = Object.keys(REGIONS).filter(c => !at(c).every(visible));
+    return { cv: at('CV'), us: at('US'), fr: at('FR'), jp: at('JP'), bare };
+  });
+  assert.deepEqual(r.bare, [], 'every country shows a sign or a code');
+  assert.match(r.cv[0], /^30\$00/);
+  assert.match(r.cv[1], /^1234\$50/);
+  assert.match(r.cv[3], /^12\$0k/);
+  assert.deepEqual([r.us[0], r.us[3], r.fr[0].replace(/\s/g, ' '), r.jp[0]], ['$30', '$12k', '30 €', '¥30'], 'the whole-amount form elsewhere is unchanged');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test('dates, clock and first day of the week: from the phone and the country on a new install, changeable, and untouched for existing data', async () => {
   const us = await openApp({ tz: 'America/Chicago', locale: 'en-US' });
   await us.page.click('[data-act=onbStart]:not([data-demo])');

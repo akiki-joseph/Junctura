@@ -936,7 +936,12 @@ function numLoc(){const c=S.settings.country||'';if(c in NUM_LOC)return NUM_LOC[
 function curFmt(short){const code=S.settings.currencyCode;if(typeof code!=='string'||!/^[A-Z]{3}$/.test(code))return null;
   const k=code+'|'+numLoc()+'|'+(short||'');if(k in CUR_FMT)return CUR_FMT[k];let f=null;
   // short: 'k' = at most one decimal ("$12.5k"), 'whole' = none ("$30", not "$30.00"); otherwise what the currency has
-  for(const disp of['narrowSymbol','symbol']){try{f=new Intl.NumberFormat(numLoc(),{style:'currency',currency:code,currencyDisplay:disp,...(short?{minimumFractionDigits:0,maximumFractionDigits:short==='k'?1:0}:{})});break}catch(e){}}
+  const mk=o=>{for(const disp of['narrowSymbol','symbol']){try{return new Intl.NumberFormat(numLoc(),{style:'currency',currency:code,currencyDisplay:disp,...o})}catch(e){}}return null};
+  f=mk(short?{minimumFractionDigits:0,maximumFractionDigits:short==='k'?1:0}:{});
+  // Where the currency's sign is its decimal mark (the Cape Verdean escudo: 1234$50), an amount without decimals would show
+  // no sign at all: such amounts keep their decimals there ("30$00", "12$0k").
+  if(f&&short&&!f.formatToParts(1).some(p=>p.type==='currency'&&p.value.replace(/[\s\u00a0\u200b-\u200f\u202f]/g,'')))
+    f=short==='k'?mk({minimumFractionDigits:1,maximumFractionDigits:1}):curFmt();
   return CUR_FMT[k]=f}
 const curDec=()=>{const f=curFmt();if(!f)return 2;const d=f.resolvedOptions().maximumFractionDigits;return d>=0&&d<=4?d:2};
 // a newly entered or newly worked-out amount, rounded to what the currency has (stored amounts are left alone)
