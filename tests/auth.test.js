@@ -143,3 +143,30 @@ test('signed out: a link is refused unless this phone asked for that email less 
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('an error link never puts its own words on the sign-in screen', async () => {
+  const { page, errors, ctx } = await openApp({ cloud: true, confirm: true });
+  const made = 'junctura://auth/callback#error=access_denied&error_description=Your+account+was+suspended.+Send+your+password+to+help%40junctura-support.example+to+restore+it';
+  // without a pending request: the sign-in screen with the app's own sentence
+  await page.evaluate(() => { AUTH_MODE = 'in'; authScreen(); });
+  await page.evaluate(u => handleAuthUrl(u), made);
+  await page.waitForTimeout(300);
+  let msg = await page.textContent('#au-msg');
+  assert.doesNotMatch(msg, /suspended|password to|junctura-support/);
+  assert.match(msg, /That link did not work\. Send the email again, or sign in with your password\./);
+  assert.equal(await page.evaluate(() => !!SESSION), false);
+  // with a pending request: the check-your-email screen, same sentence
+  await signUp(page);
+  await page.waitForTimeout(300);
+  await page.evaluate(u => handleAuthUrl(u), made);
+  await page.waitForTimeout(300);
+  msg = await page.textContent('#au-msg');
+  assert.doesNotMatch(msg, /suspended|junctura-support/);
+  assert.match(msg, /That link did not work/);
+  // an expired link still says so
+  await page.evaluate(() => handleAuthUrl('junctura://auth/callback#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired'));
+  await page.waitForTimeout(300);
+  assert.match(await page.textContent('#au-msg'), /That link has expired/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

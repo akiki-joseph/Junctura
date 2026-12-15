@@ -4877,7 +4877,8 @@ async function handleAuthUrl(url){
   if(frag.get('error')||frag.get('error_description')){
     const d=frag.get('error_description')||'';
     if(getPending())checkEmailScreen();else authScreen();
-    const m=$('#au-msg');if(m){m.style.color='var(--bad)';m.textContent=/expired|invalid/i.test(d)?'That link has expired. Send the email again and use the newest link.':d.replace(/\+/g,' ')}
+    // the link's own text is never shown: anyone can write it, and it would read as if the app said it
+    const m=$('#au-msg');if(m){m.style.color='var(--bad)';m.textContent=/expired|invalid/i.test(d)?'That link has expired. Send the email again and use the newest link.':'That link did not work. Send the email again, or sign in with your password.'}
     return true;
   }
   const at=frag.get('access_token'),rt=frag.get('refresh_token');if(!at||!rt)return false;
