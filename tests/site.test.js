@@ -313,7 +313,13 @@ test('launch guide and README: every app label they quote is in the app, and the
   assert.match(part3, /the Google Play version and the directly installed version cannot be on the same phone/);
   assert.match(part3, /\*\*Sync now\*\*.{0,200}\*\*Back up now\*\*, and keep the file.{0,120}Only then remove the app, install Junctura from Google Play and sign in/);
   assert.match(part3, /Removing the app deletes everything on that phone that is not in an account or in a backup file/);
-  assert.match(guide.slice(guide.indexOf('### 4.6'), guide.indexOf('### 4.7')), /on a phone that does not hold the directly installed app \(part 3 step 5/);
+  const part46 = guide.slice(guide.indexOf('### 4.6'), guide.indexOf('### 4.7'));
+  assert.match(part46, /on a phone that does not hold the directly installed app \(part 3 step 5/);
+  // A subscription bought in a TestFlight build renews once a day (Apple, since December 2024); only Google's licence
+  // testers get months of five minutes. A guide that says "a few minutes" for iPhone has the owner wait for nothing.
+  for (const sentence of part46.split(/(?<=[.:])\s/)) assert.ok(!(/TestFlight|iPhone/.test(sentence) && /every few minutes/.test(sentence)), sentence);
+  assert.match(part46, /purchases made in a TestFlight build are free test purchases and renew once a day/);
+  assert.match(part46, /a few minutes on Android, up to a day on iPhone \(look again the next day\)/);
   assert.match(guide, /He stays on the directly installed app.{0,60}he never needs the Google Play version/);
   assert.ok(app.includes('Sync now') && app.includes("'Last synced '") && app.includes("'just now'"), 'the app has the sync button and line the guide quotes');
   // what the stores are told about the calendar is what the app does

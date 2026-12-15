@@ -498,7 +498,7 @@ can sell. Know what changes with that build:
 free and renew every few minutes). Install the app from your internal test link with the new build, on a
 phone that does not hold the directly installed app (part 3 step 5 says why, and what to do first if it does).
 **iPhone.** Install the new build from TestFlight (part 6); purchases made in a TestFlight build are free
-test purchases and renew every few minutes.
+test purchases and renew once a day, whatever their length.
 
 On each phone, with an account whose trial is over (or a fresh one: the trial shows a **See Pro** button):
 1. **Settings → Account → See Pro** (or **Upgrade**): the paywall shows the store's own prices and a "Save"
@@ -514,8 +514,8 @@ On each phone, with an account whose trial is over (or a fresh one: the trial sh
 6. Close the app completely and reopen it: still Pro.
 7. Sign in with the same account on the other kind of phone: Pro is there too, and it says the subscription
    is managed on the device where you subscribed.
-8. Cancel in the store, wait for the test period to end (a few minutes): the account goes back to Free, and
-   your clients and notes are all still there.
+8. Cancel in the store and wait for the test period to end: a few minutes on Android, up to a day on iPhone
+   (look again the next day). The account goes back to Free, and your clients and notes are all still there.
 9. On a phone where the app was reinstalled: paywall → **Restore purchases** brings Pro back.
 
 Tell me anything that differs. These steps could only be rehearsed with a stand-in store on my side.
