@@ -542,6 +542,33 @@ test('a new install names no country and no single profession; the sample practi
 
 // ---------------------------------------------------------------- messages to clients
 
+test('the sample data brings its own clinic and takes it away again; a clinic the user worked at or edited stays theirs (WW-10)', async () => {
+  const { page, errors, ctx } = await openApp({ tz: 'Europe/Berlin', locale: 'de-DE' });
+  await page.click('[data-act=onbStart]:not([data-demo])');
+  await page.waitForTimeout(400);
+  const places = () => page.evaluate(() => JSON.stringify(S.places));
+  const start = await places();
+  assert.deepEqual(JSON.parse(start).map(p => p.id), ['own'], 'a new German install has no clinic');
+  await page.evaluate(() => { loadDemo(); save(); });
+  assert.deepEqual(await page.evaluate(() => S.places.map(p => p.id + (p.demo ? ':demo' : ''))), ['own', 'p1:demo']);
+  assert.equal(await page.evaluate(() => localRecords().has('places:p1')), false, 'like the rest of the sample data, it is not uploaded');
+  await page.evaluate(() => { S.settings.lastPlace = 'p1'; clearDemo(); save(); });
+  assert.equal(await places(), start, 'removing the sample data leaves exactly the one private place');
+  assert.equal(await page.evaluate(() => S.settings.lastPlace), '');
+
+  // sample data in, a real session at the sample clinic, sample data out: the clinic stays, as the user's own
+  await page.evaluate(() => { loadDemo(); S.appts.push({ id: 'real1', clientId: 'c1', serviceId: 's1', placeId: 'p1', kind: 'private', date: today(), time: '09:00', duration: 45, price: 50, cut: 15, cutPct: 30, cost: 0, status: 'scheduled', paid: false, method: 'Cash', notes: '' }); clearDemo(); save(); });
+  assert.deepEqual(await page.evaluate(() => S.places.map(p => p.id + (p.demo ? ':demo' : ''))), ['own', 'p1']);
+  assert.equal(await page.evaluate(() => localRecords().has('places:p1')), true, 'and it reaches the account');
+  // the sample clinic, edited by the user, is theirs
+  await page.evaluate(() => { S.appts = S.appts.filter(a => a.id !== 'real1'); S.places = S.places.filter(p => p.own); loadDemo(); save(); render(); });
+  await page.evaluate(() => { const f = document.createElement('form'); f.dataset.id = 'p1'; const fd = new FormData(); fd.set('name', 'Praxis Mitte'); fd.set('cut', '20'); fd.set('fee', '10'); FORMS.place(f, fd); });
+  await page.evaluate(() => { clearDemo(); save(); });
+  assert.deepEqual(await page.evaluate(() => S.places.map(p => p.id + '|' + p.name + (p.demo ? ':demo' : ''))), ['own|' + JSON.parse(start)[0].name, 'p1|Praxis Mitte']);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test('messages to clients are written in the chosen language, with the day and the time in that language', async () => {
   const { page, errors, ctx } = await openApp();
   await page.fill('#o-name', 'Karim Haddad');

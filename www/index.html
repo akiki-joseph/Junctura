@@ -2118,7 +2118,7 @@ const ACT={
     const price=Math.max(0,rMoney(q('#o-price').value));
     if(price&&S.services.length){for(const v of S.services)if(!+v.price)v.price=price;S.services[0].price=price}
     if(q('#o-clinic').checked){let pl=S.places.find(p=>!p.own);if(!pl){pl={id:'p1'};S.places.push(pl)}
-      Object.assign(pl,{name:q('#o-place').value.trim()||pl.name||'Clinic',cut:Math.min(100,Math.max(0,+q('#o-cut').value||0)),fee:Math.max(0,rMoney(q('#o-fee').value))})}
+      Object.assign(pl,{name:q('#o-place').value.trim()||pl.name||'Clinic',cut:Math.min(100,Math.max(0,+q('#o-cut').value||0)),fee:Math.max(0,rMoney(q('#o-fee').value))});delete pl.demo}
     s.onboarded=true;if(el.dataset.demo)loadDemo();save();closeModal();render()},
 };
 let searchT=null;
@@ -2223,7 +2223,7 @@ const FORMS={
   place:(f,fd)=>{
     const o={name:String(fd.get('name')).trim(),cut:Math.min(100,Math.max(0,+fd.get('cut')||0)),fee:Math.max(0,rMoney(fd.get('fee')))};
     if(!o.name){toast('Type the clinic name');return}
-    if(f.dataset.id)Object.assign(S.places.find(x=>x.id===f.dataset.id),o);else S.places.push({id:uid(),...o});
+    if(f.dataset.id){const pl=S.places.find(x=>x.id===f.dataset.id);Object.assign(pl,o);delete pl.demo}else S.places.push({id:uid(),...o});   // an edited sample clinic is the user's own
     save();closeModal();render();toast('Saved');
   },
   service:(f,fd)=>{
@@ -5137,7 +5137,8 @@ function loadDemo(){
     .map((p,i)=>lb?p:[world[i],demoPhone(i),p[2],p[3]]);
   const t=today();
   const svc=id=>S.services.find(s=>s.id===id)||S.services[0];
-  let clinic=S.places.find(p=>!p.own);if(!clinic){clinic={id:'p1',name:'Clinic',cut:30,fee:amt(15)};S.places.push(clinic)}
+  // a clinic made up for the sample data is sample data too (a new install outside Lebanon starts without one): it goes with it
+  let clinic=S.places.find(p=>!p.own);if(!clinic){clinic={id:'p1',name:'Clinic',cut:30,fee:amt(15),demo:true};S.places.push(clinic)}
   const placeOf=i=>[7,11].includes(i)?['own','private']:[6,8,9,10].includes(i)?[clinic.id,'clinic']:[clinic.id,'private'];
   const cl=people.map(([name,phone,condition,g],i)=>({id:'demo-c'+i,name,phone,condition,gender:g==='F'?'Female':'Male',dob:(1960+Math.floor(rnd()*40))+'-'+pad(1+Math.floor(rnd()*12))+'-'+pad(1+Math.floor(rnd()*27)),demo:true,createdAt:addDays(t,-150)}));
   S.clients.push(...cl);
@@ -5178,7 +5179,10 @@ function loadDemo(){
   ['demo-c0','demo-c1','demo-c2'].forEach((cid,ci)=>{const A=S.appts.filter(a=>a.clientId===cid&&a.status==='done').sort(byTime);
     A.slice(-5).forEach((a,i)=>S.notes.push({id:'demo-n'+ci+i,clientId:cid,apptId:a.id,date:a.date,pain:Math.max(1,8-i-(ci%2)),text:txt[i%txt.length],demo:true}))});
 }
-function clearDemo(){const isD=x=>x.demo;S.invoices=(S.invoices||[]).filter(x=>!isD(x));S.measures=(S.measures||[]).filter(x=>!isD(x));S.waitlist=(S.waitlist||[]).filter(x=>!isD(x));S.clients=S.clients.filter(x=>!isD(x));S.appts=S.appts.filter(x=>!isD(x));S.expenses=S.expenses.filter(x=>!isD(x));S.notes=S.notes.filter(x=>!isD(x))}
+function clearDemo(){const isD=x=>x.demo;S.invoices=(S.invoices||[]).filter(x=>!isD(x));S.measures=(S.measures||[]).filter(x=>!isD(x));S.waitlist=(S.waitlist||[]).filter(x=>!isD(x));S.clients=S.clients.filter(x=>!isD(x));S.appts=S.appts.filter(x=>!isD(x));S.expenses=S.expenses.filter(x=>!isD(x));S.notes=S.notes.filter(x=>!isD(x));
+  // the sample clinic goes too, unless a real session took place there: then it is the user's own and is uploaded from now on
+  S.places=S.places.filter(p=>!p.demo||S.appts.some(a=>a.placeId===p.id));S.places.forEach(p=>{delete p.demo});
+  if(S.settings.lastPlace&&!S.places.some(p=>p.id===S.settings.lastPlace))S.settings.lastPlace=''}
 
 /* ================= welcome ================= */
 // The amount field of the welcome sheet shows an example in the chosen currency
