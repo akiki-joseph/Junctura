@@ -129,7 +129,11 @@ test('privacy policy: written for any country, names every company that helps, a
   assert.match(t, /Import reads the events of the last 12 months and the next 12 \(title, time, place and description\)/);
   assert.match(t, /with the client's name, the service, the place .*, the client's phone number and the session's notes/);
   assert.match(t, /may then copy those events to its own servers and to your other devices/);
-  assert.match(t, /sessions written into your phone's calendar \(Android\), which signing out or deleting your account does not remove/);
+  // deleting the account removes the sessions this phone wrote into its calendar (calOwnIds(): not imported events), not
+  // those of other phones; signing out leaves the calendar as it is
+  assert.match(fs.readFileSync(path.join(ROOT, 'www', 'index.html'), 'utf8'), /sb\(\)\.rpc\('delete_my_account'\)[^\n]*\n\s*calRemove\(calOwnIds\(\)\)/, 'deleting the account removes the calendar events this phone wrote');
+  assert.match(t, /sessions written into your phone's calendar \(Android\): signing out does not remove them, and deleting your account removes the ones written by the phone you delete it on, not those written by your other phones/);
+  assert.match(t, /removed from that calendar when the session or the client is deleted, when you erase everything, or when you delete your account on that phone/);
   // the app says the same things where they happen: the labels and sentences the policy relies on are in the app
   const app = fs.readFileSync(path.join(ROOT, 'www', 'index.html'), 'utf8');
   for (const said of ['Export record', 'Remove the name', 'Money → Invoices', 'Entered in error', 'With clinical columns', 'Erase everything',
@@ -218,7 +222,9 @@ test('terms: both stores, automatic renewal, refunds, and a law clause that take
   assert.match(del, /invoices, payments and expenses/);
   assert.match(del, /That client's invoices stay under Money → Invoices/);
   assert.match(del, /tap Remove the name: the number, date and amounts remain/);
-  assert.match(del, /are not removed by deleting the account: to remove them, use Erase everything/);
+  assert.match(del, /On Android, that phone also removes from its calendar the sessions Junctura wrote there, past ones included.*Events that were in the calendar before and that you imported into Junctura stay/);
+  assert.match(del, /Sessions that another phone of yours wrote into its own calendar \(Android\) are not removed when you delete the account from a different phone or by email: to remove them, use Erase everything \(see below\) on that phone/);
+  assert.doesNotMatch(del, /are not removed by deleting the account/);
   assert.match(del, /Settings → Sample data → Erase everything/);
   await page.close();
 });
