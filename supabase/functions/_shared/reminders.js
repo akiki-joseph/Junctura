@@ -123,6 +123,9 @@ const phoneText = v => { const t = latinDigits(v).replace(/[^\d+ ()-]/g, '').rep
 // Hello {{1}}, this is a reminder of your appointment {{2}} at {{3}} with {{4}}. To change it, please contact {{5}}. Thank you.
 // {{1}} the client's first name (firstName of the whole name the database hands over) · {{2}} the day · {{3}} the time, then the place if there is one ·
 // {{4}} the therapist · {{5}} the therapist with their phone number
+// The wording of every language is the table in docs/LAUNCH.md part 5 (tests/functions.test.js fills each one in).
+// Spanish and Portuguese put {{3}} in brackets instead of after "a las" / "às", which are wrong at one o'clock
+// ("a la 1:00", "à 1:00"): the app's own messages correct that word, a registered wording cannot.
 // An invisible "left to right" mark goes in front of the phone number: after an Arabic name (in a message of any
 // language) a phone would otherwise show the number's groups in reverse order, "456 123 70" for 70 123 456.
 const LRM = '\u200E';

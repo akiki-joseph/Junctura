@@ -215,6 +215,31 @@ test('reminder message: written in the language the practice uses with clients',
   }
 });
 
+// The wording of each language lives in WhatsApp Manager; the owner copies it from the table in docs/LAUNCH.md part 5.
+test('reminder message: the wording to register reads right at one o\'clock, in every language', async () => {
+  const { templateParams, LANGS } = await load('reminders.js');
+  const guide = require('node:fs').readFileSync(path.join(__dirname, '..', 'docs', 'LAUNCH.md'), 'utf8');
+  const body = { en: (guide.match(/^\s*(Hello \{\{1\}\}.*)$/m) || [])[1] };
+  for (const m of guide.matchAll(/^\s*\|[^|]+\|\s*`(\w+)`\s*\|\s*`([^`]*\{\{1\}\}[^`]*)`\s*\|\s*$/gm)) body[m[1]] = m[2];
+  assert.deepEqual(Object.keys(body).sort(), [...LANGS].sort(), 'one wording for each language the server can send');
+  const fill = (lang, row) => { const p = templateParams(row, lang); return body[lang].replace(/\{\{(\d)\}\}/g, (_, i) => p[i - 1]); };
+  for (const lang of LANGS) {
+    assert.deepEqual(body[lang].match(/\{\{\d\}\}/g), ['{{1}}', '{{2}}', '{{3}}', '{{4}}', '{{5}}'], lang + ': the five values, once each and in order');
+    for (const [time, clock] of [['13:00', '12'], ['01:00', '12'], ['13:00', '24'], ['10:00', '12']]) {
+      const text = fill(lang, { ...ROW, country: '', appt_time: time, clock });
+      assert.ok(!/\{\{/.test(text), text);
+      // Spanish and Portuguese say "a la una" / "à uma" but "a las dos" / "às duas": the wording must not fix the plural before the hour
+      assert.ok(!/\b(a las|às) 0?1:/i.test(text), `${lang}: ${text}`);
+    }
+  }
+  assert.equal(fill('es', { ...ROW, country: 'ES', appt_time: '13:00' }),
+    'Hola Maya, le recordamos su cita mañana, jueves, 10 de diciembre (1:00 p. m., Hamra Physio Center) con Karim Haddad. Para cambiarla, contacte con Karim Haddad (\u200E70 123 456). Gracias.');
+  assert.equal(fill('pt', { ...ROW, country: 'BR', appt_time: '13:00' }),
+    'Olá Maya, lembramos a sua consulta amanhã, quinta-feira, 10 de dezembro (1:00 PM, Hamra Physio Center) com Karim Haddad. Para alterar, entre em contato com Karim Haddad (\u200E70 123 456). Obrigado.');
+  // the wording registered as Brazilian Portuguese is Brazilian, like the app's own messages
+  assert.ok(!/contacte/.test(body.pt));
+});
+
 test('reminder message: the therapist\'s phone number reads in the right order after an Arabic name', async () => {
   const { templateParams } = await load('reminders.js');
   const LRM = '\u200E';

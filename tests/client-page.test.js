@@ -360,7 +360,15 @@ test('the page speaks the language the therapist chose: six languages, right to 
     await page.click('[data-a=next]'); await page.click('[data-a=next]'); await page.click('[data-a=next]');
     await page.waitForTimeout(200);
     assert.ok(!/\{\w+\}/.test(await page.textContent('.play')));
-    if (lang === 'fr') assert.match(await page.textContent('.play'), /Séance terminée.*0 exercices faits sur 3\. Bravo, Maya\..*Dire à Karim comment cela s’est passé/s);
+    if (lang === 'fr') assert.match(await page.textContent('.play'), /Séance terminée.*Exercices faits : 0 sur 3\. Bravo, Maya\..*Dire à Karim comment cela s’est passé/s);
+    // ...and with one exercise done: the count never stands in front of a plural it does not fit ("1 exercices faits")
+    if (lang === 'fr') {
+      await page.click('[data-a=close]');
+      await page.click('.card[data-i="0"] .mark');
+      await page.click('#go');
+      for (let i = 0; i < 4 && !/Séance terminée/.test(await page.textContent('.play')); i++) await page.click('[data-a=next]');
+      assert.match(await page.textContent('.play'), /Exercices faits : 1 sur 3\. Bravo, Maya\./);
+    }
     assert.deepEqual(errors, [], lang);
     await ctx.close();
   }

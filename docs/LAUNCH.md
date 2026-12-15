@@ -537,14 +537,16 @@ other phone signed in to his account.
    |---|---|---|
    | French | `fr` | `Bonjour {{1}}, nous vous rappelons votre rendez-vous {{2}} à {{3}} avec {{4}}. Pour le modifier, merci de contacter {{5}}. Merci.` |
    | Arabic | `ar` | `مرحبًا {{1}}، نذكّرك بموعدك {{2}} الساعة {{3}} مع {{4}}. لتغيير الموعد، يُرجى التواصل مع {{5}}. شكرًا لك.` |
-   | Spanish | `es` | `Hola {{1}}, le recordamos su cita {{2}} a las {{3}} con {{4}}. Para cambiarla, contacte con {{5}}. Gracias.` |
+   | Spanish | `es` | `Hola {{1}}, le recordamos su cita {{2}} ({{3}}) con {{4}}. Para cambiarla, contacte con {{5}}. Gracias.` |
    | German | `de` | `Hallo {{1}}, wir erinnern Sie an Ihren Termin {{2}} um {{3}} bei {{4}}. Zum Ändern melden Sie sich bitte bei {{5}}. Vielen Dank.` |
-   | Portuguese | `pt` | `Olá {{1}}, lembramos a sua consulta {{2}} às {{3}} com {{4}}. Para alterar, contacte {{5}}. Obrigado.` |
+   | Portuguese | `pt` | `Olá {{1}}, lembramos a sua consulta {{2}} ({{3}}) com {{4}}. Para alterar, entre em contato com {{5}}. Obrigado.` |
 
    Sample values for the reviewers, in French: `Maya`, `demain, jeudi 10 décembre`, `10:00, Centre Hamra`,
-   `Karim Haddad`, `Karim Haddad (70 123 456)`. A native speaker reads each body before you submit it (part 1i). In WhatsApp
-   Manager choose "Portuguese (BR)" for Portuguese;
-   if you choose "Portuguese (POR)" instead, write `pt:pt_PT` in the secret.
+   `Karim Haddad`, `Karim Haddad (70 123 456)`. A native speaker reads each body before you submit it (part 1i).
+   Spanish and Portuguese put the time in brackets on purpose: "a las" and "às" are wrong at one o'clock
+   ("a la 1:00", "à 1:00"), and a registered wording cannot change with the hour. The Portuguese body is
+   Brazilian, like the app's own Portuguese: in WhatsApp Manager choose "Portuguese (BR)" for it; if you
+   choose "Portuguese (POR)" instead, write `pt:pt_PT` in the secret.
 5. **A permanent token:** Meta **Business Settings** → **Users** → **System users** → **Add** (admin) → **Add
    assets** → your app, full control → **Generate new token** with the permissions
    `whatsapp_business_messaging` and `whatsapp_business_management`. Copy it. It is secret.
