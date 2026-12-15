@@ -230,6 +230,90 @@ test('guided session: reps with a hold, words it cannot count, short holds, and 
   await ctx.close();
 });
 
+test('guided session: "each side" is done on both sides before the exercise is ticked', async () => {
+  // Runs one exercise of a two-exercise program on a clock the test moves, skipping every rest. Returns
+  // the seconds of exercise until it was ticked, the titles of the rests, what the counter line said,
+  // and the number of holds (for doses with a hold).
+  const run = async (item, lang = 'en') => {
+    const ctx = await (await getBrowser()).newContext({ viewport: { width: 390, height: 844 }, locale: 'en-US' });
+    await ctx.clock.install();
+    const page = await ctx.newPage(); const errors = []; page.on('pageerror', e => errors.push(e.message));
+    await page.goto(`file://${site}/p/index.html#d=` + enc(program([item, { name: 'Walk', d: 'as told' }], { lang })));
+    await page.clock.runFor(1200);
+    await page.click('#go'); await page.clock.runFor(200);
+    const out = { active: 0, rests: [], lines: [], holds: 0, steps: [], ticked: false };
+    let holding = false;
+    for (let k = 0; k < 1200 && !out.ticked; k++) {
+      await page.clock.fastForward(250);   // one frame of the session per quarter second: it counts time, not frames
+      const st = await page.evaluate(() => { const q = s => document.querySelector('.play ' + s); const tx = s => (q(s) ? q(s).textContent.trim() : '');
+        return { rest: tx('#restbox h2'), line: tx('#pset'), step: tx('#pstep'), hold: !!q('#pstep.hold'), ring: document.querySelector('#ring b').textContent }; });
+      if (st.ring.startsWith('1/')) { out.ticked = true; break; }
+      if (st.rest) { out.rests.push(st.rest); holding = false; await page.click('[data-a=skiprest]'); await page.clock.fastForward(20); continue; }
+      out.active += .25;
+      if (st.hold && !holding) out.holds++;
+      holding = st.hold;
+      for (const [list, v] of [[out.lines, st.line.replace(/^Rep \d+ of \d+ · /, '')], [out.steps, st.step]]) if (v && !list.includes(v)) list.push(v);
+    }
+    assert.deepEqual(errors, []);
+    await ctx.close();
+    return out;
+  };
+  const near = (got, want, what) => assert.ok(Math.abs(got - want) <= 2, `${what}: ${got} seconds of exercise, expected about ${want}`);
+  const stretch = num('ham'), oneSided = num('sideAbd'), alternating = num('birdDog');
+
+  // a stretch at the catalogue's usual dose with "Each side": three holds, the other side, three more
+  let r = await run({ n: stretch, d: '3 × 30 s, each side', rx: { sets: 3, secs: 30, side: 'both' } });
+  assert.ok(r.ticked);
+  near(r.active, 180, '3 × 30 s each side');
+  assert.deepEqual(r.rests, ['2 of 3 next', '3 of 3 next', 'Now the other side', '2 of 3 next', '3 of 3 next']);
+  assert.deepEqual(r.lines, ['1 of 3 · Side 1 of 2', '2 of 3 · Side 1 of 2', '3 of 3 · Side 1 of 2', '1 of 3 · Side 2 of 2', '2 of 3 · Side 2 of 2', '3 of 3 · Side 2 of 2']);
+  // the same written as words by an older copy of the app
+  r = await run({ n: stretch, d: '2 x 3 s each leg' });
+  near(r.active, 12, '2 x 3 s each leg');
+  assert.deepEqual(r.rests, ['2 of 2 next', 'Now the other side', '2 of 2 next']);
+
+  // reps with a hold: every rep on one side, then every rep on the other
+  r = await run({ n: oneSided, d: '10 × 5 s hold, each side', rx: { reps: 10, hold: 5, side: 'both' } });
+  assert.equal(r.holds, 20, 'ten holds a side');
+  assert.deepEqual(r.rests, ['Now the other side']);
+  assert.deepEqual(r.lines, ['Side 1 of 2', 'Side 2 of 2']);
+  // counted reps on a figure that shows one side: twice the reps of the same dose without "each side"
+  r = await run({ n: oneSided, d: '2 × 2, each side', rx: { sets: 2, reps: 2, side: 'both' } });
+  assert.deepEqual(r.rests, ['Set 2 of 2 next', 'Now the other side', 'Set 2 of 2 next']);
+  assert.deepEqual(r.lines, ['Set 1 of 2 · Side 1 of 2', 'Set 2 of 2 · Side 1 of 2', 'Set 1 of 2 · Side 2 of 2', 'Set 2 of 2 · Side 2 of 2']);
+  const eight = r.active;
+  r = await run({ n: oneSided, d: '2 × 2', rx: { sets: 2, reps: 2 } });
+  assert.deepEqual([r.rests, r.lines], [['Set 2 of 2 next'], ['Set 1 of 2', 'Set 2 of 2']]);
+  near(eight, 2 * r.active, 'counted reps each side');
+
+  // a figure that alternates sides by itself: one counted rep is already both sides, so nothing is doubled
+  r = await run({ n: alternating, d: '2 reps each side', rx: { sets: 1, reps: 2, side: 'both' } });
+  assert.deepEqual([r.rests, r.lines], [[], ['Reps · Each side']]);
+  const two = r.active;
+  r = await run({ n: alternating, d: '2 reps', rx: { sets: 1, reps: 2 } });
+  near(two, r.active, 'an alternating figure, with and without "each side"');
+  // ...and with a hold, one rep is one hold on each side, named on the screen
+  r = await run({ n: alternating, d: '2 × 1 s hold', rx: { reps: 2, hold: 1 } });
+  assert.equal(r.holds, 4, 'two holds a side');
+  assert.deepEqual([r.rests, r.lines], [[], ['Each side']]);
+  assert.ok(r.steps.some(x => / · other side$/.test(x)), 'the second hold of a rep says it is the other side');
+
+  // one named side stays one side
+  r = await run({ n: stretch, d: '2 × 3 s, left', rx: { sets: 2, secs: 3, side: 'L' } });
+  near(r.active, 6, '2 × 3 s, left side');
+  assert.deepEqual([r.rests, r.lines], [['2 of 2 next'], ['1 of 2 · Left side', '2 of 2 · Left side']]);
+  r = await run({ n: oneSided, d: '2 × 1 s hold, right', rx: { reps: 2, hold: 1, side: 'R' } });
+  assert.equal(r.holds, 2);
+  assert.deepEqual([r.rests, r.lines], [[], ['Right side']]);
+
+  // the words exist in all six languages, and Arabic says them in Arabic
+  const src = fs.readFileSync(path.join(SITE, 'p', 'index.html'), 'utf8');
+  for (const key of ['sideNext', 'sideOf']) assert.equal(src.split(`${key}:'`).length - 1, 6, `${key} is not in all six languages`);
+  r = await run({ n: stretch, d: '2 × 2 s', rx: { sets: 2, secs: 2, side: 'both' } }, 'ar');
+  assert.ok(r.rests.includes('الآن الجانب الآخر'));
+  assert.ok(r.lines.every(x => !/[A-Za-z{}]/.test(x)), 'no English and no unfilled placeholder in the counter line: ' + r.lines.join(' | '));
+});
+
 test('the page speaks the language the therapist chose: six languages, right to left for Arabic', async () => {
   const n = num('bridge');
   const items = [{ n, d: '3 × 12' }, { n, d: 'Avec élastique rouge', rx: { sets: 2, reps: 10, hold: 5, side: 'both', perDay: 2 } }, { name: 'Marche', d: '1 × 20 min' }];
