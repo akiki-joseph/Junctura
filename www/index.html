@@ -775,7 +775,7 @@ function tidy(kind,r){
   else if(kind==='invoices'){tStr(r,'no','name','phone','address','cur','at','by','taxName','was');for(const k of['no','name'])if(typeof r[k]!=='string')r[k]='';
     tNeedDate(r,'date');tDate(r,'paidAt');tId(r,'clientId');tNum(r,'total','paidAmt','rate');tBool(r,'paid');
     if(!Array.isArray(r.apptIds))r.apptIds=[];tList(r,'apptIds',x=>typeof x==='string'&&SAFE_ID.test(x));
-    if(!Array.isArray(r.lines))r.lines=[];tList(r,'lines',l=>{if(!isObj(l))return false;tStr(l,'a','text');tDate(l,'date');tNum(l,'amount');return true});
+    if(!Array.isArray(r.lines))r.lines=[];tList(r,'lines',l=>{if(!isObj(l))return false;tStr(l,'a','text');tDate(l,'date');tNum(l,'amount');tBool(l,'ns');return true});
     tList(r,'methods',x=>typeof x==='string');
     if(r.void!=null){if(!isObj(r.void))delete r.void;else tStr(r.void,'at','by','reason')}}
   else if(kind==='services'){if(typeof r.name!=='string')r.name=r.name==null||typeof r.name==='object'?'Session':String(r.name);tNum(r,'price','duration');if(typeof r.color!=='string'||!IS_COLOR.test(r.color))r.color=SVC_COLORS[0]}
@@ -3605,7 +3605,9 @@ function invDrift(v){if(v.void)return'';const A=(v.apptIds||[]).map(id=>S.appts.
   const now=sum(A,a=>+a.price);return Math.abs(now-(+v.total||0))>.004?`Its sessions now add up to ${money(now)}.`:''}
 function invDraft(c,appts){
   const st=S.settings,A=appts.slice().sort(byTime),rate=+st.taxRate>0&&+st.taxRate<100?+st.taxRate:0;
-  const lines=A.map(a=>({a:a.id,date:a.date,text:getSvc(a.serviceId).name+(a.pkg?' (package)':''),amount:+a.price||0}));
+  // A charged no-show is not a treatment: its line says so and carries the mark `ns`, so the document does not count it as a
+  // session. The wording is stored on the invoice for good; invoices kept before this have no mark and print as they did.
+  const lines=A.map(a=>{const svc=getSvc(a.serviceId).name;return a.status==='noshow'?{a:a.id,date:a.date,text:'Missed appointment ('+svc+')',amount:+a.price||0,ns:true}:{a:a.id,date:a.date,text:svc+(a.pkg?' (package)':''),amount:+a.price||0}});
   const v={id:uid(),no:invLabel(nextInvNo()),date:today(),clientId:c.id,name:c.name,phone:c.phone||'',address:String(c.address||'').slice(0,200),apptIds:A.map(a=>a.id),lines,total:sum(lines,l=>l.amount),
     rate,taxName:rate?String(st.docTaxLabel||'').trim()||'Tax':'',cur:curKey(),paid:false,paidAmt:0,methods:[]};
   Object.assign(v,invPaidNow(v,A));if(v.paid)v.paidAt=today();if(c.demo)v.demo=true;
@@ -3613,13 +3615,14 @@ function invDraft(c,appts){
 }
 // With a tax rate the prices are taken as including the tax, and the document shows what is before tax, the tax and the
 // total. With a currency code the total names it. With neither, the document is as it always was.
+const invSessions=v=>(v.lines||[]).filter(l=>!l.ns).length;
 function invDoc(v){
   const st=S.settings,m=n=>moneyAs(n,v.cur),total=+v.total||0,paid=+v.paidAmt||0,paidAll=!!v.paid,D=d=>fmtD(d,{day:'numeric',month:'short',year:'numeric'});
   const rate=+v.rate>0&&+v.rate<100?+v.rate:0,taxName=String(v.taxName||'').trim()||'Tax',code=/^[A-Z]{3}$/.test(v.cur||'')?v.cur:'';
   const net=rMoney(total/(1+rate/100)),totalRows=[...(rate?[['Before '+taxName,m(net)],[taxName+' '+rate+'%',m(rMoney(total-net))]]:[]),['Total'+(code?' ('+code+')':''),m(total),1]];
   const formal=!!(rate||String(st.docTaxId||'').trim()),addr=String(v.address||'').split('\n')[0].slice(0,40);
   return{title:paidAll&&!v.void?'RECEIPT':'INVOICE',number:v.no,
-    left:[['BILLED TO',v.name],...(formal&&addr?[['ADDRESS',addr]]:[]),['PHONE',v.phone||'–']],right:[['DATE',D(v.date)],['SESSIONS',String(v.lines.length)]],
+    left:[['BILLED TO',v.name],...(formal&&addr?[['ADDRESS',addr]]:[]),['PHONE',v.phone||'–']],right:[['DATE',D(v.date)],['SESSIONS',String(invSessions(v))]],
     blocks:[{table:{cols:['DATE','DESCRIPTION','AMOUNT'],rows:v.lines.map(l=>[D(l.date),l.text,m(l.amount)]),totals:[...totalRows,...(paid&&!paidAll?[['Paid',m(paid)],['Balance due',m(total-paid),1]]:[])]}},
       ...(v.void?[{stamp:{t:'VOID',col:'#c0392b'}},{p:'This invoice was cancelled'+(v.void.at?' on '+D(isoDay(v.void.at)):'')+' and is not to be paid.'}]
         :paidAll?[{stamp:{t:'PAID',col:'#11845a'}},{p:'Paid by '+((v.methods||[]).join(', ')||'Cash')+'.'}]:[{p:'Please settle the balance at your next session or by transfer. Thank you.'}])],
@@ -3661,7 +3664,7 @@ ACT.invRenumber=el=>{const v=S.invoices.find(x=>x.id===el.dataset.id);if(!v||!in
 ACT.invAnon=el=>{const v=S.invoices.find(x=>x.id===el.dataset.id);if(!v)return;
   ask('Remove the name from this invoice?','The client was deleted. The invoice keeps its number, date and amounts for your accounts; the name, address and phone number are taken off it for good.',[{label:'Remove the name',cls:'bad',run:()=>{v.name='Deleted client';v.address='';v.phone='';save();toast('Name removed');return()=>openInvoice(v)}}])};
 const invRow=(v,withName)=>{const st=invState(v);return`<div class="row${v.void?' cancelled':''}" role="button" tabindex="0" data-act="openInvoice" data-id="${esc(v.id)}"><div class="t">${esc(fmtD(v.date,{day:'numeric',month:'short'}))}<small>${esc(String(v.date).slice(0,4))}</small></div><span class="stripe"></span>
-  <div class="info"><b>${esc(v.no)}${withName?' · '+esc(v.name):''}</b><span>${v.lines.length} session${v.lines.length===1?'':'s'} · ${moneyAs(v.total,v.cur)}${invDup(v)?' · number used twice':''}</span></div><div class="end"><span class="badge ${st[1]}">${st[0]}</span></div></div>`};
+  <div class="info"><b>${esc(v.no)}${withName?' · '+esc(v.name):''}</b><span>${invSessions(v)} session${invSessions(v)===1?'':'s'}${v.lines.length>invSessions(v)?' · '+(v.lines.length-invSessions(v))+' missed':''} · ${moneyAs(v.total,v.cur)}${invDup(v)?' · number used twice':''}</span></div><div class="end"><span class="badge ${st[1]}">${st[0]}</span></div></div>`};
 const invSort=(a,b)=>(b.date+(b.at||'')+b.no).localeCompare(a.date+(a.at||'')+a.no);
 function invoicesCard(c){const L=(S.invoices||[]).filter(v=>v.clientId===c.id).sort(invSort);if(!L.length)return'';
   return`<section class="card" id="invoices"><div class="card-head"><div><h2 class="h2">Invoices</h2><div class="muted small">Each keeps its number and the amounts it was made with</div></div><button class="btn sm soft" data-act="invoiceClient" data-id="${esc(c.id)}">${ic('plus',14)} Invoice</button></div>

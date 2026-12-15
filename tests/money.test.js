@@ -152,3 +152,38 @@ test('a clinic’s own client is not invoiced for the fee the clinic pays', asyn
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('a charged no-show goes on an invoice as a missed appointment, not as a treatment session', async () => {
+  const { page, errors, ctx } = await openApp();
+  await begin(page);
+  const r = await page.evaluate(() => {
+    const mk = (id, date, status) => S.appts.push({ id, clientId: 'c1', serviceId: S.services[0].id, placeId: 'own', kind: 'private', date, time: '08:00', duration: 45, price: 30, cut: 0, cost: 0, status, paid: true, method: 'Cash', notes: '' });
+    mk('a1', addDays(today(), -2), 'done'); mk('a2', addDays(today(), -1), 'noshow'); save();
+    const svc = S.services[0].name, v = invDraft(getClient('c1'), S.appts.filter(a => a.clientId === 'c1')), d = invDoc(v);
+    v.at = new Date().toISOString(); S.invoices.push(v);
+    // an invoice kept before this version: two lines, no mark, one of them for a no-show
+    const old = { id: 'old1', no: 'INV-0099', date: today(), clientId: 'c1', name: 'Maya Khoury', phone: '', address: '', apptIds: ['a1', 'a2'], lines: [{ a: 'a1', date: addDays(today(), -2), text: svc, amount: 30 }, { a: 'a2', date: addDays(today(), -1), text: svc, amount: 30 }], total: 60, rate: 0, taxName: '', cur: v.cur, paid: true, paidAmt: 60, methods: ['Cash'] };
+    const oldWas = JSON.stringify(old), od = invDoc(tidy('invoices', JSON.parse(oldWas)));
+    return { svc, lines: v.lines, total: v.total, right: d.right, title: d.title, rows: d.blocks[0].table.rows.map(x => x[1]),
+      tidied: tidy('invoices', JSON.parse(JSON.stringify(v))).lines, junk: tidy('invoices', { id: 'x', date: today(), lines: [{ a: 'a', text: 't', amount: 1, ns: 'yes' }] }).lines[0].ns,
+      oldSame: JSON.stringify(tidy('invoices', JSON.parse(oldWas))) === oldWas, oldRight: od.right, oldRows: od.blocks[0].table.rows.map(x => x[1]) };
+  });
+  assert.deepEqual(r.lines.map(l => [l.a, l.text, l.amount, l.ns]), [['a1', r.svc, 30, undefined], ['a2', 'Missed appointment (' + r.svc + ')', 30, true]]);
+  assert.deepEqual(r.rows, [r.svc, 'Missed appointment (' + r.svc + ')']);
+  assert.equal(r.total, 60, 'the charge is still on it');
+  assert.equal(r.title, 'RECEIPT');
+  assert.deepEqual(r.right[1], ['SESSIONS', '1'], 'one session took place');
+  assert.deepEqual(r.tidied, r.lines, 'the mark survives a backup or the cloud');
+  assert.equal(r.junk, true, 'and is yes/no whatever arrives');
+  // the kept invoice of before: nothing added, and it prints as it did
+  assert.ok(r.oldSame);
+  assert.deepEqual(r.oldRight[1], ['SESSIONS', '2']);
+  assert.deepEqual(r.oldRows, [r.svc, r.svc]);
+  // the list of invoices says the same
+  await page.evaluate(() => { save(); go('client-c1'); });
+  await page.waitForTimeout(400);
+  assert.match(await page.evaluate(() => invRow(S.invoices[0])), /1 session · 1 missed · \$60/);
+  assert.match(await page.evaluate(() => invRow({ id: 'o', no: 'INV-1', date: today(), name: 'x', lines: [{}, {}], total: 60 })), /2 sessions · \$60/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
