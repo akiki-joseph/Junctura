@@ -122,6 +122,28 @@ test('privacy policy: written for any country, names every company that helps, a
   const kinds = [...new Set(declared.map(d => d.replace('NSPrivacyCollectedDataType', '')))].filter(k => !/^(s|Linked|Tracking|Purposes|Purpose\w+)$/.test(k));
   assert.ok(kinds.length >= 9, 'the privacy file lists the kinds of data');
   for (const k of kinds) { assert.ok(words[k], `the test knows the kind ${k}`); assert.match(t, words[k], `the policy covers ${k}`); }
+  // Why each kind is collected: to make the app work, and purchases also for the subscription service's totals
+  // (RevenueCat asks every app that uses it to say so on both stores' forms). The privacy file, the two store
+  // forms in the launch guide and the policy say the same.
+  const xml = fs.readFileSync(path.join(ROOT, 'native', 'ios', 'PrivacyInfo.xcprivacy'), 'utf8');
+  const purposes = Object.fromEntries([...xml.matchAll(/<string>NSPrivacyCollectedDataType(\w+)<\/string>[\s\S]*?<key>NSPrivacyCollectedDataTypePurposes<\/key>\s*<array>([\s\S]*?)<\/array>/g)]
+    .map(m => [m[1], (m[2].match(/Purpose\w+/g) || []).map(x => x.replace('Purpose', '')).sort().join('+')]));
+  assert.deepEqual(Object.keys(purposes).sort(), [...kinds].sort());
+  for (const k of kinds) assert.equal(purposes[k], k === 'PurchaseHistory' ? 'Analytics+AppFunctionality' : 'AppFunctionality', `why ${k} is collected`);
+  const launch = fs.readFileSync(path.join(ROOT, 'docs', 'LAUNCH.md'), 'utf8');
+  const row = start => { const l = launch.split('\n').filter(x => x.startsWith(start)); assert.equal(l.length, 1, `one row starting "${start}" in the launch guide`); return l[0]; };
+  assert.match(row('     | Purchases |'), /Purchase History \(App Functionality \*\*and Analytics\*\*\)/, 'App Privacy: purchase history');
+  assert.match(launch, /answer: used for \*\*App Functionality\*\* only;[\s\S]{0,200}The one exception is \*\*Purchase History\*\*: tick \*\*App\s+Functionality\*\* and \*\*Analytics\*\*/);
+  assert.match(row('| **Financial info** → Purchase history |'), /Collected · \*\*required\*\* · \*App functionality\* and \*Analytics\*/, 'Data safety: purchase history');
+  assert.match(row('| **Location** → Approximate location |'), /Collected · \*\*required\*\* · \*App functionality\*.*never asks the phone for its location/, 'Data safety: approximate location');
+  assert.doesNotMatch(launch.split('\n').find(x => /\| Not collected\./.test(x)), /Location/, 'Data safety: location is no longer under "Not collected"');
+  assert.match(launch, /Do \*\*not\*\* tick \*\*Location\*\*/, 'App Privacy: location is not ticked on Apple\'s form');
+  const rc = (await page.$$eval('table tr', a => a.map(r => r.textContent.replace(/\s+/g, ' ')))).find(r => r.includes('RevenueCat, Inc.'));
+  assert.match(rc, /the internet \(IP\) address it comes from, from which RevenueCat works out your country/);
+  assert.match(rc, /shows us totals of subscriptions .*not what you do in the app/);
+  assert.match(t, /never asks your phone for its location/);
+  assert.match(t, /no advertising and no analytics about how you use the app, no tracking tools/);
+  assert.match(t, /One thing is counted: purchases\./);
   // the Android builds really turn the phone's cloud backup off for the app
   const apk = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'build-apk.yml'), 'utf8');
   assert.match(apk, /android:allowBackup="false"/);

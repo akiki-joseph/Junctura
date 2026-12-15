@@ -31,8 +31,8 @@
 			</array>
 		</dict>
 	</array>
-	<!-- What leaves the phone and is kept in the therapist's account: all of it only to make the app work,
-	     linked to the account, never used for tracking.
+	<!-- What leaves the phone and is kept in the therapist's account: all of it only to make the app work
+	     (purchases also for the subscription service's totals), linked to the account, never used for tracking.
 	     Name, email, phone and address also stand for the people the therapist writes into a client's record:
 	     the client, the person who referred them (name, phone or email) and a parent or guardian who signs a
 	     consent (name). Apple's "Contacts" kind is the phone's address book, which the app never reads, so it
@@ -144,9 +144,12 @@
 			<true/>
 			<key>NSPrivacyCollectedDataTypeTracking</key>
 			<false/>
+			<!-- Two purposes, as the subscription service (RevenueCat) asks of every app that uses it:
+			     the plan itself, and its totals of subscriptions. The same two are ticked in App Privacy. -->
 			<key>NSPrivacyCollectedDataTypePurposes</key>
 			<array>
 				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+				<string>NSPrivacyCollectedDataTypePurposeAnalytics</string>
 			</array>
 		</dict>
 	</array>

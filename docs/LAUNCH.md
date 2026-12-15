@@ -298,7 +298,10 @@ you own (for example a spare Gmail) and a password → tick **Auto Confirm User*
 to the app with it once and tap **Settings** → **Sample data** → **Load sample data**, so the reviewer sees a full practice with
 made-up clients. Never put real patients in this account.
 
-**Data safety answers** (they match the privacy policy; if one changes, both must change):
+**Data safety answers** (they match the privacy policy; if one changes, both must change). The two rows
+about the subscription service follow what RevenueCat tells every app that uses it to answer
+(https://www.revenuecat.com/docs/platform-resources/google-platform-resources/google-plays-data-safety);
+Google compares the form with the code inside the app.
 
 | Question | Answer |
 |---|---|
@@ -309,11 +312,12 @@ made-up clients. Never put real patients in this account.
 | **Personal info** → Name, Email address, User IDs | Collected · required · for *App functionality* and *Account management* |
 | **Personal info** → Address, Phone number | Collected · optional · for *App functionality* (the clients' details the professional enters; also the phone or email of a referring doctor and the name of a parent or guardian who signs a consent, which Name, Email address and Phone number cover) |
 | **Health and fitness** → Health info | Collected · optional · *App functionality* (entered by the professional about their clients) |
-| **Financial info** → Purchase history | Collected · optional · *App functionality* (the Pro subscription) |
+| **Financial info** → Purchase history | Collected · **required** · *App functionality* and *Analytics* (the Pro subscription; the subscription service, RevenueCat, is asked at every start of the Play version and shows us totals of subscriptions, which Google counts as analytics) |
 | **Financial info** → Other financial info | Collected · optional · *App functionality* (payments, invoices and expenses the professional records) |
 | **App activity** → Other user-generated content | Collected · optional · *App functionality* (notes, signatures, exercise programs) |
 | **Calendar** → Calendar events | Collected · optional · *App functionality* (only the events the user picks in "Import from phone calendar" become sessions in their account; the others are read on the phone and not kept) |
-| Location, Contacts, Photos and videos, Audio, Files and docs, Messages, Web browsing, Device IDs | Not collected. ("Contacts" means the phone's address book, which the app never reads. The PDFs and spreadsheets are made on the phone and are not uploaded.) |
+| **Location** → Approximate location | Collected · **required** · *App functionality* (the subscription service works out the country from the internet address of the request; the app never asks the phone for its location). Do not tick *Precise location*. |
+| Contacts, Photos and videos, Audio, Files and docs, Messages, Web browsing, Device IDs | Not collected. ("Contacts" means the phone's address book, which the app never reads. The PDFs and spreadsheets are made on the phone and are not uploaded.) |
 | For every collected type: "processed ephemerally"? | No |
 
 The version people see on Google Play and the App Store is the `"version"` line in `package.json`, now
@@ -624,7 +628,9 @@ Two honest notes:
      describes rehabilitation exercises. The rating Apple then shows is fine for a professional tool.
    - **App Privacy** (left menu) → **Get Started** → *Yes, we collect data*. Tick exactly these and nothing
      else, and for **each one** answer: used for **App Functionality** only; **linked to the user's
-     identity: Yes**; **used for tracking: No**.
+     identity: Yes**; **used for tracking: No**. The one exception is **Purchase History**: tick **App
+     Functionality** and **Analytics** (the subscription service, RevenueCat, asks every app that uses it
+     to: its dashboard shows us totals of subscriptions).
 
      | Section | Tick |
      |---|---|
@@ -633,9 +639,11 @@ Two honest notes:
      | Financial Info | Other Financial Info |
      | User Content | Other User Content |
      | Identifiers | User ID |
-     | Purchases | Purchase History |
+     | Purchases | Purchase History (App Functionality **and Analytics**) |
 
      The file inside the app (`native/ios/PrivacyInfo.xcprivacy`) says the same; the two must match.
+     Do **not** tick **Location**: on Apple's form the subscription service does not count as collecting
+     it (it is different on Google's form, part 3).
      Do **not** tick **Contacts**: Apple means the phone's address book, which Junctura never reads. The
      name, phone or email of a referring doctor, and the name of a parent or guardian who signs a consent,
      are typed by the professional and are covered by Name, Phone Number, Email Address and Other User
@@ -674,7 +682,8 @@ Two honest notes:
 
      PERMISSIONS: notifications only (reminders of the user's own sessions). The app asks after the
      first session is booked, on a sheet titled "Get a reminder before each session?", not at launch.
-     The iPhone app has no calendar access and no SMS feature. No tracking, no ads, no analytics.
+     The iPhone app has no calendar access and no SMS feature. No tracking, no ads, and no
+     analytics of how the app is used.
 
      DATA: records are entered by the professional about their own clients and stored in the
      professional's private account. Privacy policy:
