@@ -68,6 +68,7 @@ test('a number written the local way becomes the right international number, and
     ['AE', '050 123 4567', '971501234567'], ['EG', '010 1234 5678', '201012345678'], ['NG', '0803 123 4567', '2348031234567'],
     ['LB', '03 123 456', '9613123456'], ['LB', '70 123 456', '96170123456'], ['LB', '+33 6 12 34 56 78', '33612345678'],
     ['ES', '+1 415 555 0123', '14155550123'],   // a client from another country, written with its code
+    ['MC', '06 12 34 56 78', '377612345678'], ['MC', '6 12 34 56 78', '377612345678'],   // Monaco's mobiles are written with a 0 (WW-7)
   ];
   for (const [c, p, want] of cases) assert.equal(await at(c, p), want, c + ' ' + p);
   // every country, many ways of writing a number: the app and the server never disagree
