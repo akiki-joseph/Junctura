@@ -823,7 +823,7 @@ function migrate(d){
   if(!d.places.length)d.places=def.places;
   if(!d.places.some(p=>p.own))d.places.unshift(def.places[0]);
   if(!Array.isArray(d.calTrash))d.calTrash=[];else if(!d.calTrash.every(x=>typeof x==='string'||typeof x==='number'))d.calTrash=d.calTrash.filter(x=>typeof x==='string'||typeof x==='number');
-  if(d.rev!=null&&!(typeof d.rev==='number'&&d.rev>=0))d.rev=0;
+  if(d.rev!=null&&!(Number.isSafeInteger(d.rev)&&d.rev>=0&&d.rev<1e12))d.rev=0;   // a counter so big that +1 no longer changes it would stop uploads
   for(const a of d.appts){if(!a.placeId)a.placeId='own';if(!a.kind)a.kind='private';if(a.cut==null)a.cut=0}
   if(String(d.settings.reminder||'').includes('{clinic}'))d.settings.reminder=def.settings.reminder;
   delete d.settings.clinic;
@@ -2357,8 +2357,9 @@ function restoreFrom(t){
   let B;try{B=migrate(d)}catch(e){toast('That file is not a Junctura backup');return}
   const acct=signedIn(),keep=S.settings;
   const fixCal=a=>{a.calSig='';if(a.calCal!==keep.calId)a.calEventId=''};
-  // the restored data must count as newer than what was here, or the sync would take it for an old copy
-  const rev=Math.max(+S.rev||0,+B.rev||0)+1;
+  // the restored data must count as newer than what was here, or the sync would take it for an old copy; the phone's own
+  // counter plus one is enough (the file's counter is never needed, and a doctored one could be too big to count on)
+  const rev=(+S.rev||0)+1;
   const replace=()=>{
     const trash=S.calTrash;trashCal(S.appts.filter(a=>!B.appts.some(b=>b.id===a.id)));S=B;
     S.settings={...S.settings,pinHash:keep.pinHash,onboarded:true,calSync:keep.calSync,calId:keep.calId,calName:keep.calName};S.calTrash=trash;

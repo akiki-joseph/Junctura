@@ -167,3 +167,34 @@ test('second layer: the page may only talk to its own files and the configured c
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('a backup whose save counter is absurdly big does not stop uploads (SEC-5)', async () => {
+  const { page, errors, ctx } = await openApp({ cloud: true });
+  await signUp(page);
+  await page.click('[data-act=onbStart]:not([data-demo])');
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { S.clients.push({ id: 'c0', name: 'Rami Aoun', createdAt: today() }); save(); });
+  await page.waitForTimeout(3200);
+  // 2**53 (one more no longer changes it) and 1e400 (read as Infinity)
+  for (const [n, big] of [['B', '9007199254740992'], ['C', '1e400']]) {
+    const file = `{"app":"Junctura","data":{"rev":${big},"clients":[{"id":"c${n}","name":"From the file ${n}"}],"appts":[]}}`;
+    await page.evaluate(t => restoreFrom(t), file);
+    await page.waitForTimeout(400);
+    await page.click('.modal [data-act=askBtn]:has-text("Add to my account")');
+    await page.waitForTimeout(3200);
+    assert.ok(await page.evaluate(() => Number.isSafeInteger(S.rev) && S.rev < 1e12), 'the counter stays an ordinary number');
+    await page.evaluate(n => { S.clients.push({ id: 'cAfter' + n, name: 'Added after ' + n, createdAt: today() }); save(); }, n);
+    await page.waitForTimeout(3200);
+    await page.evaluate(() => cloudSync());
+    await page.waitForTimeout(800);
+    const srv = await fakeServer(page);
+    const ids = srv.records.filter(r => r.kind === 'clients' && !r.deleted).map(r => r.id);
+    assert.ok(ids.includes('c' + n), 'the restored client reached the account');
+    assert.ok(ids.includes('cAfter' + n), 'a client added after the restore reached the account');
+  }
+  // a stored counter that is already too big is set back when the app starts, and the sync downloads first
+  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('physiodesk.v1')); d.rev = 2 ** 53; localStorage.setItem('physiodesk.v1', JSON.stringify(d)); });
+  assert.equal(await page.evaluate(() => migrate(JSON.parse(localStorage.getItem('physiodesk.v1'))).rev), 0);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
