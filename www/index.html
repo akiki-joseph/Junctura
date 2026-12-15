@@ -2137,7 +2137,9 @@ const CHANGE={
   onbCur:el=>{el.dataset.touched='1';onbPrice()},
   onbClinic:el=>{$('#o-clinic-box').style.display=el.checked?'flex':'none';$('#o-solo').hidden=el.checked},
   setting:el=>{const k=el.dataset.k;let v=el.value;if('num'in el.dataset)v=+v;if(k==='currency')v=cleanCur(v);if(k==='docPhone'||k==='cc')v=latinDigits(v);
-    if(k==='reminder'){v=String(v).trim();if(v===MSG[msgLang()].reminder)v=''}     // the standard wording is not saved as "my own text"
+    // the standard wording is not saved as "my own text"; on data from before (no ww) it is saved as the words themselves, since
+    // an older copy of the app on another phone reads '' as an empty message
+    if(k==='reminder'){v=String(v).trim();if(v===MSG[msgLang()].reminder&&S.settings.ww)v=''}
     if(k==='msgLang'&&!MSG[v])v='en';
     // a changed consent wording is a new version; each signed consent keeps the wording and the version that was signed
     if(k==='consent'&&String(v).trim()!==String(S.settings.consent||consentDefault()).trim())S.settings.consentVer=consentVer()+1;
@@ -4637,7 +4639,7 @@ function tzBanner(){
     <div class="btn-row" style="margin-top:8px"><button class="btn sm" data-act="tzSwitch">Switch to ${esc(tzCity(dz))} time</button><button class="btn sm ghost" data-act="tzKeep">Keep ${esc(tzCity(s.tz))} time</button></div></div></div>`;
 }
 ACT.tzSwitch=()=>{const dz=deviceTz();if(!dz)return;S.settings.tz=dz;S.settings.tzSeen='';save();render();toast('Your practice is now on '+tzCity(dz)+' time')};
-ACT.remStd=()=>{S.settings.reminder='';save();render();toast('Saved')};
+ACT.remStd=()=>{S.settings.reminder=S.settings.ww?'':MSG[msgLang()].reminder;save();render();toast('Saved')};   // see CHANGE.setting: '' only on new installs
 ACT.tzKeep=()=>{S.settings.tzSeen=deviceTz();saveQuiet();render()};
 /* ---------- country ---------- */
 const countryOptions=sel=>COUNTRY_LIST.map(c=>`<option value="${c}" ${c===sel?'selected':''}>${esc(REGIONS[c][0])}</option>`).join('');

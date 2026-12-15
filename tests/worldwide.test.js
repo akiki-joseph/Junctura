@@ -622,6 +622,52 @@ test('messages to clients are written in the chosen language, with the day and t
   await o.ctx.close();
 });
 
+test('choosing the standard reminder wording on data from before stores the words, so an older copy on another phone never sends an empty reminder (UPG-7)', async () => {
+  const o = await old({ reminder: 'Salut {name}, à {day} {time} !', msgLang: 'fr' });
+  await o.page.evaluate(() => go('setup'));
+  await o.page.waitForTimeout(400);
+  await o.page.click('[data-act=remStd]');
+  await o.page.waitForTimeout(300);
+  const r = await o.page.evaluate(() => ({ stored: S.settings.reminder, std: MSG.fr.reminder, own: reminderOwn(), tpl: reminderTpl() }));
+  assert.equal(r.stored, r.std, 'the standard wording itself is stored, not an empty text');
+  assert.equal(r.own, false, 'and it counts as the standard wording');
+  assert.equal(r.tpl, r.std);
+  assert.doesNotMatch(r.stored, /\{(?!name\}|day\}|time\})\w+\}/, 'only the fields an older copy fills');
+  assert.equal(await o.page.$$eval('[data-act=remStd]', b => b.length), 0, 'the button goes');
+  // it still follows the message language
+  assert.match(await o.page.evaluate(() => { S.settings.msgLang = 'es'; return reminderTpl(); }), /^Hola \{name\}/);
+  // typing the standard wording in the field: stored as the words too
+  await o.page.evaluate(() => { S.settings.msgLang = 'fr'; save(); render(); });
+  await o.page.waitForTimeout(300);
+  await o.page.fill('#set-reminder', 'Mon texte {name}');
+  await o.page.dispatchEvent('#set-reminder', 'change');
+  await o.page.waitForTimeout(200);
+  await o.page.fill('#set-reminder', r.std);
+  await o.page.dispatchEvent('#set-reminder', 'change');
+  await o.page.waitForTimeout(200);
+  assert.equal(await o.page.evaluate(() => S.settings.reminder), r.std);
+  assert.deepEqual(o.errors, []);
+  await o.ctx.close();
+  // a new install keeps storing nothing for the standard wording
+  const { page, errors, ctx } = await openApp();
+  await page.click('[data-act=onbStart]:not([data-demo])');
+  await page.waitForTimeout(400);
+  await page.evaluate(() => { S.settings.reminder = 'My own {name}'; save(); go('setup'); });
+  await page.waitForTimeout(400);
+  await page.click('[data-act=remStd]');
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => S.settings.ww + '|' + S.settings.reminder), '1|');
+  await page.fill('#set-reminder', 'Mine again {name}');
+  await page.dispatchEvent('#set-reminder', 'change');
+  await page.waitForTimeout(200);
+  await page.fill('#set-reminder', await page.evaluate(() => MSG[msgLang()].reminder));
+  await page.dispatchEvent('#set-reminder', 'change');
+  await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(() => S.settings.reminder), '');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 // ---------------------------------------------------------------- invoices
 
 test('invoices: a tax number, a tax line and address lines when they are filled in, and nothing new when they are empty', async () => {
