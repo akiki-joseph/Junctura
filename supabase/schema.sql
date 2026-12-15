@@ -158,25 +158,56 @@ grant select, insert, update, delete on public.shared_programs to authenticated;
 
 alter table public.shared_programs add column if not exists feedback jsonb not null default '{}'::jsonb;
 
+-- Ticks and pain ratings are kept for 90 days (the privacy policy says so). recent_days() is the one
+-- place that says what "kept" means: of {"2026-12-15": ..., ...} it returns the days from 89 days ago
+-- to two days ahead (the page may be a time zone ahead of the server) and drops everything else. Days
+-- are compared as text, which is the same order for dates written this way, so a key that is not a
+-- date ("2026-13-45", "x") is dropped too instead of stopping the cleanup of every page.
+create or replace function public.recent_days(p_days jsonb) returns jsonb
+language sql stable set search_path = public as $$
+  select coalesce(jsonb_object_agg(k, v), '{}'::jsonb)
+  from jsonb_each(case when jsonb_typeof(p_days) = 'object' then p_days else '{}'::jsonb end) as e(k, v)
+  where k ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+    and k > to_char(current_date - 90, 'YYYY-MM-DD') and k <= to_char(current_date + 2, 'YYYY-MM-DD')
+$$;
+revoke all on function public.recent_days(jsonb) from public, anon, authenticated;
+
+-- The page is never handed anything older, whether or not the cleanup below has run yet.
 create or replace function public.get_shared_program(p_token text) returns jsonb
 language sql security definer set search_path = public stable as $$
-  select data || jsonb_build_object('done', done, 'feedback', feedback, 'updated', updated_at)
+  select data || jsonb_build_object('done', public.recent_days(done), 'feedback', public.recent_days(feedback), 'updated', updated_at)
   from public.shared_programs where token = p_token and length(p_token) >= 20
 $$;
 
 -- p_items: the numbers (0, 1, 2…) of the exercises done that day. Only days close to today are
--- accepted, and only the last 90 days are kept.
+-- accepted, and only the last 90 days are kept, of the ticks and of the pain ratings.
 create or replace function public.mark_program_done(p_token text, p_day date, p_items int[]) returns void
 language plpgsql security definer set search_path = public as $$
 begin
   if p_day is null or p_day < current_date - 2 or p_day > current_date + 2 then return; end if;
   if coalesce(array_length(p_items, 1), 0) > 60 then return; end if;
   update public.shared_programs s
-     set done = (select coalesce(jsonb_object_agg(k, v), '{}'::jsonb)
-                   from jsonb_each(s.done || jsonb_build_object(p_day::text, to_jsonb(coalesce(p_items, '{}'::int[])))) as e(k, v)
-                  where k::date > current_date - 90)
+     set done = public.recent_days(s.done || jsonb_build_object(p_day::text, to_jsonb(coalesce(p_items, '{}'::int[])))),
+         feedback = public.recent_days(s.feedback)
    where token = p_token and length(p_token) >= 20;
 end $$;
+
+-- A client who stops using the page never ticks again, so the two functions that write a tick or a
+-- rating cannot be the only cleanup: this one goes through every page and rewrites only those that
+-- hold something older than 90 days. The therapist's app reads done and feedback straight from the
+-- table, so this is what makes the stored copy match the policy. It runs once a day on the database's
+-- timer (below); by hand:  select public.prune_shared_programs();  answers how many pages it cleaned.
+create or replace function public.prune_shared_programs() returns int
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  update public.shared_programs s
+     set done = public.recent_days(s.done), feedback = public.recent_days(s.feedback)
+   where s.done is distinct from public.recent_days(s.done) or s.feedback is distinct from public.recent_days(s.feedback);
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function public.prune_shared_programs() from public, anon, authenticated;
 revoke all on function public.get_shared_program(text) from public;
 revoke all on function public.mark_program_done(text, date, int[]) from public;
 grant execute on function public.get_shared_program(text) to anon, authenticated;
@@ -527,10 +558,33 @@ begin
   if p_day is null or p_day < current_date - 2 or p_day > current_date + 2 then return; end if;
   if p_pain is null or p_pain < 0 or p_pain > 10 then return; end if;
   update public.shared_programs s
-     set feedback = (select coalesce(jsonb_object_agg(k, v), '{}'::jsonb)
-                       from jsonb_each(s.feedback || jsonb_build_object(p_day::text, p_pain)) as e(k, v)
-                      where k::date > current_date - 90)
+     set feedback = public.recent_days(s.feedback || jsonb_build_object(p_day::text, p_pain)),
+         done = public.recent_days(s.done)
    where token = p_token and length(p_token) >= 20;
 end $$;
 revoke all on function public.rate_program_day(text, date, int) from public;
 grant execute on function public.rate_program_day(text, date, int) to anon, authenticated;
+
+-- The daily cleanup of ticks and pain ratings older than 90 days (prune_shared_programs, above), on
+-- the database's own timer, pg_cron. The timer is switched on here when the database offers it and
+-- it is not on yet; if that is refused, nothing else in this file is affected (a notice says so), and
+-- docs/LAUNCH.md part 1b says how to switch it on by hand and run this file again.
+do $$ begin
+  if to_regclass('cron.job') is null and exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+    begin
+      create extension if not exists pg_cron;
+    exception when others then
+      raise notice 'pg_cron could not be switched on (%): the 90-day cleanup of exercise pages is not scheduled', sqlerrm;
+    end;
+  end if;
+  if to_regclass('cron.job') is not null then
+    begin
+      perform cron.unschedule('junctura-program-cleanup') where exists (select 1 from cron.job where jobname = 'junctura-program-cleanup');
+      perform cron.schedule('junctura-program-cleanup', '43 3 * * *', 'select public.prune_shared_programs()');
+    exception when others then
+      raise notice 'the 90-day cleanup of exercise pages could not be scheduled (%)', sqlerrm;
+    end;
+  else
+    raise notice 'pg_cron is not on: the 90-day cleanup of exercise pages is not scheduled';
+  end if;
+end $$;

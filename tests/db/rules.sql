@@ -78,6 +78,60 @@ do $$ begin
     raise exception 'ticks were not recorded as expected: %', public.get_shared_program('tokenA_aaaaaaaaaaaaaaaaaa') -> 'done'; end if;
 end $$;
 
+-- ticks and pain ratings are kept for 90 days, as the privacy policy says: also those of a client who
+-- stopped using the page, and whatever else found its way into those columns
+reset role;
+update public.shared_programs
+   set done = done || jsonb_build_object((current_date - 200)::text, '[0]'::jsonb, (current_date - 90)::text, '[1]'::jsonb, (current_date - 89)::text, '[2]'::jsonb,
+                                         'not a day', '[0]'::jsonb, '2026-13-45', '[0]'::jsonb, '9999-12-31', '[0]'::jsonb),
+       feedback = feedback || jsonb_build_object((current_date - 200)::text, 9, (current_date - 90)::text, 8, (current_date - 89)::text, 3, 'not a day', 5, '2026-13-45', 5)
+ where token = 'tokenA_aaaaaaaaaaaaaaaaaa';
+insert into public.shared_programs (token, user_id, data, done, feedback) values
+  ('tokenStopped_aaaaaaaaaaaa', '00000000-0000-0000-0000-00000000000a', '{"who":"Stopped long ago","items":[]}',
+   jsonb_build_object((current_date - 200)::text, '[0, 1]'::jsonb, (current_date - 10)::text, '[1]'::jsonb),
+   jsonb_build_object((current_date - 200)::text, 9, (current_date - 10)::text, 2, 'junk', 1));
+set role anon;
+do $$
+declare p jsonb := public.get_shared_program('tokenA_aaaaaaaaaaaaaaaaaa'); q jsonb := public.get_shared_program('tokenStopped_aaaaaaaaaaaa');
+begin
+  -- the page is never handed anything older, whether or not the cleanup has run yet
+  if p -> 'done' <> jsonb_build_object(current_date::text, '[0, 2]'::jsonb, (current_date - 89)::text, '[2]'::jsonb)
+    or p -> 'feedback' <> jsonb_build_object(current_date::text, 4, (current_date - 89)::text, 3) then
+    raise exception 'the page was given ticks or ratings older than 90 days: % %', p -> 'done', p -> 'feedback'; end if;
+  if q -> 'done' <> jsonb_build_object((current_date - 10)::text, '[1]'::jsonb) or q -> 'feedback' <> jsonb_build_object((current_date - 10)::text, 2) then
+    raise exception 'a client who stopped 200 days ago still gets the old ticks and ratings: % %', q -> 'done', q -> 'feedback'; end if;
+  -- a new tick clears the old ratings too, and a new rating the old ticks
+  perform public.mark_program_done('tokenA_aaaaaaaaaaaaaaaaaa', current_date, array[0, 2]);
+  begin perform public.prune_shared_programs(); raise exception 'a visitor could run the cleanup'; exception when insufficient_privilege then null; end;
+  begin perform public.recent_days('{}'::jsonb); raise exception 'a visitor could call recent_days'; exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+do $$
+declare r public.shared_programs%rowtype; n int;
+begin
+  select * into r from public.shared_programs where token = 'tokenA_aaaaaaaaaaaaaaaaaa';
+  if r.done <> jsonb_build_object(current_date::text, '[0, 2]'::jsonb, (current_date - 89)::text, '[2]'::jsonb)
+    or r.feedback <> jsonb_build_object(current_date::text, 4, (current_date - 89)::text, 3) then
+    raise exception 'a new tick left something older than 90 days in storage: % %', r.done, r.feedback; end if;
+  update public.shared_programs set done = done || jsonb_build_object((current_date - 120)::text, '[0]'::jsonb) where token = 'tokenA_aaaaaaaaaaaaaaaaaa';
+  set local role anon;
+  perform public.rate_program_day('tokenA_aaaaaaaaaaaaaaaaaa', current_date, 4);
+  reset role;
+  if (select done ? (current_date - 120)::text from public.shared_programs where token = 'tokenA_aaaaaaaaaaaaaaaaaa') then raise exception 'a new rating left an old tick in storage'; end if;
+  -- the daily cleanup: the therapist's app reads these columns straight from the table
+  n := public.prune_shared_programs();
+  select * into r from public.shared_programs where token = 'tokenStopped_aaaaaaaaaaaa';
+  if n <> 1 or r.done <> jsonb_build_object((current_date - 10)::text, '[1]'::jsonb) or r.feedback <> jsonb_build_object((current_date - 10)::text, 2)
+    or r.data ->> 'who' <> 'Stopped long ago' then
+    raise exception 'the cleanup did not remove what is older than 90 days, and only that (% rows): % %', n, r.done, r.feedback; end if;
+  if public.prune_shared_programs() <> 0 then raise exception 'the cleanup rewrote rows that had nothing old in them'; end if;
+  -- it is on the database's timer, once, however many times schema.sql has been run
+  if (select count(*) from cron.job where jobname = 'junctura-program-cleanup' and command ~ 'prune_shared_programs') <> 1
+    or (select count(*) from cron.job where command ~ 'prune_shared_programs') <> 1 then
+    raise exception 'the 90-day cleanup is not on the timer exactly once: %', (select coalesce(json_agg(j), '[]') from cron.job j); end if;
+end $$;
+delete from public.shared_programs where token = 'tokenStopped_aaaaaaaaaaaa';
+
 -- sync between phones: the server stamps the time of every change, whatever a phone sends, and the app's
 -- download ("everything of mine changed since the last one, oldest first") is found through an index
 reset role;

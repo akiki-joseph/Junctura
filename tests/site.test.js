@@ -255,6 +255,11 @@ test('launch guide and README: every app label they quote is in the app, and the
     assert.ok(guide.includes(said), `the guide lists "${said}"`);
     assert.equal(mdc(k), +said.match(/([\d.]+)\D*$/)[1], `the threshold for ${k} in the guide is the app's`);
   }
-  // what the stores are told about the calendar is what the app does
+  // the policy's "90 days" for exercise page ticks and pain ratings holds only with the nightly job the
+  // database file sets up: the guide has the owner check that it is there
+  const schema = fs.readFileSync(path.join(ROOT, 'supabase', 'schema.sql'), 'utf8');
+  assert.match(schema, /cron\.schedule\('junctura-program-cleanup', '[\d* ]+', 'select public\.prune_shared_programs\(\)'\)/);
+  assert.match(guide, /select jobname, schedule from cron\.job;.{0,80}must list `junctura-program-cleanup`/);
+  assert.match(guide, /\*\*Database\*\* → \*\*Extensions\*\* → search \*\*pg_cron\*\*/);
   assert.match(guide, /Calendar events \| Collected · optional/);
 });

@@ -54,7 +54,16 @@ request** → **Merge pull request** → **Confirm merge**. About 5 to 8 minutes
 1. Open https://github.com/akiki-joseph/Junctura/blob/main/supabase/schema.sql and tap the copy button (two
    squares) above the code.
 2. Supabase → **SQL Editor** → **+ New query** → paste → **Run**. It should say "Success". The file is written
-   to be run again and again safely; it never deletes data.
+   to be run again and again safely; it never deletes your users' records.
+3. Check that the nightly clean-up is on. The privacy policy promises that the ticks and pain ratings on
+   a client's exercise page are kept for 90 days. The file you just ran switches on the database's timer
+   and gives it one job that removes older ones every night. In the same SQL Editor run:
+   ```sql
+   select jobname, schedule from cron.job;
+   ```
+   The answer must list `junctura-program-cleanup`. If it says instead that `cron.job` does not exist, the
+   timer could not be switched on from the file: Supabase → **Database** → **Extensions** → search
+   **pg_cron** → switch it on, then do step 2 again and repeat this check.
 
 **c. Your friend keeps Pro for free.** In the same SQL Editor, run this with the email of his account:
 ```sql

@@ -26,3 +26,9 @@ $$);
 -- Keeps reminder records for 90 days only (the privacy policy says so).
 select cron.unschedule('junctura-reminder-log-cleanup') where exists (select 1 from cron.job where jobname = 'junctura-reminder-log-cleanup');
 select cron.schedule('junctura-reminder-log-cleanup', '17 3 * * *', $$ delete from public.reminder_log where sent_at < now() - interval '90 days' $$);
+
+-- Keeps the ticks and pain ratings of client exercise pages for 90 days only (the privacy policy says so).
+-- supabase/schema.sql sets the same timer; it is repeated here for a database where the timer was not
+-- switched on yet when that file was last run.
+select cron.unschedule('junctura-program-cleanup') where exists (select 1 from cron.job where jobname = 'junctura-program-cleanup');
+select cron.schedule('junctura-program-cleanup', '43 3 * * *', 'select public.prune_shared_programs()');
