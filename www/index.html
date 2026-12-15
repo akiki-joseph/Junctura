@@ -1487,7 +1487,7 @@ function viewClient(id){
       <button class="btn" data-act="invoiceClient" data-id="${esc(c.id)}">${ic('wallet',16)} Invoice</button></div>
     ${c.consent?'':`<button class="banner" style="border:0;text-align:left;width:100%" data-act="consent" data-id="${esc(c.id)}">${ic('edit')}<div style="flex:1"><b>No signed consent yet</b><span class="small">Hand the phone to ${esc(firstName(c))} to read and sign.</span></div>${ic('right',18)}</button>`}
     <div class="stat4"><div><b>${st.done}</b><span>sessions</span></div><div><b>${money(st.paid)}</b><span>paid</span></div>
-      <div><b style="${st.owed?'color:var(--warn)':''}">${money(st.owed)}</b><span>owes</span></div><div><b>${since?esc(fmtD(since,{month:'short',year:'2-digit'})):'–'}</b><span>client since</span></div></div>
+      <div><b style="${st.owed?'color:var(--warn)':''}">${money(st.owed)}</b><span>owes</span></div><div><b>${since?esc(fmtD(since,{month:'short',year:'numeric'})):'–'}</b><span>client since</span></div></div>
     ${st.owed?`<button class="btn ok block" data-act="payAllClient" data-id="${esc(c.id)}">${ic('check',16)} Mark ${money(st.owed)} as paid</button>`:''}
   </section>
   ${planCard(c)}

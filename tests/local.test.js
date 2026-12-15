@@ -168,3 +168,17 @@ test('a long client name wraps under the sheet title: the close button stays bes
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('"client since" names the month and the whole year, so it cannot be read as a day (UX-10)', async () => {
+  const { page, errors, ctx } = await openApp();
+  await startDemo(page);
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.evaluate(() => { S.settings.lastBackup = today(); save(); go('client-demo-c0'); });
+  await page.waitForTimeout(500);
+  const tile = await page.evaluate(() => { const s = [...document.querySelectorAll('.stat4 div')].find(d => /client since/.test(d.textContent)), b = s.querySelector('b');
+    return { text: b.textContent, fits: b.scrollWidth <= b.clientWidth }; });
+  assert.match(tile.text, /^[A-Za-z]{3,5}\.? 20\d\d$/);
+  assert.equal(tile.fits, true, `"${tile.text}" fits its tile`);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
