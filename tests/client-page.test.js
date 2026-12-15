@@ -540,6 +540,36 @@ test('a lot of pain, in the six languages; Arabic right to left', async () => {
   for (const key of ['painHigh', 'painHighAny', 'painMsg', 'urgent']) assert.equal(src.split(`${key}:'`).length - 1, 6, `${key} is not in all six languages`);
 });
 
+test('names on the page follow the app’s rule: titles skipped, joined names kept, some names whole', async () => {
+  const n = num('bridge'), items = [{ n, d: '3 × 12' }];
+  const a = await client(program(items, { who: 'Abdel Rahman', by: 'Dr. Karim Haddad' }), { cloud: true });
+  assert.match((await a.page.textContent('h1')).replace(/\s+/g, ' '), /Hi Abdel Rahman,/);
+  assert.equal(await a.page.textContent('.hero .by'), 'From Dr. Karim Haddad, Physiotherapist · Every day', 'the full name where the therapist is introduced');
+  assert.equal((await a.page.textContent('main a[href]')).trim(), 'Message Karim');
+  assert.match(await a.page.textContent('.safety'), /and tell Karim\./);
+  await a.ctx.close();
+  const b = await client(program(items, { who: '山田 太郎', by: 'Dr. Khoury' }), { cloud: true });
+  assert.match((await b.page.textContent('h1')).replace(/\s+/g, ' '), /Hi 山田 太郎,/);
+  assert.equal((await b.page.textContent('main a[href]')).trim(), 'Message Dr. Khoury');
+  await b.ctx.close();
+  // a link made by the app as it is on phones today carries the first word only: unchanged
+  const old = await client(program(items, { who: 'Maya', by: 'Karim Haddad' }), { cloud: true });
+  assert.match((await old.page.textContent('h1')).replace(/\s+/g, ' '), /Hi Maya,/);
+  assert.equal((await old.page.textContent('main a[href]')).trim(), 'Message Karim');
+  assert.deepEqual([...a.errors, ...b.errors, ...old.errors], []);
+  await old.ctx.close();
+  // the word lists are the app's and the server's, letter for letter
+  const page = fs.readFileSync(path.join(SITE, 'p', 'index.html'), 'utf8'), app = fs.readFileSync(path.join(ROOT, 'www', 'index.html'), 'utf8');
+  const server = fs.readFileSync(path.join(ROOT, 'supabase', 'functions', '_shared', 'reminders.js'), 'utf8');
+  const one = (text, re, what) => { const m = text.match(re); assert.ok(m, what + ' not found'); return m[1]; };
+  for (const list of ['NAME_TITLE', 'NAME_JOIN']) {
+    const re = new RegExp('^const ' + list + ' ?= ?(/.*/i);$', 'm');
+    assert.equal(one(page, re, 'page ' + list), one(app, re, 'app ' + list), list + ' differs between the client page and the app');
+    assert.equal(one(server, re, 'server ' + list), one(app, re, 'app ' + list), list + ' differs between the server and the app');
+  }
+  assert.equal(one(page, /^const NAME_WHOLE=(\/.*\/);$/m, 'page NAME_WHOLE'), one(app, /if\((\/\[[^\]]+\]\/)\.test\(w\[i\]\)\)return full;/, 'the app’s whole-name writing systems'));
+});
+
 test('iPhone Safari does not zoom the page: it has no field to type in, and one added later could not be under 16px', async () => {
   const n = num('bridge');
   const { ctx, page, errors } = await client(program([{ n, d: '3 × 12' }, { n, d: '2 × 10' }]), { cloud: true });

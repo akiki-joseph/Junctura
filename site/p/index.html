@@ -536,7 +536,21 @@ function hash(s){let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))>
 
 /* ---------- state ---------- */
 let P=null,ITEMS=[],ID='',TOKEN='',DONE={},FEEL={};
-const first=s=>String(s||'').split(' ')[0];
+// The name someone is called by. The same rule as the app's firstName() (www/index.html) and the server's
+// (supabase/functions/_shared/reminders.js), with the same word lists: a title in front is skipped
+// ("Dr. Karim Haddad" is Karim), "Abdel Rahman" stays together, and a title with one name, or a name in
+// Chinese, Japanese or Korean writing, is used whole. The app sends `who` already cut; cutting it again
+// by this rule changes nothing. Change all three or none (tests/client-page.test.js compares them).
+const NAME_TITLE=/^(dr|doc|doctor|mr|mrs|ms|miss|mx|prof|sir|madam|mme|mlle|sr|sra|srta|don|doña|dona|herr|frau|sig|dott|eng|ing|maître|me|pr|rev|sheikh|shaikh|hajj|hajji|capt|col|gen|lt|sgt|د|أ|السيد|السيدة|الدكتور|الدكتورة)\.?$/i;
+const NAME_JOIN=/^(abd|abdel|abdul|abdoul|abou|abu|umm|oum|عبد|أبو|ابو|أم)$/i;
+const NAME_WHOLE=/[぀-ヿ㐀-鿿가-힯]/;
+function first(x){
+  const full=String(x||'').replace(/\s+/g,' ').trim().replace(/[,;]+$/,'');if(!full)return'';
+  const w=full.split(' ');let i=0;while(i<w.length-1&&NAME_TITLE.test(w[i]))i++;
+  if(i&&i===w.length-1)return full;
+  if(NAME_WHOLE.test(w[i]))return full;
+  return NAME_JOIN.test(w[i])&&w[i+1]?w[i]+' '+w[i+1]:w[i];
+}
 const doneToday=()=>new Set(DONE[dayKey()]||[]);
 function saveDone(){
   store.set('jx.done.'+ID,DONE);
