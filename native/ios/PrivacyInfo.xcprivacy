@@ -32,7 +32,13 @@
 		</dict>
 	</array>
 	<!-- What leaves the phone and is kept in the therapist's account: all of it only to make the app work,
-	     linked to the account, never used for tracking. -->
+	     linked to the account, never used for tracking.
+	     Name, email, phone and address also stand for the people the therapist writes into a client's record:
+	     the client, the person who referred them (name, phone or email) and a parent or guardian who signs a
+	     consent (name). Apple's "Contacts" kind is the phone's address book, which the app never reads, so it
+	     is not declared. Health covers diagnoses, alerts, notes, measurements, body charts and pain ratings;
+	     "other financial info" covers payments, invoices and expenses; "other user content" covers note text,
+	     signatures, consents and exercise programs. The iPhone app has no calendar access. -->
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array>
 		<dict>
