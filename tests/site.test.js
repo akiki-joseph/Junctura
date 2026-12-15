@@ -73,6 +73,11 @@ test('privacy policy: written for any country, names every company that helps, a
   assert.match(t, /private file that only Junctura can read/);
   assert.match(t, /leave its data out of the phone's cloud backup/);
   assert.match(t, /kept out of iCloud backup/);
+  // an exercise link made without a stored page carries the program inside itself (the app's progLink()), and no
+  // deletion reaches it: the policy says what is inside such a link
+  assert.match(fs.readFileSync(path.join(ROOT, 'www', 'index.html'), 'utf8'), /p\/#d=\$\{b64url\(progPayload\(c\)\)\}/);
+  assert.match(t, /When the program cannot be stored with us \(you have no account, the phone has no connection, or your plan does not include client pages\), the link itself carries the program: the client's first name, your name, title and phone number/);
+  assert.match(t, /Nothing of it is stored with us.*deleting the program, the client or your account cannot switch it off/);
   assert.match(t, /measurements, waitlist entry and exercise page are deleted/);
   assert.match(t, /Calendar \(Android only/);
   assert.match(t, /The iPhone app asks for no permission other than notifications/);
@@ -190,6 +195,7 @@ test('terms: both stores, automatic renewal, refunds, and a law clause that take
   const del = await mainText(page, 'delete-account.html');
   assert.match(del, /Deleting your account does not cancel it: Google Play or the App Store keeps charging you until you cancel it/);
   assert.match(del, /private backup file/);
+  assert.match(del, /exercise pages stored with us, with the ticks and pain ratings on them; their links stop working\. A link that carries the program inside itself .{0,90} keeps opening, because nothing of it is stored with us/);
   // the provider's sign-in log can hold the email address: both pages say so, the database removes a deleted
   // account's entries from the copy inside the database, and the guide has the owner switch that copy off
   assert.match(del, /technical log of sign-ins, which can contain your email address.*removed on the provider's schedule, within 30 days/);
