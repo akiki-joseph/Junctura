@@ -323,3 +323,63 @@ test('a client who reports strong pain after the home exercises is first on Toda
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('a home program that was changed is not thrown away by Back, Esc or a tap outside: the app asks first', async () => {
+  const { page, errors, ctx } = await openApp();
+  await begin(page);
+  const sheets = () => page.evaluate(() => stack.length);
+  const settle = () => page.waitForTimeout(650);
+  // opened and left as it was: Back closes at once
+  await builder(page);
+  await page.goBack(); await settle();
+  assert.equal(await sheets(), 0);
+  // two exercises added, then the phone's Back: the builder stays, with a question on top
+  await builder(page);
+  await addN(page, 263);
+  await addN(page, 785);
+  await page.goBack(); await settle();
+  assert.equal(await sheets(), 2);
+  assert.match(await page.textContent('#leave-ask'), /Leave without saving\?/);
+  assert.equal(await page.locator('#prog-items .dosebtn').count(), 2, 'the exercises are still in the builder');
+  await page.click('#leave-ask [data-act=close]'); await settle();
+  assert.equal(await sheets(), 1);
+  // Esc and a tap on the dimmed strip ask too
+  await page.keyboard.press('Escape'); await settle();
+  assert.equal(await sheets(), 2);
+  await page.goBack(); await settle();
+  assert.equal(await sheets(), 1, 'Back on the question is "keep writing"');
+  await page.mouse.click(195, 8); await settle();
+  assert.equal(await sheets(), 2);
+  // Discard closes both and keeps nothing
+  await page.click('[data-act=dropSheet]'); await settle(); await settle();
+  assert.equal(await sheets(), 0);
+  assert.equal(await page.evaluate(() => !!getClient('c1').program), false);
+  // Save saves without a question; the saved program opened again and left alone closes at once
+  await builder(page);
+  await addN(page, 263);
+  await page.click('[data-act=progSave]'); await settle();
+  assert.equal(await sheets(), 0);
+  assert.equal((await items(page)).length, 1);
+  await builder(page);
+  await page.fill('#prog-q', 'bridge'); await page.waitForTimeout(250);      // searching the catalogue is not a change
+  await page.goBack(); await settle();
+  assert.equal(await sheets(), 0);
+  // a changed dose or a changed advice line is a change; Cancel stays immediate
+  await builder(page);
+  await page.click('.dosebtn >> nth=0'); await page.waitForTimeout(200);
+  await step(page, 0, 'sets', -1);
+  await page.keyboard.press('Escape'); await settle();
+  assert.equal(await sheets(), 2);
+  await page.click('#leave-ask [data-act=close]'); await settle();
+  await page.click('.modal .sheet-actions [data-act=close]'); await settle();
+  assert.equal(await sheets(), 0);
+  assert.equal((await items(page))[0].dose, '3 × 12', 'nothing was saved');
+  await builder(page);
+  await page.fill('#prog-note', 'Ice 15 min after');
+  await page.goBack(); await settle();
+  assert.equal(await sheets(), 2);
+  await page.click('[data-act=dropSheet]'); await settle(); await settle();
+  assert.equal(await page.evaluate(() => getClient('c1').program.note), '');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

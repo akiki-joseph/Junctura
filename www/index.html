@@ -1651,13 +1651,13 @@ function openModal(html,mount){
   $('#modal-root').appendChild(el);stack.push(entry);document.body.classList.add('noscroll');cover();
   if(useHistory)history.pushState({m:stack.length},'');
   requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.add('in')));
-  mount&&mount(el);sheetName(el);if(window.PhysioAnim)PhysioAnim.watch(el);
+  mount&&mount(el);sheetName(el);if(window.PhysioAnim)PhysioAnim.watch(el);entry.snap=sheetSnap(el);
   const sh=el.querySelector('.sheet');sh.tabIndex=-1;if(!el.contains(document.activeElement))try{sh.focus({preventScroll:true})}catch(e){}
   return el;
 }
 let sheetN=0;
 function sheetName(el){const sh=el.querySelector('.sheet'),h=sh.querySelector('h2,.h2');if(h){if(!h.id)h.id='sheet-h'+(++sheetN);sh.setAttribute('aria-labelledby',h.id)}else sh.removeAttribute('aria-labelledby')}
-function replaceModal(html,mount){const t=stack[stack.length-1];if(!t)return openModal(html,mount);const b=t.el.querySelector('.sheet-body');b.innerHTML=html;t.el.querySelector('.sheet').scrollTop=0;mount&&mount(t.el);sheetName(t.el);if(window.PhysioAnim)PhysioAnim.watch(t.el);return t.el}
+function replaceModal(html,mount){const t=stack[stack.length-1];if(!t)return openModal(html,mount);const b=t.el.querySelector('.sheet-body');b.innerHTML=html;t.el.querySelector('.sheet').scrollTop=0;mount&&mount(t.el);sheetName(t.el);if(window.PhysioAnim)PhysioAnim.watch(t.el);t.snap=sheetSnap(t.el);return t.el}
 function finalize(){const t=stack.pop();if(!t)return;clearTimeout(t.timer);t.el.classList.remove('in');setTimeout(()=>t.el.remove(),200);if(!stack.length)document.body.classList.remove('noscroll');cover();
   // back to the button that opened the sheet (never into a text field: that would bring up the phone's keyboard)
   const f=t.from;if(f&&f.isConnected&&/^(BUTTON|A)$/.test(f.tagName)&&t.el.contains(document.activeElement))try{f.focus({preventScroll:true})}catch(e){}
@@ -1670,10 +1670,31 @@ document.addEventListener('keydown',e=>{
   if(!sh.contains(a)||a===sh){e.preventDefault();F[e.shiftKey?F.length-1:0].focus();return}
   if(e.shiftKey&&a===F[0]){e.preventDefault();F[F.length-1].focus()}else if(!e.shiftKey&&a===F[F.length-1]){e.preventDefault();F[0].focus()}
 });
-function closeModal(after){const t=stack[stack.length-1];if(!t){after&&after();return}t.after=after||null;
+function closeModal(after){const t=stack[stack.length-1];if(!t){after&&after();return}t.after=after||null;t.closing=true;
   if(useHistory){history.back();t.timer=setTimeout(()=>{if(stack[stack.length-1]===t){ignorePops++;finalize()}},450)}else finalize()}
-window.addEventListener('popstate',()=>{if(ignorePops>0){ignorePops--;return}if(stack.length)finalize()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&stack.length)closeModal()});
+// A treatment note, an addendum or a home program that was started is not thrown away by accident. The three ways a sheet
+// closes without a button of its own (the phone's Back, Esc, a tap on the dimmed strip above it) ask first when what is
+// written differs from what the sheet opened with. Save, Cancel and the × close at once, as they always did: closeModal()
+// itself never asks. The question is a second sheet on top (never ask(), which would replace the form and its text).
+function sheetSnap(el){try{
+  const f=el.querySelector('form[data-form=note]');
+  if(f){const v=k=>{const b=f.querySelector('[name='+k+']');return b?b.value.trim():''};return'n:'+(v('mode')==='soap'?soapText({s:v('s'),o:v('o'),a:v('a'),p:v('p')}):v('text'))}
+  const a=el.querySelector('form[data-form=addendum] textarea[name=text]');if(a)return'a:'+a.value.trim();
+  if(PROG&&PROG.el===el&&el.querySelector('#prog-items'))return'p:'+progSnap();
+  }catch(e){}
+  return null;
+}
+const unsaved=t=>!!t&&!t.sure&&!t.closing&&t.snap!=null&&t.snap!==sheetSnap(t.el);
+function keepOrDrop(){
+  openModal(`<div class="form" id="leave-ask"><h2 class="h2">Leave without saving?</h2><p class="muted" style="margin:0">What you wrote on this sheet has not been saved yet.</p>
+    <div class="sheet-actions"><button type="button" class="btn bad" data-act="dropSheet">Discard</button><button type="button" class="btn primary" data-act="close">Keep writing</button></div></div>`);
+}
+const userClose=()=>{if(unsaved(stack[stack.length-1]))keepOrDrop();else closeModal()};
+window.addEventListener('popstate',()=>{if(ignorePops>0){ignorePops--;return}if(!stack.length)return;
+  // Back has already taken the sheet's step out of the history: put it back, then ask
+  if(unsaved(stack[stack.length-1])){if(useHistory)history.pushState({m:stack.length},'');keepOrDrop();return}
+  finalize()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&stack.length)userClose()});
 function ask(title,text,buttons){
   const html=`<div class="form"><h2 class="h2">${esc(title)}</h2>${text?`<p class="muted" style="margin:0">${text}</p>`:''}
     <div class="sheet-actions" style="flex-wrap:wrap"><button class="btn ghost" data-act="close">Cancel</button>${buttons.map((b,i)=>`<button class="btn ${b.cls||'primary'}" data-act="askBtn" data-i="${i}">${esc(b.label)}</button>`).join('')}</div></div>`;
@@ -1980,7 +2001,8 @@ function serviceForm(v){
 
 /* ================= actions ================= */
 const ACT={
-  close:()=>closeModal(),
+  close:el=>{if(el&&el.classList&&el.classList.contains('scrim'))userClose();else closeModal()},
+  dropSheet:()=>closeModal(()=>{const t=stack[stack.length-1];if(t){t.sure=true;closeModal()}}),
   askBtn:el=>{const b=ASK[+el.dataset.i];const r=b&&b.run();if(r!=='keep')closeModal(typeof r==='function'?r:null);render()},
   period:el=>{UI.period=el.dataset.v;render()},
   histAll:()=>{UI.histAll=true;render()},
@@ -2728,6 +2750,8 @@ ACT.progSave=()=>{const c=getClient(PROG.cid);const tok=c.program&&c.program.tok
   if(tok&&c.program.items.length){c.program.token=tok;if(planPro())progPublish(c).then(ok=>ok&&toast(`${firstName(c)}’s exercise page is updated`))}else if(tok)progUnpublish(tok);
   save();closeModal();render();toast(c.program.items.length?'Program saved':'Program cleared')};
 INPUT.progDose=el=>{PROG.items[+el.dataset.i].dose=el.value};
+// the program as Save would keep it now: what the builder is compared with before Back, Esc or a tap outside closes it
+const progSnap=()=>JSON.stringify([PROG.items.filter(x=>x.name).map(progItemOut),($('#prog-freq')||{}).value||'',String(($('#prog-note')||{}).value||'').trim()]);
 // what is kept of a builder row: the numbers checked, and the text written from them
 function progItemOut(x){const{was,rx,reps0,secs0,...o}=x,r=rxClean(rx);if(r&&(r.reps||r.secs)){o.rx=r;o.dose=doseText(r)}else o.dose=String(o.dose||'').trim().slice(0,120)||EX_DOSE;return o}
 function rxPaint(i){const x=PROG.items[i],r=x.rx;x.dose=doseText(r);for(const k in rxShow){const o=document.getElementById(`rx-${k}-${i}`);if(o)o.textContent=rxShow[k](r)}const l=document.getElementById('rx-dose-'+i);if(l)l.textContent=x.dose}
@@ -4989,7 +5013,7 @@ function backButton(){
   try{A.addListener('backButton',ev=>{
     const leave=()=>{try{(A.minimizeApp||A.exitApp).call(A)}catch(e){}};
     if(LOCKED){leave();return}
-    if(stack.length){closeModal();return}
+    if(stack.length){userClose();return}
     if(!$('#auth-root').hidden){leave();return}
     if(route().tab==='today'){leave();return}
     if(ev&&ev.canGoBack)history.back();else go('today');

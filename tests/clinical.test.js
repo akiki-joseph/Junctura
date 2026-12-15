@@ -799,3 +799,81 @@ test('a discharged plan of care is closed: its goals are shown, not ticked or un
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('a note that was started is not thrown away by Back, Esc or a tap outside: the app asks first', async () => {
+  const { page, errors, ctx } = await openApp();
+  await begin(page);
+  const sheets = () => page.evaluate(() => stack.length);
+  const settle = () => page.waitForTimeout(650);
+  // nothing written: Back closes at once, as before
+  await page.click('[data-act=newNote]'); await settle();
+  await page.goBack(); await settle();
+  assert.equal(await sheets(), 0);
+  // text typed, then the phone's Back: the sheet stays, with a question on top, and the text is still there
+  await page.click('[data-act=newNote]'); await settle();
+  await page.fill('#n-s', 'Knee better on stairs.');
+  await page.fill('#n-o', 'Flexion 120°.');
+  await page.goBack(); await settle();
+  assert.equal(await sheets(), 2);
+  assert.match(await page.textContent('#leave-ask'), /Leave without saving\?[\s\S]*Discard[\s\S]*Keep writing/);
+  assert.equal(await page.inputValue('#n-s'), 'Knee better on stairs.');
+  // Back once more is "keep writing": never a way to lose the text
+  await page.goBack(); await settle();
+  assert.equal(await sheets(), 1);
+  assert.equal(await page.inputValue('#n-o'), 'Flexion 120°.');
+  // Esc asks too; Keep writing returns to the text
+  await page.keyboard.press('Escape'); await settle();
+  assert.equal(await sheets(), 2);
+  await page.click('#leave-ask [data-act=close]'); await settle();
+  assert.equal(await sheets(), 1);
+  assert.equal(await page.inputValue('#n-s'), 'Knee better on stairs.');
+  // a tap on the dimmed strip above the sheet asks; Discard closes both and saves nothing
+  await page.mouse.click(195, 8); await settle();
+  assert.equal(await sheets(), 2);
+  await page.click('[data-act=dropSheet]'); await settle(); await settle();
+  assert.equal(await sheets(), 0);
+  assert.equal(await page.evaluate(() => S.notes.length), 0);
+  assert.equal(await page.evaluate(() => document.querySelector('#app').inert || document.body.classList.contains('noscroll')), false, 'the page is usable again');
+  // a quick phrase counts as writing, although no key was pressed
+  await page.click('[data-act=newNote]'); await settle();
+  await page.click('#n-phr button >> nth=0');
+  await page.goBack(); await settle();
+  assert.equal(await sheets(), 2);
+  await page.click('#leave-ask [data-act=close]'); await settle();
+  // Cancel and the × stay immediate, and Save saves without a question
+  await page.click('form[data-form=note] .sheet-actions [data-act=close]'); await settle();
+  assert.equal(await sheets(), 0);
+  await page.click('[data-act=newNote]'); await settle();
+  await page.fill('#n-s', 'Fine.');
+  await page.click('form[data-form=note] button[value=save]'); await settle();
+  assert.equal(await sheets(), 0);
+  assert.equal(await page.evaluate(() => S.notes.length), 1);
+  // an existing note: opened and left untouched, Back closes; changed, it asks; the Android app's Back button does the same
+  await page.click('[data-act=editNote]'); await settle();
+  await page.goBack(); await settle();
+  assert.equal(await sheets(), 0);
+  await page.click('[data-act=editNote]'); await settle();
+  await page.fill('#n-s', 'Fine. Slept well.');
+  await page.goBack(); await settle();
+  assert.equal(await sheets(), 2);
+  await page.click('[data-act=dropSheet]'); await settle(); await settle();
+  assert.equal(await page.evaluate(() => S.notes[0].text), 'S: Fine.');
+  // the addendum of a signed note
+  await page.evaluate(() => { signNote(S.notes[0]); save(); render(); });
+  await page.click('[data-act=editNote]'); await settle();
+  await page.fill('#ad-text', 'Also taped the knee.');
+  await page.keyboard.press('Escape'); await settle();
+  assert.equal(await sheets(), 2);
+  await page.click('#leave-ask [data-act=close]'); await settle();
+  assert.equal(await page.inputValue('#ad-text'), 'Also taped the knee.');
+  // "Entered in error" replaces the sheet with its own question: that one closes without asking
+  await page.click('[data-act=voidNote]'); await settle();
+  await page.goBack(); await settle();
+  assert.equal(await sheets(), 0);
+  // other sheets never ask
+  await page.evaluate(() => ACT.openAppt({ dataset: { id: 'a3' } })); await settle();
+  await page.keyboard.press('Escape'); await settle();
+  assert.equal(await sheets(), 0);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

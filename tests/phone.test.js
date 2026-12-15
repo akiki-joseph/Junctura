@@ -288,6 +288,18 @@ test('Android Back: sheets close first, other screens go back, and on Today it l
   assert.deepEqual(await state(), ['client', 1, 1]);
   await back(true); await page.waitForTimeout(600);
   assert.deepEqual(await state(), ['client', 0, 1], 'the sheet closes, the screen stays');
+  // a note that was started: Back asks instead of closing it, and Back again goes back to the text
+  await page.click('[data-act=newNote]'); await page.waitForTimeout(450);
+  await page.fill('.modal form[data-form=note] textarea:visible >> nth=0', 'Knee better.');
+  await back(true); await page.waitForTimeout(600);
+  assert.deepEqual(await state(), ['client', 2, 1]);
+  assert.match(await page.textContent('#leave-ask'), /Leave without saving\?/);
+  await back(true); await page.waitForTimeout(600);
+  assert.deepEqual(await state(), ['client', 1, 1]);
+  assert.equal(await page.inputValue('.modal form[data-form=note] textarea:visible >> nth=0'), 'Knee better.');
+  await back(true); await page.waitForTimeout(600);
+  await page.click('[data-act=dropSheet]'); await page.waitForTimeout(1200);
+  assert.deepEqual(await state(), ['client', 0, 1]);
   await back(true); await page.waitForTimeout(400);
   assert.deepEqual(await state(), ['clients', 0, 1], 'back to the list');
   await back(true); await page.waitForTimeout(400);
