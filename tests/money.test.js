@@ -131,6 +131,50 @@ test('a package that is not paid is owed, and its sessions are not counted as co
   await ctx.close();
 });
 
+test('the sessions of a package add up to its price, and so does its receipt (CLIN-9)', async () => {
+  const { page, errors, ctx } = await openApp();
+  await begin(page);
+  const r = await page.evaluate(() => {
+    const d = n => addDays(today(), n), out = {};
+    const done = (id, cid, date, o = {}) => S.appts.push({ id, clientId: cid, serviceId: 's1', placeId: 'own', kind: 'private', date, time: '10:00', duration: 45, price: 30, cut: 0, cutPct: 0, cost: 0, status: 'done', paid: false, method: 'Cash', notes: '', ...o });
+    for (const [price, n] of [[100, 3], [100, 7], [50, 3]]) {
+      const cid = 'p' + price + '-' + n;
+      S.clients.push({ id: cid, name: 'Client ' + cid, phone: '', packages: [{ id: 'k' + cid, name: n + ' sessions', sessions: n, price, paid: true, method: 'Cash', bought: d(-30) }] });
+      for (let i = 0; i < n; i++) done(cid + 'a' + i, cid, d(-20 + i));
+      save();
+      const A = S.appts.filter(a => a.clientId === cid), v = invDraft(getClient(cid), A);
+      out[cid] = { sum: Math.round(A.reduce((t, a) => t + a.price, 0) * 100) / 100, used: A.every(a => a.pkg === 'k' + cid), total: money(v.total), prices: A.map(a => a.price) };
+    }
+    out.collected = Math.round(stats('2000-01-01', '2999-12-31').collected * 100) / 100;
+    // a package with a session of the clinic's own client: that one keeps its own price, the others plain shares
+    S.places.find(p => p.id === 'p1').fee = 15;
+    S.clients.push({ id: 'cl', name: 'Clinic client', phone: '', packages: [{ id: 'kcl', name: '3 sessions', sessions: 3, price: 100, paid: true, method: 'Cash', bought: d(-30) }] });
+    done('cl0', 'cl', d(-9), { placeId: 'p1', kind: 'clinic', price: 15 }); done('cl1', 'cl', d(-8)); done('cl2', 'cl', d(-7));
+    save();
+    out.clinic = S.appts.filter(a => a.clientId === 'cl').map(a => a.price);
+    return out;
+  });
+  assert.deepEqual(r['p100-3'], { sum: 100, used: true, total: '$100', prices: [33.33, 33.33, 33.34] });
+  assert.deepEqual([r['p100-7'].sum, r['p100-7'].total, r['p100-7'].used], [100, '$100', true]);
+  assert.deepEqual([r['p50-3'].sum, r['p50-3'].total, r['p50-3'].used], [50, '$50', true]);
+  assert.equal(r.collected, 250, 'what was collected is what the clients paid');
+  assert.deepEqual(r.clinic, [15, 33.33, 33.33]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('sessions counted off a package by an earlier version keep their price (CLIN-9)', async () => {
+  const pk = { id: 'k1', name: '3 sessions', sessions: 3, price: 100, paid: true, method: 'Cash', bought: '2026-01-01' };
+  const a = (id, date, o = {}) => ({ id, clientId: 'c1', serviceId: 's1', placeId: 'own', kind: 'private', date, time: '10:00', duration: 45, price: 33.33, cut: 0, cutPct: 0, cost: 0, status: 'done', paid: true, method: 'Package', pkg: 'k1', notes: '', createdAt: date, ...o });
+  const data = { settings: { therapist: 'Karim', currency: '$', cc: '961', onboarded: true }, services: [{ id: 's1', name: 'Session', price: 30, duration: 45 }], places: [{ id: 'own', name: 'Private (no clinic)', cut: 0, fee: 0, own: true }],
+    clients: [{ id: 'c1', name: 'Maya Khoury', phone: '71 230 914', packages: [pk] }], appts: [a('a1', '2026-01-05'), a('a2', '2026-01-06'), a('a3', '2026-01-07')], expenses: [], notes: [], measures: [], waitlist: [] };
+  const { page, errors, ctx } = await openApp({ store: { 'physiodesk.v1': JSON.stringify(data) } });
+  await page.waitForTimeout(300);
+  assert.deepEqual(await page.evaluate(() => { save(); return S.appts.map(a => a.price); }), [33.33, 33.33, 33.33]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test('a clinic’s own client is not invoiced for the fee the clinic pays', async () => {
   const { page, errors, ctx } = await openApp();
   await begin(page);

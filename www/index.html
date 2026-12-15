@@ -3453,7 +3453,11 @@ function applyPackages(){
     const pk=byC[a.clientId].packages.find(p=>a.date>=(p.bought||'0')&&pkgUsed(p)<+p.sessions);
     if(!pk)continue;
     a.pkg=pk.id;a.paid=true;a.method='Package';
-    if(a.kind!=='clinic'){const pct=keptPct(a);a.price=rMoney(+pk.price/+pk.sessions);a.cut=rMoney(a.price*pct/100)}
+    // Each session is the package price shared out; the last one takes what is left, so 100 for 3 is 33.33 + 33.33 + 33.34 and
+    // the sessions add up to what was paid. Only when every other session of it is a share as well (a clinic's own client
+    // keeps its own price), and sessions already counted off keep their price.
+    if(a.kind!=='clinic'){const pct=keptPct(a),share=rMoney(+pk.price/+pk.sessions),others=S.appts.filter(x=>x.pkg===pk.id&&x!==a),rest=rMoney(+pk.price-others.reduce((t,x)=>t+(+x.price||0),0));
+      a.price=others.length===+pk.sessions-1&&others.every(x=>x.kind!=='clinic')&&Math.abs(rest-share)<share*0.02?rest:share;a.cut=rMoney(a.price*pct/100)}
   }
 }
 function packagesCard(c){
