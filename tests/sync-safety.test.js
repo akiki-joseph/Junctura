@@ -234,8 +234,10 @@ test('Add to my account brings back what was deleted and leaves the rest as it i
     S.settings.docName = 'Karim Haddad PT';
     S.clients.push({ id: 'c1', name: 'Maya Khoury', phone: '' }, { id: 'c2', name: 'Deleted by mistake', phone: '' });
     S.appts.push({ id: 'a1', clientId: 'c1', serviceId: 's1', date: today(), time: '10:00', duration: 45, price: 30, status: 'scheduled', paid: false },
-      { id: 'a2', clientId: 'c2', serviceId: 's1', date: today(), time: '11:00', duration: 45, price: 30, status: 'scheduled', paid: false });
+      { id: 'a2', clientId: 'c2', serviceId: 's1', date: today(), time: '11:00', duration: 45, price: 30, status: 'scheduled', paid: false },
+      { id: 'a3', clientId: 'c1', serviceId: 's1', date: addDays(today(), -7), time: '10:00', duration: 45, price: 30, status: 'done', paid: false });
     S.notes.push({ id: 'n1', clientId: 'c1', apptId: 'a1', date: today(), text: 'First draft', pain: '' });
+    const v = invDraft(getClient('c1'), [S.appts.find(a => a.id === 'a3')]); v.id = 'v1'; S.invoices.push(v); S.settings.invNext = 2;
     save();
   });
   await page.waitForTimeout(3200);
@@ -245,18 +247,22 @@ test('Add to my account brings back what was deleted and leaves the rest as it i
     Object.assign(S.appts.find(a => a.id === 'a1'), { status: 'done', paid: true, method: 'Cash' });
     const n = S.notes.find(x => x.id === 'n1'); n.text = 'Final wording'; n.pain = 3; signNote(n);
     S.services.find(x => x.id === 's1').price = 45;
+    S.invoices.find(x => x.id === 'v1').void = { at: new Date().toISOString(), by: 'Karim Haddad PT', reason: 'wrong price' };
     S.clients = S.clients.filter(c => c.id !== 'c2'); S.appts = S.appts.filter(a => a.clientId !== 'c2');
     save();
   });
   await page.waitForTimeout(3200);
   let srv = await fakeServer(page);
   assert.equal(row(srv, 'c2').deleted, true);
-  const t1 = row(srv, 'a1').updated_at, t2 = row(srv, 'n1').updated_at, signedAt = row(srv, 'n1').data.signedAt;
+  const t1 = row(srv, 'a1').updated_at, t2 = row(srv, 'n1').updated_at, t3 = row(srv, 'v1').updated_at, signedAt = row(srv, 'n1').data.signedAt;
   assert.ok(signedAt);
+  assert.equal(row(srv, 'v1').data.void.reason, 'wrong price');
   await page.evaluate(t => restoreFrom(t), backup);
   await page.waitForTimeout(500);
   const text = await page.textContent('.modal');
   assert.match(text, /Add to my account brings back what is in the file and no longer in your account\. What you have now stays exactly as it is, and nothing is removed\./);
+  // replacing says what it would undo: the note signed and the invoice cancelled since the backup
+  assert.match(text, /Replace everything makes the account exactly like the file.*It also undoes what was done since the backup: 1 signed note goes back to its unsigned wording and 1 cancelled invoice becomes valid again\./s);
   await page.click('.modal [data-act=askBtn]:has-text("Add to my account")');
   await page.waitForTimeout(3600);
   const now = await page.evaluate(() => { const a = S.appts.find(x => x.id === 'a1'), n = S.notes.find(x => x.id === 'n1');
@@ -270,7 +276,13 @@ test('Add to my account brings back what was deleted and leaves the rest as it i
   assert.equal(row(srv, 'a1').data.paid, true);
   assert.equal(row(srv, 'n1').data.text, 'Final wording');
   assert.equal(row(srv, 'n1').data.signedAt, signedAt);
+  assert.equal(row(srv, 'v1').updated_at, t3, 'the cancelled invoice was not uploaded again');
+  assert.equal(await page.evaluate(() => S.invoices.find(x => x.id === 'v1').void.reason), 'wrong price', 'and stays cancelled');
   assert.equal(srv.records.filter(r => r.deleted).length, 0, 'nothing was removed');
+  // a backup that undoes nothing says nothing about it
+  await page.evaluate(() => restoreFrom(JSON.stringify({ app: 'Junctura', data: S })));
+  await page.waitForTimeout(500);
+  assert.doesNotMatch(await page.textContent('.modal'), /It also undoes/);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

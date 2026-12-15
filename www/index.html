@@ -2311,10 +2311,15 @@ function restoreFrom(t){
       if(k==='appts')fixCal(r);cur.push(r)}}
     S.settings.onboarded=true;S.rev=rev;save();toast('Backup added to your account')};
   const what=`It holds ${B.clients.length} client${B.clients.length===1?'':'s'} and ${B.appts.length} session${B.appts.length===1?'':'s'}.`;
-  if(!acct){ask('Restore this backup?',`${what} It replaces what is on this phone now.`,[{label:'Restore',run:replace}]);return}
+  // Replacing puts every record back to the file's version. What the app otherwise never undoes is counted and said first:
+  // a note signed (or marked "entered in error") since the backup loses that, and a cancelled invoice is valid again.
+  const unsign=S.notes.filter(n=>noteLocked(n)&&B.notes.some(b=>b.id===n.id&&!noteLocked(b))).length,unvoid=S.invoices.filter(v=>v.void&&B.invoices.some(b=>b.id===v.id&&!b.void)).length;
+  const back=[unsign?`${unsign} signed note${unsign===1?' goes':'s go'} back to ${unsign===1?'its':'their'} unsigned wording`:'',unvoid?`${unvoid} cancelled invoice${unvoid===1?' becomes':'s become'} valid again`:''].filter(Boolean);
+  const undo=back.length?` It also undoes what was done since the backup: ${back.join(' and ')}.`:'';
+  if(!acct){ask('Restore this backup?',`${what} It replaces what is on this phone now.${undo}`,[{label:'Restore',run:replace}]);return}
   const lost=k=>S[k].filter(x=>!x.demo&&!B[k].some(b=>b.id===x.id)).length;
   const gone=[[lost('clients'),'client'],[lost('appts'),'session'],[lost('notes'),'note'],[lost('measures'),'measurement'],[lost('invoices'),'invoice'],[lost('expenses'),'expense']].filter(x=>x[0]).map(([n,w])=>`${n} ${w}${n===1?'':'s'}`);
-  ask('Restore this backup?',`${what} You are signed in, so a restore changes your account <b>${esc(SESSION.user.email)}</b> on all your devices, not only this phone.<br><br><b>Add to my account</b> brings back what is in the file and no longer in your account. What you have now stays exactly as it is, and nothing is removed.<br><br><b>Replace everything</b> makes the account exactly like the file${gone.length?`: ${gone.join(', ')} that ${gone.length===1&&/^1 /.test(gone[0])?'is':'are'} not in the file will be deleted, together with your current settings`:'; nothing you have now is missing from it, but your settings go back to those in the file'}.`,
+  ask('Restore this backup?',`${what} You are signed in, so a restore changes your account <b>${esc(SESSION.user.email)}</b> on all your devices, not only this phone.<br><br><b>Add to my account</b> brings back what is in the file and no longer in your account. What you have now stays exactly as it is, and nothing is removed.<br><br><b>Replace everything</b> makes the account exactly like the file${gone.length?`: ${gone.join(', ')} that ${gone.length===1&&/^1 /.test(gone[0])?'is':'are'} not in the file will be deleted, together with your current settings`:'; nothing you have now is missing from it, but your settings go back to those in the file'}.${undo}`,
     [{label:'Replace everything',cls:'bad',run:replace},{label:'Add to my account',run:merge}]);
 }
 /* --- .ics import (Google Calendar, Outlook, Apple) --- */
