@@ -21,9 +21,13 @@ create table if not exists public.records (
   updated_at timestamptz not null default clock_timestamp(),
   primary key (user_id, kind, id)
 );
+-- The app's download asks for "my records changed since the last one I saw, oldest first, a thousand at a
+-- time" (where updated_at >= ? order by updated_at, kind, id). This index finds them; tests/db/rules.sql checks it.
 create index if not exists records_by_time on public.records (user_id, updated_at);
 
--- The server stamps the time of every change, so phones with wrong clocks still sync correctly.
+-- The server stamps the time of every change (new record, change, deletion mark), whatever time the
+-- phone sends, so phones with wrong clocks still sync correctly. clock_timestamp() moves on within one
+-- save, so the records of one upload get times of their own and a download can page through them.
 create or replace function public.touch_record() returns trigger
 language plpgsql as $$ begin new.updated_at := clock_timestamp(); return new; end $$;
 drop trigger if exists records_touch on public.records;

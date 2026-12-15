@@ -78,6 +78,89 @@ do $$ begin
     raise exception 'ticks were not recorded as expected: %', public.get_shared_program('tokenA_aaaaaaaaaaaaaaaaaa') -> 'done'; end if;
 end $$;
 
+-- sync between phones: the server stamps the time of every change, whatever a phone sends, and the app's
+-- download ("everything of mine changed since the last one, oldest first") is found through an index
+reset role;
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-0000000000d1', 'sync@example.com'),
+  ('00000000-0000-0000-0000-0000000000d2', 'sync.other@example.com');
+set role authenticated; set request.uid = '00000000-0000-0000-0000-0000000000d1';
+do $$
+declare t0 timestamptz := clock_timestamp(); t1 timestamptz; t2 timestamptz; n int;
+begin
+  -- a phone whose clock is wrong, in either direction, or that sends no time at all.
+  -- 'invoices' is a kind newer copies of the app write: the server needs to know nothing about a kind.
+  insert into public.records (kind, id, data, updated_at) values
+    ('clients', 's1', '{"name":"Clock in the past"}', '2001-01-01'),
+    ('invoices', 'i1', '{"no":"2026-0001"}', '2099-01-01'),
+    ('appts', 's2', '{"date":"2026-12-10"}', null);
+  insert into public.records (kind, id, data) values ('notes', 's3', '{"text":"no time sent"}');
+  select count(*) into n from public.records where updated_at >= t0 and updated_at <= clock_timestamp();
+  if n <> 4 then raise exception 'new records kept the time the phone sent: %', (select string_agg(id || ' ' || updated_at, ', ') from public.records); end if;
+
+  -- every change is stamped again, later than before: a plain change, one that sends its own time,
+  -- the app's insert-or-update, a deletion mark, and a save that changes nothing
+  select max(updated_at) into t1 from public.records;
+  update public.records set data = '{"name":"Changed"}' where id = 's1';
+  select updated_at into t2 from public.records where id = 's1';
+  if t2 <= t1 then raise exception 'a change was not stamped'; end if;
+  t1 := t2;
+  update public.records set updated_at = '2001-01-01' where id = 'i1';
+  select updated_at into t2 from public.records where id = 'i1';
+  if t2 <= t1 then raise exception 'a phone could set the time of a change itself: %', t2; end if;
+  t1 := t2;
+  insert into public.records (user_id, kind, id, data, deleted, updated_at)
+    values ('00000000-0000-0000-0000-0000000000d1', 'appts', 's2', '{"date":"2026-12-11"}', false, '1999-01-01'),
+           ('00000000-0000-0000-0000-0000000000d1', 'appts', 's4', '{"date":"2026-12-12"}', false, '2099-01-01')
+    on conflict (user_id, kind, id) do update set data = excluded.data, deleted = excluded.deleted, updated_at = excluded.updated_at;
+  if (select min(updated_at) from public.records where kind = 'appts') <= t1 or (select max(updated_at) from public.records) > clock_timestamp()
+    then raise exception 'insert-or-update was not stamped by the server'; end if;
+  select max(updated_at) into t1 from public.records;
+  update public.records set deleted = true where id = 's3';
+  if (select updated_at from public.records where id = 's3') <= t1 then raise exception 'a deletion mark was not stamped'; end if;
+  select max(updated_at) into t1 from public.records;
+  update public.records set data = data where id = 's4';
+  if (select updated_at from public.records where id = 's4') <= t1 then raise exception 'a save that changes nothing was not stamped'; end if;
+  if (select data->>'date' from public.records where id = 's2') <> '2026-12-11' then raise exception 'insert-or-update did not save'; end if;
+end $$;
+reset role;
+do $$
+declare ix text; plan text := ''; line text;
+begin
+  -- the stamp is a trigger before every insert and update of a row, and it is switched on
+  if not exists (select 1 from pg_trigger where tgrelid = 'public.records'::regclass and not tgisinternal and tgenabled = 'O'
+                   and tgfoid = 'public.touch_record()'::regprocedure and tgtype = 1 + 2 + 4 + 16) then
+    raise exception 'records has no working "before insert or update, for each row" trigger that stamps the time'; end if;
+  -- an index that starts with the account, then the time of change
+  select c.relname into ix from pg_index i join pg_class c on c.oid = i.indexrelid
+   where i.indrelid = 'public.records'::regclass and i.indisvalid and i.indpred is null
+     and (select attname from pg_attribute where attrelid = i.indrelid and attnum = i.indkey[0]) = 'user_id'
+     and (select attname from pg_attribute where attrelid = i.indrelid and attnum = i.indkey[1]) = 'updated_at'
+   limit 1;
+  if ix is null then raise exception 'no index on records (user_id, updated_at)'; end if;
+  -- two accounts with a few thousand records each; the question is then asked as the app asks it, as one of them
+  insert into public.records (user_id, kind, id, data)
+    select u, (array['clients', 'appts', 'notes', 'measures', 'invoices'])[1 + g % 5], 'bulk' || g, '{}'
+    from unnest(array['00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000d2']::uuid[]) u, generate_series(1, 3000) g;
+  analyze public.records;
+  set local role authenticated;
+  perform set_config('request.uid', '00000000-0000-0000-0000-0000000000d1', true);
+  if (select count(*) from (select kind, id from public.records where updated_at >= '1970-01-01' order by updated_at, kind, id limit 1000) q) <> 1000
+    or (select count(*) from public.records where updated_at >= '1970-01-01') <> 3005 then raise exception 'the download does not return the account''s own records, a page at a time'; end if;
+  -- (no rows are expected after a time in the future, so the planner has every reason to prefer the index if it can use it)
+  for line in execute 'explain (costs off) select kind, id, data, deleted, updated_at from public.records where updated_at >= now() + interval ''1 day'' order by updated_at, kind, id limit 1000' loop
+    plan := plan || line || E'\n';
+  end loop;
+  reset role;
+  if plan !~ ('Index Scan (using|on) ' || ix) or plan !~ 'Index Cond: [^\n]*user_id[^\n]*updated_at' or plan ~ 'Seq Scan' then
+    raise exception E'the app''s download is not answered from the index %:\n%', ix, plan; end if;
+end $$;
+-- and all of it, the invoices too, goes with the account
+delete from auth.users where id::text like '%-0000000000d_';
+do $$ begin
+  if exists (select 1 from public.records where id = 'i1' or id like 'bulk%' or user_id::text like '%-0000000000d_') then raise exception 'records left behind after the sync accounts were deleted'; end if;
+end $$;
+
 -- client exercise pages are a Pro feature, and the server decides it
 reset role;
 insert into auth.users (id, email) values
