@@ -505,3 +505,49 @@ test('updating the app: data and sync notes saved by the previous version are re
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('the one-time clean-up after the update never removes the history of a client the account still has', async () => {
+  const { page, errors, ctx } = await start();
+  await page.evaluate(() => {
+    S.clients.push({ id: 'c1', name: 'Maya Khoury', phone: '' }, { id: 'c2', name: 'Still in the account', phone: '' });
+    for (let i = 0; i < 6; i++) S.appts.push({ id: 'a' + i, clientId: i < 5 ? 'c2' : 'c1', serviceId: 's1', date: '2026-11-0' + (i + 1), time: '10:00', duration: 45, price: 30, status: 'done', paid: true });
+    S.notes.push({ id: 'n1', clientId: 'c2', date: '2026-11-01', text: 'First visit', pain: 5 }, { id: 'n2', clientId: 'c1', date: '2026-11-06', text: 'Before the edit', pain: '' });
+    S.measures.push({ id: 'm1', clientId: 'c2', date: '2026-11-01', kind: 'custom', name: 'Knee flexion', value: 95 });
+    S.waitlist.push({ id: 'w1', clientId: 'c2', name: 'Still in the account', added: '2026-11-01' });
+    save();
+  });
+  await page.waitForTimeout(3600);
+  await synced(page);
+  // weeks go by (the fake cloud's clock moves on), and the phone syncs a later change
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('fakeServer')); s.t += 5000; localStorage.setItem('fakeServer', JSON.stringify(s)); getClient('c1').phone = '03 123 456'; save(); });
+  await page.waitForTimeout(3600);
+  await synced(page);
+  const live = srv => srv.records.filter(r => !r.deleted).length;
+  const had = live(await fakeServer(page));
+  // The phone as the previous version could leave it: one client never arrived (its download skipped a row), the client's
+  // sessions and notes did; a measurement of a client deleted long ago is still there; the clean-up has not run yet.
+  await page.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('physiodesk.v1')); delete d.settings.orphansDone;
+    d.clients = d.clients.filter(c => c.id !== 'c2');
+    d.measures.push({ id: 'm9', clientId: 'longgone', date: '2025-01-01', kind: 'custom', name: 'Old leftover', value: 1 });
+    d.notes.find(n => n.id === 'n2').text = 'Edited on this phone, not uploaded yet';
+    d.rev = (+d.rev || 0) + 1;
+    localStorage.setItem('physiodesk.v1', JSON.stringify(d));
+    const y = JSON.parse(localStorage.getItem('physiodesk.sync')); delete y.hashes['clients:c2'];
+    localStorage.setItem('physiodesk.sync', JSON.stringify(y));
+  });
+  await page.reload();
+  await page.waitForTimeout(2200);
+  await synced(page);
+  await page.waitForTimeout(3600);
+  const now = await page.evaluate(() => ({ c2: !!getClient('c2'), appts: S.appts.filter(a => a.clientId === 'c2').length, notes: S.notes.filter(n => n.clientId === 'c2').length,
+    measures: S.measures.map(m => m.id).join(), wait: S.waitlist.length, done: S.settings.orphansDone, n2: S.notes.find(n => n.id === 'n2').text }));
+  assert.deepEqual(now, { c2: true, appts: 5, notes: 1, measures: 'm1', wait: 1, done: true, n2: 'Edited on this phone, not uploaded yet' });
+  const srv = await fakeServer(page);
+  assert.equal(live(srv), had, 'the account has as many records as before');
+  assert.equal(srv.records.filter(r => r.deleted && r.id !== 'm9').length, 0, 'nothing of the account was deleted');
+  assert.equal(row(srv, 'n2').data.text, 'Edited on this phone, not uploaded yet', 'the edit made on this phone went up and was not overwritten');
+  assert.equal(await page.evaluate(() => CLOUD.state), 'ok');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
