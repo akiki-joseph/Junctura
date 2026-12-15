@@ -588,6 +588,105 @@ test('sync-plan: the signed-in account is checked with RevenueCat and its plan r
   assert.equal(readSubscriber({ subscriber: rcSubscriber() }, { entitlement: 'gold' }), null, 'another entitlement is not Pro');
 });
 
+test('store webhook with the RevenueCat key: a transfer notice ends an account only when RevenueCat no longer lists its subscription', async () => {
+  const { handleWebhook } = await load('revenuecat.js');
+  const paid = iso(Date.now() + 25 * DAY), listed = iso(Date.now() + 20 * DAY);
+  const world = (subscribers, more = {}) => {
+    const w = fakeStore({ secrets: { REVENUECAT_API_KEY: 'sk_test' }, subscribers, ...more });
+    Object.assign(w.profiles[U], { plan: 'pro', pro_until: paid, pro_source: 'store', store: 'play', plan_event_ms: 1000 });
+    return w;
+  };
+  // the notice as RevenueCat sends it: two lists of ids, no end date, and not always the environment
+  const transfer = w => handleWebhook({ env: w.env, fetch: w.fetch, authorization: 'hook-secret',
+    payload: { event: { type: 'TRANSFER', id: 'T1', event_timestamp_ms: 2000, transferred_from: [U], transferred_to: [V] } } });
+
+  // U pays and RevenueCat still lists it; what moved to V was a test purchase: U keeps Pro, V gets nothing
+  let w = world({ [U]: rcSubscriber({ expires_date: listed }), [V]: rcSubscriber({}, { is_sandbox: true }) });
+  let r = await transfer(w);
+  assert.deepEqual(w.asked, [U, V]);
+  assert.deepEqual(r.body, { type: 'TRANSFER', updated: 1, notes: ['RevenueCat lists no subscription for the receiving account'] });
+  assert.deepEqual(w.calls.map(c => [c.p_user, c.p_type]), [[U, 'SYNC']], 'the paying account is only brought in step with RevenueCat');
+  assert.deepEqual([w.profiles[U].plan, w.profiles[U].pro_until, w.profiles[U].pro_source], ['pro', listed, 'store']);
+  assert.deepEqual([w.profiles[V].plan, w.profiles[V].pro_until], ['free', null], 'an account that never paid is not handed the days of one that did');
+
+  // the same when RevenueCat lists nothing at all for the receiver
+  w = world({ [U]: rcSubscriber() });
+  r = await transfer(w);
+  assert.equal(w.profiles[U].plan, 'pro');
+  assert.equal(w.profiles[V].plan, 'free');
+
+  // a real transfer: RevenueCat lists the subscription for V and no longer for U
+  w = world({ [V]: rcSubscriber({ expires_date: listed }) });
+  r = await transfer(w);
+  assert.deepEqual(r.body, { type: 'TRANSFER', updated: 2 });
+  assert.deepEqual([w.profiles[U].plan, w.profiles[U].pro_source], ['trial', null]);
+  assert.deepEqual([w.profiles[V].plan, w.profiles[V].pro_until, w.profiles[V].pro_source], ['pro', listed, 'store'], 'the date is RevenueCat\'s, not the one handed over');
+
+  // the losing account's own subscription has ended in RevenueCat's list: it is ended here too
+  w = world({ [U]: rcSubscriber({ expires_date: iso(Date.now() - 3 * DAY) }), [V]: rcSubscriber({ expires_date: listed }) });
+  await transfer(w);
+  assert.deepEqual([w.profiles[U].plan, w.profiles[V].plan], ['trial', 'pro']);
+
+  // RevenueCat cannot be asked: the notice is followed as before, with the date the losing account had
+  w = world({}, { revenuecatDown: true });
+  r = await transfer(w);
+  assert.deepEqual(r.body, { type: 'TRANSFER', updated: 2 });
+  assert.deepEqual([w.profiles[U].plan, w.profiles[V].plan, w.profiles[V].pro_until], ['trial', 'pro', paid]);
+});
+
+test('sync-plan: a store plan ends when RevenueCat no longer lists the subscription for the account', async () => {
+  const { syncPlan, listsNothing } = await load('revenuecat.js');
+  const paid = iso(Date.now() + 25 * DAY), tokens = { u: U, v: V, gift: GIFT };
+  const world = (more = {}) => {
+    const w = fakeStore({ secrets: { REVENUECAT_API_KEY: 'sk_test' }, tokens, ...more });
+    Object.assign(w.profiles[U], { plan: 'pro', pro_until: paid, pro_source: 'store', store: 'play', plan_event_ms: 1000, trial_ends: iso(Date.now() - DAY) });
+    return w;
+  };
+  const ask = (w, token) => syncPlan({ env: w.env, fetch: w.fetch, authorization: 'Bearer ' + token });
+
+  // the subscription was restored on another account and the notice never arrived: RevenueCat lists nothing here
+  let w = world();
+  let r = await ask(w, 'u');
+  assert.equal(r.status, 200);
+  assert.deepEqual([r.body.plan, r.body.pro_source], ['free', null]);
+  assert.deepEqual(w.calls.map(c => [c.p_user, c.p_type, c.p_until]), [[U, 'SYNC', null]]);
+  assert.ok(Date.parse(r.body.pro_until) <= Date.now(), 'the paid date does not stay in the future');
+  // an account that never bought, and one given Pro by hand: nothing is written at all
+  w.calls.length = 0;
+  r = await ask(w, 'v');
+  assert.deepEqual([r.body.plan, w.profiles[V].plan_event_ms], ['free', null]);
+  r = await ask(w, 'gift');
+  assert.deepEqual([r.body.plan, r.body.pro_until, r.body.pro_source], ['pro', null, 'manual']);
+  assert.equal(w.calls.length, 0);
+
+  // only a test purchase is listed, and test purchases do not count: the same as nothing
+  w = world({ subscribers: { [U]: rcSubscriber({}, { is_sandbox: true }) } });
+  assert.equal((await ask(w, 'u')).body.plan, 'free');
+  // ...while with test purchases allowed it is the subscription
+  w = world({ subscribers: { [U]: rcSubscriber({}, { is_sandbox: true }) }, secrets: { REVENUECAT_API_KEY: 'sk_test', REVENUECAT_SANDBOX: 'allow' } });
+  assert.equal((await ask(w, 'u')).body.plan, 'pro');
+
+  // RevenueCat down, or an entitlement it lists without an end date: the paid plan stays exactly as it is
+  for (const more of [{ revenuecatDown: true }, { subscribers: { [U]: rcSubscriber({ expires_date: null }) } }]) {
+    w = world(more);
+    r = await ask(w, 'u');
+    assert.deepEqual([r.body.plan, r.body.pro_until, r.body.pro_source], ['pro', paid, 'store']);
+    assert.equal(w.calls.length, 0);
+  }
+
+  // the entitlement's name is set wrong on the server: nobody who pays loses the plan over it
+  w = world({ subscribers: { [U]: rcSubscriber() }, secrets: { REVENUECAT_API_KEY: 'sk_test', REVENUECAT_ENTITLEMENT: 'gold' } });
+  r = await ask(w, 'u');
+  assert.deepEqual([r.body.plan, r.body.pro_until, w.calls.length], ['pro', paid, 0]);
+
+  // "lists nothing" is said only of an answer that could be read
+  assert.equal(listsNothing({ subscriber: { entitlements: {}, subscriptions: {} } }), true);
+  assert.equal(listsNothing({ subscriber: rcSubscriber() }), false);
+  assert.equal(listsNothing({ subscriber: rcSubscriber() }, { entitlement: 'gold' }), false, 'an entitlement of another name: the name may be set wrong here');
+  assert.equal(listsNothing({ subscriber: rcSubscriber({ expires_date: null }) }), false, 'an entitlement without an end date is not "nothing"');
+  for (const odd of [null, {}, { subscriber: null }, { subscriber: {} }, { subscriber: { entitlements: 'x' } }, { message: 'Internal error' }]) assert.equal(listsNothing(odd), false);
+});
+
 test('a renewal that Google Play reports late does not put a paying customer on Free', async () => {
   const { syncPlan, handleWebhook, readSubscriber } = await load('revenuecat.js');
   const MIN = 60000, ago = ms => iso(Date.now() - ms);

@@ -5,7 +5,9 @@
 // Both write through the database function apply_store_event (supabase/schema.sql), which ignores
 // late or repeated events, never touches Pro given by hand and never stores Pro without an end date.
 // With the REVENUECAT_API_KEY secret set, both ask RevenueCat for the subscription as it is right now
-// instead of trusting one event. Kept free of Deno APIs so tests run it in Node.
+// instead of trusting one event: a transfer notice ends an account only when RevenueCat no longer lists
+// a paid subscription for it, and sync-plan ends a store plan RevenueCat no longer lists at all.
+// Kept free of Deno APIs so tests run it in Node.
 import { sameSecret, projectKey, NO_DATABASE_KEY } from './secret.js';
 
 const NOBODY = '00000000-0000-0000-0000-000000000000';   // no account has this id
@@ -69,14 +71,32 @@ export function readSubscriber(body, { entitlement = 'pro', sandbox = false } = 
   return { until: new Date(until).toISOString(), store: bought.store || e.store || null, eventMs: asked, pending };
 }
 
-// Asks RevenueCat about one account. null when there is no key, RevenueCat cannot be reached, or it has nothing to go by.
+// RevenueCat answered, and lists no purchase that counts for this account: no entitlement at all (never
+// bought, or the subscription was moved to another account), or only a test purchase while those are
+// not allowed. Not the same as "could not ask", and not an entitlement without an end date. An account
+// that holds an entitlement of another name is not "nothing" either: the name may be set wrong on the
+// server (REVENUECAT_ENTITLEMENT), and that must never end the plans of people who pay.
+export function listsNothing(body, { entitlement = 'pro', sandbox = false } = {}) {
+  const sub = body && body.subscriber;
+  if (!sub || !sub.entitlements || typeof sub.entitlements !== 'object') return false;
+  const e = sub.entitlements[entitlement];
+  if (!e) return !Object.keys(sub.entitlements).length;
+  const bought = (sub.subscriptions && sub.subscriptions[e.product_identifier]) || {};
+  return !!bought.is_sandbox && !sandbox;
+}
+
+// Asks RevenueCat about one account. Three answers:
+//   { until, store, eventMs, pending }  the subscription (see readSubscriber)
+//   { none: true, eventMs }             RevenueCat answered and lists nothing that counts for this account
+//   null                                no key, RevenueCat cannot be reached, or an answer that cannot be read
 async function storeTruth({ env, fetch }, user) {
   const key = env('REVENUECAT_API_KEY');
   if (!key) return null;
   try {
     const r = await fetch(`https://api.revenuecat.com/v1/subscribers/${encodeURIComponent(user)}`, { headers: { Authorization: 'Bearer ' + key, Accept: 'application/json' } });
     if (!r.ok) return null;
-    return readSubscriber(await r.json(), { entitlement: env('REVENUECAT_ENTITLEMENT') || 'pro', sandbox: sandboxAllowed(env) });
+    const body = await r.json(), opt = { entitlement: env('REVENUECAT_ENTITLEMENT') || 'pro', sandbox: sandboxAllowed(env) };
+    return readSubscriber(body, opt) || (listsNothing(body, opt) ? { none: true, eventMs: Number(body.request_date_ms) || Date.now() } : null);
   } catch (e) { return null; }
 }
 
@@ -122,17 +142,28 @@ export async function handleWebhook({ env, fetch, authorization, payload }) {
     const truth = await storeTruth({ env, fetch }, user);
     // a renewal the store has not reported yet: nothing is written, unless this very notice says it is over
     const over = type === 'EXPIRATION' || type === 'REFUND';
-    if (truth && !truth.pending) results.push(await db.apply(user, 'SYNC', truth.until, truth.eventMs, truth.store));
-    else if (truth && !over) results.push({ applied: false, reason: 'the renewal is pending' });
+    if (truth && truth.until && !truth.pending) results.push(await db.apply(user, 'SYNC', truth.until, truth.eventMs, truth.store));
+    else if (truth && truth.pending && !over) results.push({ applied: false, reason: 'the renewal is pending' });
+    // a transfer notice names no purchase: when RevenueCat lists none for the receiving account, there is nothing to give it
+    else if (truth && truth.none && type === 'TRANSFER') results.push({ applied: false, reason: 'RevenueCat lists no subscription for the receiving account' });
     else if (until || type !== 'TRANSFER') results.push(await db.apply(user, type, until, eventMs, store));
     else results.push({ applied: false, reason: 'the transferred subscription has no known end date' });
   };
   try {
     if (ev.type === 'TRANSFER') {
       // "Restore purchases" on another account moves the subscription there. The event carries no
-      // end date: the account that loses the subscription hands over the date it had.
+      // end date: the account that loses the subscription hands over the date it had. That date is
+      // used for the receiver only when RevenueCat cannot be asked (see apply above).
       let handed = 0;
       for (const user of uuids(ev.transferred_from)) {
+        // RevenueCat still lists a paid subscription for it (what was moved was something else, a test
+        // purchase for one): it keeps its plan and hands nothing over
+        const truth = await storeTruth({ env, fetch }, user);
+        if (truth && truth.until && (truth.pending || Date.parse(truth.until) > Date.now())) {
+          if (truth.pending) results.push({ applied: false, reason: 'the renewal is pending' });
+          else results.push(await db.apply(user, 'SYNC', truth.until, truth.eventMs, truth.store));
+          continue;
+        }
         const r = await db.apply(user, 'TRANSFER', null, eventMs, store);
         results.push(r);
         handed = Math.max(handed, Date.parse(r.released_until || '') || 0);
@@ -172,14 +203,23 @@ export async function syncPlan({ env, fetch, authorization }) {
   try {
     const truth = await storeTruth({ env, fetch }, user);
     // while a renewal is pending nothing is written: the plan is returned as it is
-    if (truth && !truth.pending) {
+    if (truth && truth.until && !truth.pending) {
       try {
         const r = await db.apply(user, 'SYNC', truth.until, truth.eventMs, truth.store);
         if (r && r.plan) return { status: 200, body: pick(r) };
       } catch (e) { /* the database has no apply_store_event yet: answer with the plan as it is */ }
     }
-    const row = await db.profile(user);
+    let row = await db.profile(user);
     if (!row) return { status: 404, body: { error: 'No profile for this account' } };
+    // RevenueCat lists nothing for an account that is Pro through the store: the subscription was moved
+    // to another account ("Restore purchases" there) and the notice about it never arrived. The paid
+    // plan ends here. Any other account is left exactly as it is; Pro given by hand is never touched.
+    if (truth && truth.none && row.plan === 'pro' && row.pro_source === 'store') {
+      try {
+        const r = await db.apply(user, 'SYNC', null, truth.eventMs, null);
+        if (r && r.plan) row = r;
+      } catch (e) { /* the database has no apply_store_event yet: answer with the plan as it is */ }
+    }
     return { status: 200, body: pick(row) };
   } catch (e) {
     return { status: 500, body: { error: String(e.message || e) } };
