@@ -94,6 +94,18 @@ begin
     end if;
   exception when others then null;   -- never stops an account from being deleted
   end;
+  -- Supabase can keep a log of sign-ins inside the database (auth.audit_log_entries), with the
+  -- account's id and email address in each entry and no tie to the account itself. This removes
+  -- the entries of the account being deleted. A block of its own: whatever happens here (no such
+  -- table, no right to delete from it), the trial above is remembered and the account is deleted.
+  begin
+    delete from auth.audit_log_entries
+     where payload ->> 'actor_id' = old.id::text
+        or payload -> 'traits' ->> 'user_id' = old.id::text
+        or (coalesce(old.email, '') <> '' and (lower(payload ->> 'actor_username') = lower(old.email)
+                                               or lower(payload -> 'traits' ->> 'user_email') = lower(old.email)));
+  exception when others then null;
+  end;
   return old;
 end $$;
 drop trigger if exists on_auth_user_deleted on auth.users;

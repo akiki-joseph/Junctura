@@ -300,6 +300,16 @@ insert into auth.users (id, email) values
 update public.profiles set plan = 'free', trial_ends = now() - interval '3 days' where id = '00000000-0000-0000-0000-0000000000f1';
 update public.profiles set trial_ends = now() + interval '12 days' where id = '00000000-0000-0000-0000-0000000000f2';
 update public.profiles set plan = 'free', trial_ends = now() - interval '2 years' where id = '00000000-0000-0000-0000-0000000000f3';
+-- the sign-in log of the database provider holds the email address in each entry, under several names
+insert into auth.audit_log_entries (payload) values
+  ('{"action":"user_signedup","actor_id":"00000000-0000-0000-0000-0000000000f1","actor_username":"again@example.com","log_type":"team"}'),
+  ('{"action":"login","actor_id":"00000000-0000-0000-0000-0000000000f1","actor_username":"","log_type":"account"}'),
+  ('{"action":"user_recovery_requested","actor_id":"00000000-0000-0000-0000-000000000000","actor_username":"Again@Example.com","log_type":"user"}'),
+  ('{"action":"user_modified","actor_id":"00000000-0000-0000-0000-000000000000","actor_username":"service_role","traits":{"user_id":"00000000-0000-0000-0000-0000000000f1"}}'),
+  ('{"action":"user_invited","actor_id":"00000000-0000-0000-0000-000000000000","actor_username":"service_role","traits":{"user_email":"again@example.com"}}'),
+  ('{"action":"login","actor_id":"00000000-0000-0000-0000-0000000000f2","actor_username":"halfway@example.com","log_type":"account"}'),
+  ('{"action":"login","actor_id":"00000000-0000-0000-0000-0000000000f3","actor_username":"longago@example.com","log_type":"account"}'),
+  (null);
 -- the therapist deletes the account from inside the app
 set role authenticated; set request.uid = '00000000-0000-0000-0000-0000000000f1';
 select public.delete_my_account() \gset gone_
@@ -309,7 +319,23 @@ do $$ begin
   begin perform public.private_hash('x'); raise exception 'a therapist can compute server hashes'; exception when insufficient_privilege then null; end;
 end $$;
 reset role;
-delete from auth.users where id in ('00000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-0000000000f3');
+do $$ begin
+  if exists (select 1 from auth.audit_log_entries where payload::text ilike '%again@example.com%' or payload::text like '%0000000000f1%') then
+    raise exception 'the deleted account''s email address or id is still in the sign-in log: %', (select json_agg(payload) from auth.audit_log_entries); end if;
+  if (select count(*) from auth.audit_log_entries) <> 3 then raise exception 'deleting one account removed other accounts'' sign-in log entries'; end if;
+end $$;
+-- an account removed by the owner in the dashboard goes the same way; and when the log cannot be
+-- cleaned (here: it is not there at all) the account is still deleted and its trial still remembered
+delete from auth.users where id = '00000000-0000-0000-0000-0000000000f2';
+do $$ begin
+  if exists (select 1 from auth.audit_log_entries where payload::text like '%halfway@example.com%') then raise exception 'an account deleted from the dashboard stayed in the sign-in log'; end if;
+end $$;
+alter table auth.audit_log_entries rename to audit_log_entries_away;
+delete from auth.users where id = '00000000-0000-0000-0000-0000000000f3';
+alter table auth.audit_log_entries_away rename to audit_log_entries;
+do $$ begin
+  if exists (select 1 from auth.users where id = '00000000-0000-0000-0000-0000000000f3') then raise exception 'an account could not be deleted without the sign-in log'; end if;
+end $$;
 update public.used_trials set deleted_at = now() - interval '13 months' where trial_ends < now() - interval '1 year';
 do $$ begin
   if (select count(*) from public.used_trials where email_hash in (public.private_hash('again@example.com'), public.private_hash('halfway@example.com'), public.private_hash('longago@example.com'))) <> 3

@@ -10,6 +10,9 @@ grant usage on schema auth to anon, authenticated, service_role;
 create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}');
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.uid', true), '')::uuid $$;
 grant usage on schema public to anon, authenticated, service_role;
+-- Supabase's sign-in audit log, as far as schema.sql touches it: entries hold the account's id and email
+-- in "payload" and are not tied to auth.users, so deleting a user leaves them unless something removes them.
+create table auth.audit_log_entries (instance_id uuid, id uuid primary key default gen_random_uuid(), payload json, created_at timestamptz default now(), ip_address varchar(64) not null default '');
 -- A stand-in for pg_cron, the database's timer: the two calls schema.sql makes and the list of jobs.
 create schema cron;
 create table cron.job (jobid bigserial primary key, schedule text not null, command text not null, jobname text unique);

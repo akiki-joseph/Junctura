@@ -68,6 +68,7 @@ test('privacy policy: written for any country, names every company that helps, a
   // children, retention
   assert.match(t, /Children.*aged 18 or over.*parent or guardian/);
   assert.match(t, /90 days/); assert.match(t, /12 months/); assert.match(t, /within 30 days/);
+  assert.match(t, /technical log of sign-ins, which can contain the email address; that log is removed on the provider's schedule, within 30 days/);
   // what the app really does (the app's own notes on data handling)
   assert.match(t, /private file that only Junctura can read/);
   assert.match(t, /leave its data out of the phone's cloud backup/);
@@ -189,6 +190,11 @@ test('terms: both stores, automatic renewal, refunds, and a law clause that take
   const del = await mainText(page, 'delete-account.html');
   assert.match(del, /Deleting your account does not cancel it: Google Play or the App Store keeps charging you until you cancel it/);
   assert.match(del, /private backup file/);
+  // the provider's sign-in log can hold the email address: both pages say so, the database removes a deleted
+  // account's entries from the copy inside the database, and the guide has the owner switch that copy off
+  assert.match(del, /technical log of sign-ins, which can contain your email address.*removed on the provider's schedule, within 30 days/);
+  assert.match(fs.readFileSync(path.join(ROOT, 'supabase', 'schema.sql'), 'utf8'), /delete from auth\.audit_log_entries\s+where payload ->> 'actor_id' = old\.id::text/);
+  assert.match(fs.readFileSync(path.join(ROOT, 'docs', 'LAUNCH.md'), 'utf8').replace(/\s+/g, ' '), /switch \*\*Write audit logs to the database\*\* off → \*\*Save\*\*.{0,80}delete from auth\.audit_log_entries;/);
   assert.match(del, /treatment notes \(signed or not, with their earlier versions and addenda\)/);
   assert.match(del, /invoices, payments and expenses/);
   assert.match(del, /That client's invoices stay under Money → Invoices/);

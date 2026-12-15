@@ -64,6 +64,17 @@ request** → **Merge pull request** → **Confirm merge**. About 5 to 8 minutes
    The answer must list `junctura-program-cleanup`. If it says instead that `cron.job` does not exist, the
    timer could not be switched on from the file: Supabase → **Database** → **Extensions** → search
    **pg_cron** → switch it on, then do step 2 again and repeat this check.
+4. Keep email addresses out of the database's sign-in log (once). Supabase can write a line into the
+   database for every sign-in, with the email address in it, and those lines are not removed when someone
+   deletes their account. The delete-account page promises that only a scrambled code of the address stays.
+   Supabase → **Authentication** → **Audit Logs** (under **Configuration**) → switch **Write audit logs to
+   the database** off → **Save**. Then empty what is already there, in the SQL Editor:
+   ```sql
+   delete from auth.audit_log_entries;
+   ```
+   Nothing in the app reads that log. Supabase still keeps its own copy outside the database for a few days
+   (1 day on its Free plan, 7 on Pro, 28 on Team), which the privacy policy mentions. If the switch is ever
+   on again, the database file removes a deleted account's lines by itself.
 
 **c. Your friend keeps Pro for free.** In the same SQL Editor, run this with the email of his account:
 ```sql
