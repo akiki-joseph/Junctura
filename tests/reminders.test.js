@@ -128,3 +128,25 @@ test('scheduled SMS and notifications use the day word as read at send time', as
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('the switch left on where the server cannot send yet, on a copy without phone reminders: one button switches it off and the one-tap list stays', async () => {
+  const NOT_LIVE = "window.PD_CONFIG={supabaseUrl:'https://x.supabase.co',supabaseKey:'k',siteUrl:'https://site.example/',autoRemindLive:false}";
+  const { page, errors, ctx } = await openApp({ cloud: true, config: NOT_LIVE });
+  await signUp(page);
+  await page.click('[data-act=onbStart]:not([data-demo])');
+  await page.waitForTimeout(400);
+  await page.evaluate(() => {
+    S.clients.push({ id: 'c1', name: 'Maya Khoury', phone: '71 230 914' });
+    S.appts.push({ id: 'a1', clientId: 'c1', serviceId: 's1', placeId: 'own', kind: 'private', date: addDays(today(), 1), time: '10:00', duration: 45, price: 30, cut: 0, status: 'scheduled', paid: false });
+    S.settings.autoRemind = true; save(); go('today'); render();
+  });
+  await page.waitForTimeout(300);
+  assert.match(await page.textContent('#auto-hold'), /Automatic WhatsApp reminders are not available yet.*Switch it off for now: the reminders to send are listed on Today/s);
+  assert.deepEqual(await page.$$eval('#auto-hold button', b => b.map(x => x.textContent.trim())), ['Switch it off']);
+  await page.click('#auto-hold [data-act=autoHold]');
+  await page.waitForTimeout(3600);
+  assert.deepEqual(await page.evaluate(() => [S.settings.autoRemind, S.settings.remindBefore, !!document.getElementById('auto-hold'), !!document.getElementById('rem-card')]), [false, '60', false, true]);
+  assert.equal((await fakeServer(page)).records.find(r => r.kind === 'settings').data.autoRemind, false);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

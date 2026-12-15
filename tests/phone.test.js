@@ -495,3 +495,90 @@ test('sync: when nothing was saved on the phone the records are not all compared
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+// "Junctura sends them on WhatsApp" could be switched on in the app before this update, by anyone with an account. The server
+// cannot send yet (config autoRemindLive is false), and the phone's own reminders were off while that switch was on.
+test('update with "Junctura sends them on WhatsApp" left on: the phone sends no SMS by itself until the user has chosen', async () => {
+  const DIRECT = () => {
+    const log = (k, v) => { const l = JSON.parse(localStorage.getItem('plugLog') || '[]'); l.push([k, v]); localStorage.setItem('plugLog', JSON.stringify(l)); };
+    window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: {
+      PhysioSms: { check: async () => ({ granted: true }), requestAccess: async () => ({ granted: true }), cancelAll: async () => { log('cancelAll', 0); }, takeLog: async () => ({ log: [] }), schedule: async o => { log('sms', o.items.length); } },
+      LocalNotifications: { getPending: async () => ({ notifications: [] }), cancel: async () => {}, checkPermissions: async () => ({ display: 'granted' }), requestPermissions: async () => ({ display: 'granted' }),
+        schedule: async o => { log('notif', o.notifications.length); }, addListener: () => {} } } };
+  };
+  const NOT_LIVE = "window.PD_CONFIG={supabaseUrl:'https://x.supabase.co',supabaseKey:'k',siteUrl:'https://site.example/',autoRemindLive:false}";
+  const { page, errors, ctx } = await openApp({ cloud: true, config: NOT_LIVE, init: DIRECT });
+  await signUp(page);
+  await page.click('[data-act=onbStart]:not([data-demo])');
+  await page.waitForTimeout(400);
+  // the state the older app leaves: the switch on in the account, this phone set to SMS one hour before
+  await page.evaluate(() => {
+    S.clients.push({ id: 'c1', name: 'Maya Khoury', phone: '71 230 914' });
+    for (const d of [1, 2]) S.appts.push({ id: 'a' + d, clientId: 'c1', serviceId: 's1', placeId: 'own', kind: 'private', date: addDays(today(), d), time: '10:00', duration: 45, price: 30, cut: 0, status: 'scheduled', paid: false });
+    Object.assign(S.settings, { autoRemind: true, autoBefore: 'eve', remindMode: 'sms', remindBefore: '60', smsAsked: true, notifAsked: true });
+    save();
+  });
+  await page.waitForTimeout(3600);
+  assert.equal((await fakeServer(page)).records.find(r => r.kind === 'settings').data.autoRemind, true);
+  const calls = async () => { const l = await page.evaluate(() => JSON.parse(localStorage.getItem('plugLog') || '[]')); return { sms: l.filter(x => x[0] === 'sms' && x[1] > 0).length, notif: l.filter(x => x[0] === 'notif').length, cancelled: l.some(x => x[0] === 'cancelAll') }; };
+  // the updated app starts
+  await page.evaluate(() => localStorage.removeItem('plugLog'));
+  await page.reload();
+  await page.waitForTimeout(3000);
+  assert.deepEqual(await calls(), { sms: 0, notif: 0, cancelled: true }, 'no SMS and no notification is scheduled before the user has chosen');
+  let text = await page.textContent('#auto-hold');
+  assert.match(text, /Automatic WhatsApp reminders are not available yet/);
+  assert.match(text, /no reminder goes out by itself right now/);
+  assert.deepEqual(await page.$$eval('#auto-hold button', b => b.map(x => x.textContent.trim())), ['This phone sends them', 'No automatic reminders']);
+  assert.equal(await has(page, '#rem-card'), true, 'the one-tap list on Today is there meanwhile');
+  assert.equal(await has(page, '#notif-banner'), false);
+  // Settings says the same, and does not offer the phone's own reminder settings as if they were at work
+  await page.evaluate(() => go('setup'));
+  await page.waitForTimeout(300);
+  assert.match(await page.locator('section.set-list', { hasText: 'Client reminders' }).innerText(), /Automatic WhatsApp reminders are not available yet/);
+  assert.equal(await has(page, '#set-remindBefore'), false);
+  assert.equal(await has(page, '#set-autoRemind'), false);
+  // the user chooses the phone: its SMS reminders start, and the switch is off in the account, so the server never starts on its own later
+  await page.click('#auto-hold [data-act=autoHold][data-v=phone]');
+  await page.waitForTimeout(3600);
+  assert.equal((await calls()).sms, 1);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('plugLog')).filter(x => x[0] === 'sms').pop()[1]), 2, 'both sessions get their SMS');
+  assert.deepEqual(await page.evaluate(() => [S.settings.autoRemind, S.settings.remindBefore, S.settings.remindMode]), [false, '60', 'sms']);
+  assert.equal((await fakeServer(page)).records.find(r => r.kind === 'settings').data.autoRemind, false);
+  assert.equal(await has(page, '#auto-hold'), false);
+  assert.equal(await has(page, '#set-remindBefore'), true, 'the phone’s reminder settings are back');
+  // the other answer: nothing is sent by anyone
+  await page.evaluate(() => { S.settings.autoRemind = true; save(); localStorage.removeItem('plugLog'); go('today'); });
+  await page.waitForTimeout(1500);
+  assert.deepEqual(await calls(), { sms: 0, notif: 0, cancelled: true });
+  await page.click('#auto-hold [data-act=autoHold][data-v=none]');
+  await page.waitForTimeout(3600);
+  assert.deepEqual(await calls(), { sms: 0, notif: 0, cancelled: true });
+  assert.deepEqual(await page.evaluate(() => [S.settings.autoRemind, S.settings.remindBefore]), [false, '0']);
+  assert.equal((await fakeServer(page)).records.find(r => r.kind === 'settings').data.autoRemind, false);
+  assert.equal(await has(page, '#auto-hold'), false);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('where the server can send, or the switch was never on, nothing asks: reminders work as they did', async () => {
+  const PH = () => { window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: {
+    PhysioSms: { check: async () => ({ granted: true }), requestAccess: async () => ({ granted: true }), cancelAll: async () => {}, takeLog: async () => ({ log: [] }), schedule: async o => { window.__sms = o.items.length; } },
+    LocalNotifications: { getPending: async () => ({ notifications: [] }), cancel: async () => {}, checkPermissions: async () => ({ display: 'granted' }), requestPermissions: async () => ({ display: 'granted' }), schedule: async () => {}, addListener: () => {} } } }; };
+  const NOT_LIVE = "window.PD_CONFIG={supabaseUrl:'https://x.supabase.co',supabaseKey:'k',siteUrl:'https://site.example/',autoRemindLive:false}";
+  const { page, errors, ctx } = await openApp({ cloud: true, config: NOT_LIVE, init: PH });
+  await signUp(page);
+  await page.click('[data-act=onbStart]:not([data-demo])');
+  await page.waitForTimeout(400);
+  await page.evaluate(() => {
+    S.clients.push({ id: 'c1', name: 'Maya Khoury', phone: '71 230 914' });
+    S.appts.push({ id: 'a1', clientId: 'c1', serviceId: 's1', placeId: 'own', kind: 'private', date: addDays(today(), 1), time: '10:00', duration: 45, price: 30, cut: 0, status: 'scheduled', paid: false });
+    Object.assign(S.settings, { remindMode: 'sms', remindBefore: '60', smsAsked: true, notifAsked: true });
+    save();
+  });
+  await page.waitForTimeout(1600);
+  assert.equal(await page.evaluate(() => window.__sms), 1, 'the switch was never on: the phone sends its SMS as before');
+  assert.equal(await has(page, '#auto-hold'), false);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

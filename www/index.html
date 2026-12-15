@@ -1199,7 +1199,7 @@ function viewToday(){
       <div><b>${money(earnedToday)}</b><span>${bookedToday?'+'+money(bookedToday)+' to come':'earned today'}</span></div>
       <div><b>${tomorrow}</b><span>booked tomorrow</span></div></div>
   </section>`;
-  out+=trialBanner()+countryBanner()+tzBanner()+notifBanner();
+  out+=trialBanner()+countryBanner()+tzBanner()+autoHoldBox()+notifBanner();
   if(backupDue)out+=`<div class="banner">${ic('alert')}<div style="flex:1;min-width:0"><b>${lastB?'Last backup was '+Math.round((pd(t)-pd(lastB))/864e5)+' days ago':'Your data has no backup yet'}</b><span class="small">${signedIn()?'Your data is saved in your account as well as on this phone. A backup file is one more copy that you keep yourself.':'Everything is saved on this phone only. Send a backup file to your email or Drive in case the phone is lost.'}</span></div><button class="btn sm" data-act="exportBackup">Back up</button></div>`;
   if(review.length)out+=`<section class="card"><div class="card-head"><div><h2 class="h2">How did these go?</h2><div class="muted small">${review.length} past session${review.length>1?'s':''} still marked as booked. Mark them so your income is right.</div></div>
     ${review.length>1?`<button class="btn sm ok" data-act="reviewAllDone">${ic('check',16)} All done & paid</button>`:''}</div>
@@ -1584,10 +1584,10 @@ function viewSettings(){
     <div>${S.services.map(v=>`<div class="svc-row" style="--svc:${okColor(v.color)}"><span class="dot"></span><div class="info"><b>${esc(v.name)}</b><div class="muted small">${+v.duration||0} min</div></div><b class="num">${money(v.price)}</b><button class="btn sm ghost icon" data-act="editService" data-id="${esc(v.id)}" aria-label="Edit ${esc(v.name)}">${ic('edit',16)}</button></div>`).join('')}</div></section>
   <div class="grid2">
   <section class="card set-list"><h2 class="h2">Client reminders</h2>
-    ${autoRemindSettings()}
+    ${autoRemindSettings()}${autoHoldBox()}
     <label class="fld"><span>Language of messages to clients</span><select id="set-msgLang" data-change="setting" data-k="msgLang">${MSG_LANGS.map(l=>`<option value="${l}" ${msgLang()===l?'selected':''}>${esc(MSG[l].label)}</option>`).join('')}</select></label>
     <p class="hint" style="margin:0">Reminders, receipts, exercise links and the other messages your clients get are written in this language, with the day and the time too.</p>
-    ${autoRemindOn()?`<p class="hint" style="margin:0">Your phone's own reminders are off while Junctura sends them. The WhatsApp message uses Junctura's approved wording, with your client's name, the day, time and place, and your name and number. It goes out in the language chosen above once WhatsApp has approved that translation, and in English until then.</p>`:`
+    ${autoRemindOn()?`<p class="hint" style="margin:0">Your phone's own reminders are off while Junctura sends them. The WhatsApp message uses Junctura's approved wording, with your client's name, the day, time and place, and your name and number. It goes out in the language chosen above once WhatsApp has approved that translation, and in English until then.</p>`:autoRemindHeld()?'':`
     <label class="fld"><span>Remind me to message the client</span><select id="set-remindBefore" data-change="setting" data-k="remindBefore">${[['0','Off'],['30','30 minutes before'],['60','1 hour before'],['120','2 hours before'],['180','3 hours before'],['eve','The evening before, at '+fmtT('20:00')]].map(([v,l])=>`<option value="${v}" ${String(s.remindBefore)===v?'selected':''}>${l}</option>`).join('')}</select></label>
     ${smsAvailable()?`<label class="fld"><span>How</span><select id="set-remindMode" data-change="setting" data-k="remindMode"><option value="sms" ${s.remindMode==='sms'?'selected':''}>Send an SMS automatically</option><option value="whatsapp" ${s.remindMode!=='sms'?'selected':''}>Notify me to send it on WhatsApp</option></select></label>`:''}
     ${s.remindMode==='sms'&&smsAvailable()?`<p class="hint">The phone sends the SMS by itself from your number, even when the app is closed, and shows you a "Reminder SMS sent" notification. Normal SMS rates of your line apply.${isNative()?'':' (Works in the installed app.)'}</p>
@@ -4451,6 +4451,27 @@ ACT.planEndedPro=()=>closeModal(()=>paywall(''));
 const remKey=a=>a.date+' '+a.time;
 const autoRemindLive=()=>!!(window.PD_CONFIG||{}).autoRemindLive;
 function autoRemindOn(){return autoRemindLive()&&cloudOn()&&!!SESSION&&!!S.settings.autoRemind&&planPro()}
+// "Junctura sends them on WhatsApp" is on in the account, but the server cannot send yet (the switch was open to everyone
+// with an account before autoRemindLive existed). The older app sent nothing from the phone in that state. Neither does this
+// one, and it asks: the phone's own SMS must never start by themselves after an update. The setting itself is the mark that
+// the question is still open; either answer switches it off in the account, so the server never starts on its own later.
+const autoRemindHeld=()=>cloudOn()&&!!S.settings.autoRemind&&!autoRemindLive();
+// what the phone's own reminder would be set to: its setting, or (when that is off) the nearest to the automatic one
+const holdBefore=()=>{const v=String(S.settings.remindBefore||'0'),a=String(S.settings.autoBefore||'eve');return v!=='0'?v:a==='120'||a==='180'?a:'eve'};
+function autoHoldBox(){
+  if(!autoRemindHeld())return'';
+  const sms=S.settings.remindMode==='sms'&&!!SMSP(),phone=!!LNP();
+  return`<div class="banner" id="auto-hold">${ic('alert')}<div style="flex:1;min-width:0"><b>Automatic WhatsApp reminders are not available yet</b><span class="small">“Junctura sends them on WhatsApp” is switched on in your account, but Junctura cannot send WhatsApp messages yet, so no reminder goes out by itself right now. ${phone?`Until it can, this phone can ${sms?'send each client an SMS from your number':'notify you, so you send the message on WhatsApp with one tap,'} ${remWhen(holdBefore())}.`:'Switch it off for now: the reminders to send are listed on Today, one tap each.'}</span>
+    <div class="btn-row" style="margin-top:8px">${phone?`<button class="btn sm" data-act="autoHold" data-v="phone">${sms?'This phone sends them':'This phone reminds me'}</button><button class="btn sm ghost" data-act="autoHold" data-v="none">No automatic reminders</button>`:`<button class="btn sm" data-act="autoHold" data-v="off">Switch it off</button>`}</div></div></div>`;
+}
+ACT.autoHold=el=>{
+  const s=S.settings,v=el.dataset.v,sms=s.remindMode==='sms'&&!!SMSP();
+  if(v==='phone')s.remindBefore=holdBefore();else if(v==='none')s.remindBefore='0';
+  s.autoRemind=false;save();render();
+  if(v!=='phone'){toast(v==='none'?'Reminders are off. You can change this in Settings, Client reminders':'Automatic reminders off');return}
+  if(sms)smsAsk().then(ok=>{scheduleSync();render();toast(ok?'This phone sends an SMS '+remWhen():'SMS not allowed. You get the WhatsApp notification instead')});
+  else{s.notifAsked=true;delete s.notifHide;saveQuiet();askNotifPermission().then(ok=>{scheduleSync();toast(ok?'You’ll get a notification '+remWhen():'Notifications are off for Junctura. Allow them in '+notifPath())})}
+};
 let REMLOG=new Map();
 async function loadRemLog(){
   if(!cloudOn()||!SESSION||!S.settings.autoRemind)return;
@@ -4893,7 +4914,7 @@ async function syncReminders(){
   const pend=(await L.getPending()).notifications||[];
   if(pend.length)await L.cancel({notifications:pend.map(n=>({id:n.id}))});
   const SP=SMSP();
-  if(autoRemindOn()){if(SP)await SP.cancelAll();return}
+  if(autoRemindOn()||autoRemindHeld()){if(SP)await SP.cancelAll();return}
   if(String(S.settings.remindBefore||'0')==='0'){if(SP)await SP.cancelAll();return}
   if(S.settings.remindMode==='sms'&&SP&&await smsCheck()){
     const now=Date.now();
@@ -4920,8 +4941,8 @@ let notifState='';
 async function notifCheck(){const L=LNP();if(!L)return notifState='';try{notifState=String((await L.checkPermissions()).display||'')}catch(e){notifState=''}return notifState}
 async function askNotifPermission(){const L=LNP();if(!L)return false;try{let p=await L.checkPermissions();if(p.display!=='granted')p=await L.requestPermissions();notifState=String(p.display||'');return p.display==='granted'}catch(e){return false}}
 // this phone reminds by a notification (not the server, not an SMS the phone sends by itself)
-const localRemOn=()=>!!LNP()&&String(S.settings.remindBefore||'0')!=='0'&&!autoRemindOn()&&!(S.settings.remindMode==='sms'&&SMSP()&&smsGranted);
-const remWhen=()=>{const v=String(S.settings.remindBefore);return v==='eve'?'the evening before each session':v==='30'?'30 minutes before each session':(+v/60)+' hour'+(+v>60?'s':'')+' before each session'};
+const localRemOn=()=>!!LNP()&&String(S.settings.remindBefore||'0')!=='0'&&!autoRemindOn()&&!autoRemindHeld()&&!(S.settings.remindMode==='sms'&&SMSP()&&smsGranted);
+const remWhen=b=>{const v=String(b||S.settings.remindBefore);return v==='eve'?'the evening before each session':v==='30'?'30 minutes before each session':(+v/60)+' hour'+(+v>60?'s':'')+' before each session'};
 // Asked once, in the app's own words, right after the first session is booked: that is when a reminder starts to mean something.
 function notifOffer(){
   if(!localRemOn()||S.settings.notifAsked||notifState==='granted'||notifState==='denied'||notifState===''||stack.length)return;
