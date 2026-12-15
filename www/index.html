@@ -4951,6 +4951,7 @@ ACT.deleteAccount=()=>openModal(`<form class="form" data-form="delacct"><div cla
   <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn bad" type="submit">${ic('trash',16)} Delete forever</button></div></form>`);
 FORMS.delacct=async(f,fd)=>{if(String(fd.get('c')).trim()!=='DELETE'){toast('Type DELETE in capitals');return}
   const{error}=await sb().rpc('delete_my_account');if(error){toast('Could not delete: '+error.message);return}
+  calRemove(calOwnIds());       // the sessions this phone wrote into its calendar go too (in the background; nothing waits for it)
   UI.authMsg='Your account and its data were deleted.';try{await sb().auth.signOut()}catch(e){}dropPlan();wipeLocal();SESSION=null;SIGNIN_UID=null;closeModal();render();authScreen()};
 
 
@@ -4981,6 +4982,9 @@ async function runSync(){
   syncing=false;if(syncAgain){syncAgain=false;runSync()}
 }
 function trashCal(list){for(const a of list)if(a.calEventId&&a.calSource!=='import'){S.calTrash.push(a.calEventId);a.calEventId=''}}
+// the events this phone wrote into its calendar (not the ones imported from it), and removing them whatever the settings say
+const calOwnIds=()=>[...(S.calTrash||[]),...S.appts.filter(a=>a.calEventId&&a.calSource!=='import').map(a=>a.calEventId)];
+async function calRemove(ids){const P=CALP();if(!P)return;for(const id of ids){try{await P.deleteEvent({id})}catch(e){}}}
 function apptStart(a){const d=pd(a.date);const[h,m]=a.time.split(':').map(Number);d.setHours(h,m||0,0,0);return d.getTime()}
 function calPayload(a){
   const c=getClient(a.clientId),sv=getSvc(a.serviceId),p=getPlace(a.placeId),st=apptStart(a);

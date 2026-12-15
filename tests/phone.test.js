@@ -594,3 +594,42 @@ test('where the server can send, or the switch was never on, nothing asks: remin
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('deleting the account removes the sessions this phone wrote into its calendar; signing out leaves them (INT-1)', async () => {
+  const run = async (how) => {
+    const { page, errors, ctx } = await phone({ platform: 'android', cal: true }, { cloud: true, stay: true });
+    await signUp(page);
+    await page.click('[data-act=onbStart]:not([data-demo])');
+    await page.waitForTimeout(400);
+    await page.evaluate(() => {
+      const P = window.Capacitor.Plugins.PhysioCalendar; window.__deleted = [];
+      P.deleteEvent = async ({ id }) => { window.__deleted.push(String(id)); return {}; };
+      S.clients.push({ id: 'c1', name: 'Maya Khoury', phone: '71 230 914' });
+      const base = { clientId: 'c1', serviceId: 's1', placeId: 'own', time: '10:00', duration: 45, price: 30, status: 'scheduled', paid: false };
+      S.appts.push({ ...base, id: 'a1', date: addDays(today(), 1), calEventId: 'e7', calSig: 'x', calCal: '1' },
+        { ...base, id: 'a2', date: addDays(today(), -40), status: 'done', calEventId: 'e8', calSig: 'x', calCal: '1' },
+        { ...base, id: 'a3', date: addDays(today(), 2), calSource: 'import', calEventId: 'imp1' });
+      S.calTrash.push('e9');
+      save();
+    });
+    await page.waitForTimeout(3200);
+    await page.evaluate(() => { window.__deleted = []; go('setup'); });
+    await page.waitForTimeout(300);
+    if (how === 'delete') {
+      await page.click('[data-act=deleteAccount]');
+      await page.fill('#da-c', 'DELETE');
+      await page.click('.modal button[type=submit]');
+    } else {
+      await page.click('[data-act=signOut]');
+      await page.waitForTimeout(700);
+      await page.click('.modal [data-act=askBtn]');
+    }
+    await page.waitForTimeout(1500);
+    const deleted = await page.evaluate(() => window.__deleted.slice().sort());
+    assert.deepEqual(errors, []);
+    await ctx.close();
+    return deleted;
+  };
+  assert.deepEqual(await run('delete'), ['e7', 'e8', 'e9'], 'the events the app wrote go; one imported from the calendar stays');
+  assert.deepEqual(await run('signout'), [], 'signing out leaves the calendar as it is');
+});
