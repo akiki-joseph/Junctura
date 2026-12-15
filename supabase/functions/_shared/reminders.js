@@ -21,6 +21,25 @@ export function waNumber(phone, cc, nsn, trunk) {
   return d;
 }
 
+// The name a client is greeted with. The same rule as the app's firstName() (www/index.html), with
+// the same two word lists, so a reminder sent by the server greets as one sent from the phone does:
+// a title in front is skipped ("Dr. Ahmed Ali" is Ahmed), "Abdel Rahman" stays together, and a title
+// with one name, or a name in Chinese, Japanese or Korean writing, is used whole. Change both or neither
+// (tests/functions.test.js compares them).
+const NAME_TITLE = /^(dr|doc|doctor|mr|mrs|ms|miss|mx|prof|sir|madam|mme|mlle|sr|sra|srta|don|doña|dona|herr|frau|sig|dott|eng|ing|maître|me|pr|rev|sheikh|shaikh|hajj|hajji|capt|col|gen|lt|sgt|د|أ|السيد|السيدة|الدكتور|الدكتورة)\.?$/i;
+const NAME_JOIN = /^(abd|abdel|abdul|abdoul|abou|abu|umm|oum|عبد|أبو|ابو|أم)$/i;
+const NAME_WHOLE = /[぀-ヿ㐀-鿿가-힯]/;
+export function firstName(name) {
+  const full = String(name ?? '').replace(/\s+/g, ' ').trim().replace(/[,;]+$/, '');
+  if (!full) return '';
+  const w = full.split(' ');
+  let i = 0;
+  while (i < w.length - 1 && NAME_TITLE.test(w[i])) i++;
+  if (i && i === w.length - 1) return full;                 // "Dr. Khoury": a title and one name
+  if (NAME_WHOLE.test(w[i])) return full;
+  return NAME_JOIN.test(w[i]) && w[i + 1] ? w[i] + ' ' + w[i + 1] : w[i];
+}
+
 // The words around the day, and what to say when a name is missing, in each language clients can be
 // written to (settings.msgLang). Dates and times themselves come from Intl.
 // `code` is the template's language code in WhatsApp Manager.
@@ -36,24 +55,27 @@ export const LANGS = Object.keys(TEXT);
 const langOf = l => (TEXT[l] ? l : 'en');
 
 // How dates are written where the practice is: the language plus the country (fr + CA, ar + LB…).
-// English is written day-first ("Thursday 10 December") except where month-first is the habit.
+// English is written in the order the account chose in the app (Settings, Dates: settings.dateFmt,
+// 'dmy' = "Thursday 10 December", 'mdy' = "Thursday, December 10"), as the app's own messages are.
+// An account that never chose gets day-first, except where month-first is the habit. The other
+// languages have one order each, in the app too.
 // Always the Gregorian calendar and Western digits, to match the time and the phone number.
-function locale(lang, country) {
+function locale(lang, country, dateFmt) {
   const c = /^[A-Za-z]{2}$/.test(country || '') ? country.toUpperCase() : '';
-  const region = lang === 'en' ? (['US', 'CA', 'PH'].includes(c) ? c : 'GB') : c;
+  const region = lang !== 'en' ? c : dateFmt === 'mdy' ? 'US' : dateFmt === 'dmy' ? 'GB' : ['US', 'CA', 'PH'].includes(c) ? c : 'GB';
   return lang + (region ? '-' + region : '') + '-u-ca-gregory-nu-latn';
 }
-function format(lang, country, options, date) {
-  try { return new Intl.DateTimeFormat(locale(lang, country), { ...options, timeZone: 'UTC' }).format(date); }
+function format(lang, country, options, date, dateFmt) {
+  try { return new Intl.DateTimeFormat(locale(lang, country, dateFmt), { ...options, timeZone: 'UTC' }).format(date); }
   catch (e) { return new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' }).format(date); }
 }
 const nextDay = d => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
 
 // "today", "tomorrow, Thursday 10 December" or "on Thursday 10 December", in the client's language
-export function dayText(date, todayLocal, lang = 'en', country = '') {
+export function dayText(date, todayLocal, lang = 'en', country = '', dateFmt = '') {
   const T = TEXT[langOf(lang)];
   if (date === todayLocal) return T.today;
-  const long = format(langOf(lang), country, { weekday: 'long', day: 'numeric', month: 'long' }, new Date(date + 'T12:00:00Z'));
+  const long = format(langOf(lang), country, { weekday: 'long', day: 'numeric', month: 'long' }, new Date(date + 'T12:00:00Z'), dateFmt);
   return date === nextDay(todayLocal) ? T.tomorrow(long) : T.on(long);
 }
 
@@ -70,18 +92,20 @@ export function timeText(time, clock, lang = 'en', country = '') {
 // number: keep them short, and drop anything that looks like a link.
 const LINK = /:\/\/|www\.|\.[a-z]{2,}\/|\b[\w-]+\.(com|net|org|info|biz|io|co|me|ly|app|xyz|link|site|online|top|shop|club|live|ru|cn|tk|gl|gg|to|cc)\b/i;
 const short = (v, max = 40) => { const t = String(v ?? '').replace(/\s+/g, ' ').trim(); return LINK.test(t) ? '' : t.slice(0, max).trim(); };
+// the name to greet: nothing at all when the client's name holds a link, else the first name by the app's rule
+const greetName = v => (short(v, 120) ? short(firstName(v)) : '');
 const phoneText = v => { const t = String(v ?? '').replace(/[^\d+ ()-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20); return t.replace(/\D/g, '').length >= 6 ? t : ''; };
 
 // The template registered in WhatsApp Manager as utility template "session_reminder", once per language.
 // English body:
 // Hello {{1}}, this is a reminder of your appointment {{2}} at {{3}} with {{4}}. To change it, please contact {{5}}. Thank you.
-// {{1}} client's first name · {{2}} the day · {{3}} the time, then the place if there is one ·
+// {{1}} the client's first name (firstName of the whole name the database hands over) · {{2}} the day · {{3}} the time, then the place if there is one ·
 // {{4}} the therapist · {{5}} the therapist with their phone number
 export function templateParams(r, lang = 'en') {
   lang = langOf(lang);
   const T = TEXT[lang];
   const who = short(r.therapist) || T.therapist, place = short(r.place), tel = phoneText(r.therapist_phone);
-  return [short(r.client_name) || T.client, dayText(r.appt_date, r.today_local, lang, r.country),
+  return [greetName(r.client_name) || T.client, dayText(r.appt_date, r.today_local, lang, r.country, r.date_fmt),
     timeText(r.appt_time, r.clock, lang, r.country) + (place ? T.sep + place : ''), who, tel ? `${who} (${tel})` : who]
     .map(t => String(t).replace(/\s+/g, ' ').trim().slice(0, 200));   // WhatsApp refuses new lines and long runs of spaces
 }

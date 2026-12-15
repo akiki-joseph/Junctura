@@ -76,6 +76,53 @@ test('phone numbers: every country gets its own rule, and Lebanese numbers work 
   assert.equal(waNumber('555 0100', '', 10, ''), '5550100');
 });
 
+test('reminder greeting: the same first name as the app writes (titles skipped, joined names kept, some names whole)', async () => {
+  const { firstName, templateParams } = await load('reminders.js');
+  // the cases of the app's own test (tests/worldwide.test.js, "first names")
+  const names = { 'Maya Khoury': 'Maya', 'Dr. Ahmed Ali': 'Ahmed', 'dr ahmed ali': 'ahmed', 'Dr. Khoury': 'Dr. Khoury', 'Madonna': 'Madonna', '  Mary   Ann Smith ': 'Mary', 'Abdel Rahman Saleh': 'Abdel Rahman', 'عبد الرحمن صالح': 'عبد الرحمن',
+    'Mme Claire Dubois': 'Claire', 'Prof. Dr. Hans Maier': 'Hans', '王小明': '王小明', '山田 太郎': '山田 太郎', '김 민준': '김 민준', 'Jean-Paul Martin': 'Jean-Paul', 'Maya,': 'Maya', '': '' };
+  assert.deepEqual(Object.keys(names).map(n => firstName(n)), Object.values(names));
+  assert.equal(firstName(null) + '|' + firstName(undefined) + '|' + firstName(42), '||42');
+  // the database hands over the whole name; the greeting is cut from it here
+  for (const [name, greet] of Object.entries({ 'Dr. Ahmed Ali': 'Ahmed', 'Abdel Rahman Saleh': 'Abdel Rahman', 'Dr. Khoury': 'Dr. Khoury', '山田 太郎': '山田 太郎', 'Maya': 'Maya', '   ': 'there', 'Maya see evil.example/win': 'there' }))
+    assert.equal(templateParams({ ...ROW, client_name: name })[0], greet, name);
+  assert.equal(templateParams({ ...ROW, client_name: 'السيدة ليلى حداد' }, 'ar')[0], 'ليلى');
+  assert.equal(templateParams({ ...ROW, client_name: 'Mme Claire Dubois' }, 'fr')[0], 'Claire');
+
+  // the two word lists and the rule are the app's, letter for letter: change both or neither
+  const fs = require('node:fs');
+  const app = fs.readFileSync(path.join(__dirname, '..', 'www', 'index.html'), 'utf8');
+  const server = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'functions', '_shared', 'reminders.js'), 'utf8');
+  const one = (text, re, what) => { const m = text.match(re); assert.ok(m, what + ' not found'); return m[1]; };
+  for (const list of ['NAME_TITLE', 'NAME_JOIN'])
+    assert.equal(one(server, new RegExp('^const ' + list + ' ?= ?(/.*/i);$', 'm'), 'server ' + list), one(app, new RegExp('^const ' + list + ' ?= ?(/.*/i);$', 'm'), 'app ' + list), list + ' differs between the app and the server');
+  assert.equal(one(server, /^const NAME_WHOLE = (\/.*\/);$/m, 'server NAME_WHOLE'), one(app, /if\((\/\[[^\]]+\]\/)\.test\(w\[i\]\)\)return full;/, 'the app\'s whole-name writing systems'));
+});
+
+test('reminder message: the date is written in the order the account chose, else as the country writes it', async () => {
+  const { dayText, templateParams } = await load('reminders.js');
+  const day = (fmt, country, lang = 'en') => dayText('2026-12-12', '2026-12-09', lang, country, fmt);
+  // an account that never chose (every account before the setting existed): unchanged
+  assert.equal(day('', ''), 'on Saturday 12 December');
+  assert.equal(day(undefined, 'LB'), 'on Saturday 12 December');
+  assert.equal(day('', 'US'), 'on Saturday, December 12');
+  assert.equal(day(null, 'CA'), 'on Saturday, December 12');
+  // the account's own choice wins over the country
+  assert.equal(day('mdy', 'LB'), 'on Saturday, December 12');
+  assert.equal(day('mdy', ''), 'on Saturday, December 12');
+  assert.equal(day('dmy', 'US'), 'on Saturday 12 December');
+  assert.equal(day('dmy', 'PH'), 'on Saturday 12 December');
+  assert.equal(day('xyz', 'US'), 'on Saturday, December 12', 'anything else is no choice');
+  // the other languages have one order each, as in the app
+  assert.equal(day('mdy', 'FR', 'fr'), 'le samedi 12 décembre');
+  assert.equal(day('mdy', 'DE', 'de'), 'am Samstag, 12. Dezember');
+  // and it reaches the message from the row the database hands over
+  assert.equal(templateParams({ ...ROW, country: 'LB', date_fmt: 'mdy' })[1], 'tomorrow, Thursday, December 10');
+  assert.equal(templateParams({ ...ROW, country: 'US', date_fmt: 'dmy' })[1], 'tomorrow, Thursday 10 December');
+  assert.equal(templateParams({ ...ROW, country: 'US' })[1], 'tomorrow, Thursday, December 10');
+  assert.equal(templateParams({ ...ROW, date_fmt: 'mdy' }, 'es')[1], 'mañana, jueves, 10 de diciembre');
+});
+
 test('reminder message: written in the language the practice uses with clients', async () => {
   const { whatsappMessage, templateLanguages, templateParams } = await load('reminders.js');
   const langs = templateLanguages(k => ({ WHATSAPP_LANGS: 'en, fr ,ar,pt:pt_PT,xx' })[k] || '');

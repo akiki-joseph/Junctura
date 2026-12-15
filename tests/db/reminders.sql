@@ -50,10 +50,11 @@ begin
   if got is distinct from '00000000-0000-0000-0000-0000000000c1/a1,00000000-0000-0000-0000-0000000000c1/a4' then
     raise exception 'at 20:01 the day before expected C1 a1 and a4, got %', got; end if;
 
-  -- what the function gets for a1
-  select client_name || '|' || therapist || '|' || therapist_phone || '|' || place || '|' || appt_key || '|' || cc || '|' || today_local into got
+  -- what the function gets for a1: the client's whole name (the sending function picks the name to greet with,
+  -- by the app's rule), and no date order because this account never chose one
+  select client_name || '|' || date_fmt || '|' || therapist || '|' || therapist_phone || '|' || place || '|' || appt_key || '|' || cc || '|' || today_local into got
     from public.due_reminders('2026-12-09 20:01:00+02') where appt_id = 'a1';
-  if got is distinct from 'Maya|Karim Haddad|70 123 456|Hamra Physio Center|2026-12-10 10:00|961|2026-12-09' then
+  if got is distinct from 'Maya Khoury||Karim Haddad|70 123 456|Hamra Physio Center|2026-12-10 10:00|961|2026-12-09' then
     raise exception 'reminder details wrong: %', got; end if;
 
   -- ten minutes before 8 pm: nothing yet
@@ -83,14 +84,14 @@ update public.profiles set plan = 'pro' where id::text like '%-0000000000c5' or 
   or id::text like '%-0000000000c8' or id::text like '%-0000000000c9';
 insert into public.records (user_id, kind, id, data) values
   -- C5: a practice in Paris writing to clients in French, two hours before
-  ('00000000-0000-0000-0000-0000000000c5', 'settings', 'main', '{"autoRemind":true,"autoBefore":120,"tz":"Europe/Paris","docName":"Claire Martin","cc":"33","nsn":9,"trunk":"0","msgLang":"fr","country":"fr","clock":"24"}'),
-  ('00000000-0000-0000-0000-0000000000c5', 'clients', 'k1', '{"name":"Luc Bernard","phone":"06 12 34 56 78"}'),
+  ('00000000-0000-0000-0000-0000000000c5', 'settings', 'main', '{"autoRemind":true,"autoBefore":120,"tz":"Europe/Paris","docName":"Claire Martin","cc":"33","nsn":9,"trunk":"0","msgLang":"fr","country":"fr","clock":"24","dateFmt":"dmy"}'),
+  ('00000000-0000-0000-0000-0000000000c5', 'clients', 'k1', '{"name":"  Dr.  Luc   Bernard ","phone":"06 12 34 56 78"}'),
   ('00000000-0000-0000-0000-0000000000c5', 'clients', 'k2', '{"name":"Email Only","email":"client@example.com","phone":""}'),
   ('00000000-0000-0000-0000-0000000000c5', 'appts', 'a1', '{"clientId":"k1","date":"2027-03-10","time":"10:00","status":"scheduled"}'),
   ('00000000-0000-0000-0000-0000000000c5', 'appts', 'a2', '{"clientId":"k2","date":"2027-03-10","time":"10:00","status":"scheduled"}'),
   -- C6: values no app version writes: a huge number, text in number fields, a link as language
-  ('00000000-0000-0000-0000-0000000000c6', 'settings', 'main', '{"autoRemind":true,"autoBefore":"99999999999","tz":"Asia/Beirut","cc":"+961 (x)","nsn":"99999999999","trunk":"http://x","msgLang":"xx","country":"Lebanon","clock":{"a":1}}'),
-  ('00000000-0000-0000-0000-0000000000c6', 'clients', 'k1', '{"name":"Rami","phone":"71 555 666"}'),
+  ('00000000-0000-0000-0000-0000000000c6', 'settings', 'main', '{"autoRemind":true,"autoBefore":"99999999999","tz":"Asia/Beirut","cc":"+961 (x)","nsn":"99999999999","trunk":"http://x","msgLang":"xx","country":"Lebanon","clock":{"a":1},"dateFmt":"ymd"}'),
+  ('00000000-0000-0000-0000-0000000000c6', 'clients', 'k1', '{"name":{"first":"Rami"},"phone":"71 555 666"}'),
   ('00000000-0000-0000-0000-0000000000c6', 'appts', 'a1', '{"clientId":"k1","date":"2027-03-10","time":"19:00","status":"scheduled"}'),
   ('00000000-0000-0000-0000-0000000000c6', 'appts', 'a2', '{"clientId":"k1","date":"99999-99-99","time":"19:00","status":"scheduled"}'),
   ('00000000-0000-0000-0000-0000000000c6', 'appts', 'a3', '{"clientId":"k1","date":"2027-03-10","time":"25:99","status":"scheduled"}'),
@@ -103,7 +104,7 @@ insert into public.records (user_id, kind, id, data) values
   ('00000000-0000-0000-0000-0000000000c8', 'clients', 'k1', '{"name":"Zed","phone":"03 111 333"}'),
   ('00000000-0000-0000-0000-0000000000c8', 'appts', 'a1', '{"clientId":"k1","date":"2027-03-10","time":"09:00","status":"scheduled"}'),
   -- C9: no country code set: only numbers written in full (+ or 00) can be sent, no country is guessed
-  ('00000000-0000-0000-0000-0000000000c9', 'settings', 'main', '{"autoRemind":true,"autoBefore":"eve","tz":"America/New_York","cc":""}'),
+  ('00000000-0000-0000-0000-0000000000c9', 'settings', 'main', '{"autoRemind":true,"autoBefore":"eve","tz":"America/New_York","cc":"","dateFmt":"mdy"}'),
   ('00000000-0000-0000-0000-0000000000c9', 'clients', 'k1', '{"name":"Local Number","phone":"(212) 555-0100"}'),
   ('00000000-0000-0000-0000-0000000000c9', 'clients', 'k2', '{"name":"Full Number","phone":"+1 212 555 0101"}'),
   ('00000000-0000-0000-0000-0000000000c9', 'clients', 'k3', '{"name":"Double Zero","phone":"0044 20 7946 0000"}'),
@@ -115,9 +116,10 @@ do $$
 declare got text;
 begin
   -- Paris, 08:01 local on the day (two hours before 10:00): due, with everything the message needs in French
-  select phone || '|' || cc || '|' || nsn || '|' || trunk || '|' || lang || '|' || country || '|' || tz || '|' || today_local || '|' || clock || '|' || therapist into got
+  -- (the name arrives whole with its title, spaces tidied; the chosen date order comes along)
+  select phone || '|' || cc || '|' || nsn || '|' || trunk || '|' || lang || '|' || country || '|' || tz || '|' || today_local || '|' || clock || '|' || therapist || '|' || client_name || '|' || date_fmt into got
     from public.due_reminders('2027-03-10 08:01:00+01') where user_id::text like '%c5';
-  if got is distinct from '06 12 34 56 78|33|9|0|fr|FR|Europe/Paris|2027-03-10|24|Claire Martin' then raise exception 'Paris reminder details wrong: %', got; end if;
+  if got is distinct from '06 12 34 56 78|33|9|0|fr|FR|Europe/Paris|2027-03-10|24|Claire Martin|Dr. Luc Bernard|dmy' then raise exception 'Paris reminder details wrong: %', got; end if;
   -- a client with an email and no phone is simply not reminded by WhatsApp
   if exists (select 1 from public.due_reminders('2027-03-10 08:01:00+01') where user_id::text like '%c5' and appt_id = 'a2') then raise exception 'a client without a phone was due'; end if;
   -- an hour earlier in Paris nothing is due there; "today" follows the practice, not the server
@@ -126,9 +128,10 @@ begin
   -- odd settings: the call still works for everyone, and the odd account gets safe defaults (the day before, English)
   select string_agg(right(user_id::text, 2) || '/' || appt_id, ',' order by user_id, appt_id) into got from public.due_reminders('2027-03-09 20:01:00+02');
   if got is distinct from 'c6/a1,c7/a1' then raise exception 'the evening before 2027-03-10 in Beirut expected c6/a1 and c7/a1, got %', got; end if;
-  select cc || '|' || coalesce(nsn::text, '-') || '|' || coalesce(trunk, '-') || '|' || lang || '|' || country || '|' || therapist || '|' into got
+  -- (a date order no app version writes is no choice; a name that is not text is passed as text and never breaks the call)
+  select cc || '|' || coalesce(nsn::text, '-') || '|' || coalesce(trunk, '-') || '|' || lang || '|' || country || '|' || therapist || '|' || date_fmt || '|' || client_name into got
     from public.due_reminders('2027-03-09 20:01:00+02') where user_id::text like '%c6';
-  if got is distinct from '961|-|-|en|||' then raise exception 'odd settings were not made safe: %', got; end if;
+  if got is distinct from '961|-|-|en||||{"first": "Rami"}' then raise exception 'odd settings were not made safe: %', got; end if;
   if exists (select 1 from public.due_reminders('2027-03-09 18:59:00+02') where user_id::text like '%c6') then raise exception 'unreadable autoBefore: due before the day before'; end if;
   -- no time zone saved: Beirut. Unknown time zone: skipped. (c7 and c8 above.)
   select tz into got from public.due_reminders('2027-03-09 20:01:00+02') where user_id::text like '%c7';
@@ -136,6 +139,9 @@ begin
   -- New York's evening comes seven hours later. No country code: the local number is skipped, the full ones go out with an empty code
   select string_agg(phone || '>' || cc, ',' order by appt_id) into got from public.due_reminders('2027-03-09 20:01:00-05') where user_id::text like '%c9';
   if got is distinct from '+1 212 555 0101>,0044 20 7946 0000>' then raise exception 'numbers without a country code: %', got; end if;
+  -- that practice chose month-first dates
+  select string_agg(distinct date_fmt, ',') into got from public.due_reminders('2027-03-09 20:01:00-05') where user_id::text like '%c9';
+  if got is distinct from 'mdy' then raise exception 'the chosen date order did not come along: %', got; end if;
 end $$;
 
 -- ---- limits: one account, or many accounts together, cannot flood people ---------------------------

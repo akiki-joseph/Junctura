@@ -387,11 +387,16 @@ end $$;
 --   cc       the country calling code; without one only numbers written with + or 00 can be sent
 --   nsn, trunk  how local numbers are written in that country (see waNumber in _shared/reminders.js)
 --   lang, country  the language of messages to clients (settings.msgLang) and the practice's country
+--   date_fmt  the account's own choice of date order (settings.dateFmt: 'dmy' or 'mdy'); '' when it
+--            never chose, and the order then follows the country as before
+--   client_name  the client's whole name: the sending function picks the name to greet with, by the
+--            same rule as the app (firstName in _shared/reminders.js), so "Dr. Ahmed Ali" is greeted as Ahmed
+-- The columns it returns have changed over time, and Postgres cannot change those in place: drop, then create.
 drop function if exists public.due_reminders(timestamptz, int);
 create function public.due_reminders(p_now timestamptz default now(), p_limit int default 200)
 returns table (user_id uuid, appt_id text, appt_key text, phone text, cc text, client_name text,
                therapist text, therapist_phone text, appt_date text, appt_time text, place text,
-               tz text, clock text, today_local text, nsn int, trunk text, lang text, country text)
+               tz text, clock text, today_local text, nsn int, trunk text, lang text, country text, date_fmt text)
 language sql stable security definer set search_path = public as $$
   with s as (
     select r.user_id, r.data as st, z.name as tz,
@@ -434,7 +439,7 @@ language sql stable security definer set search_path = public as $$
                       where l.user_id = t.user_id and l.appt_id = t.appt_id and l.appt_key = (t.ad->>'date') || ' ' || (t.ad->>'time'))
   )
   select d.user_id, d.appt_id, (d.ad->>'date') || ' ' || (d.ad->>'time'), d.cd->>'phone',
-    d.cc, split_part(trim(d.cd->>'name'), ' ', 1),
+    d.cc, left(trim(regexp_replace(coalesce(d.cd->>'name', ''), '\s+', ' ', 'g')), 120),
     coalesce(nullif(trim(d.st->>'docName'), ''), nullif(trim(d.st->>'therapist'), ''), ''),
     coalesce(d.st->>'docPhone', ''), d.ad->>'date', d.ad->>'time',
     case when coalesce(d.pd->>'own', 'false') = 'true' then '' else coalesce(d.pd->>'name', '') end,
@@ -442,7 +447,8 @@ language sql stable security definer set search_path = public as $$
     case when d.st->>'nsn' ~ '^[0-9]{1,2}$' then (d.st->>'nsn')::int end,
     case when d.st->>'trunk' ~ '^[0-9]{0,3}$' then d.st->>'trunk' end,
     case when d.st->>'msgLang' in ('en', 'ar', 'fr', 'es', 'de', 'pt') then d.st->>'msgLang' else 'en' end,
-    case when d.st->>'country' ~ '^[A-Za-z]{2}$' then upper(d.st->>'country') else '' end
+    case when d.st->>'country' ~ '^[A-Za-z]{2}$' then upper(d.st->>'country') else '' end,
+    case when d.st->>'dateFmt' in ('dmy', 'mdy') then d.st->>'dateFmt' else '' end
   from d
   where d.n <= least(d.month_cap - d.month_used, d.day_cap - d.day_used)
   order by d.remind_at, d.user_id, d.appt_id
