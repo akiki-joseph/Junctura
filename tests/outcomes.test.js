@@ -393,3 +393,81 @@ test('direction, unit and threshold of a series are changed on its sheet and app
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('a returning patient: each letter shows the readings of its own plan of care, with the year, and the file starts again from the new baseline', async () => {
+  const { page, errors, ctx } = await openApp();
+  await begin(page);
+  const made = await page.evaluate(() => {
+    const d = n => addDays(today(), n), c = getClient('c1');
+    // last year: an ankle sprain, pain 8 then 1, discharged; this month: low back pain, 6 then 7, and an Oswestry score
+    c.planHistory = [{ diag: 'Right ankle sprain', start: d(-340), total: 8, status: 'discharged', dischargedAt: d(-290), goals: [] }];
+    c.plan = { diag: 'Low back pain', start: d(-20), total: 10, status: 'active', goals: [] };
+    const note = (id, n, pain) => S.notes.push({ id, clientId: 'c1', date: d(n), text: 'Session', pain });
+    note('n1', -340, 8); note('n2', -290, 1); note('n3', -21, 6); note('n4', -1, 7);          // n3: measured at the assessment, the day before the plan was written
+    S.measures.push({ id: 'm1', clientId: 'c1', kind: 'odi', name: 'Oswestry Disability Index', value: 44, date: d(-21) },
+      { id: 'm2', clientId: 'c1', kind: 'rom', name: 'Ankle dorsiflexion', value: 5, date: d(-340) }, { id: 'm3', clientId: 'c1', kind: 'rom', name: 'Ankle dorsiflexion', value: 18, date: d(-290) },
+      { id: 'm4', clientId: 'c1', kind: 'rom', name: 'Lumbar flexion', value: 40, date: d(-330) }, { id: 'm5', clientId: 'c1', kind: 'rom', name: 'Lumbar flexion', value: 50, date: d(-21) }, { id: 'm6', clientId: 'c1', kind: 'rom', name: 'Lumbar flexion', value: 62, date: d(-1) });
+    const ap = (id, n, status) => S.appts.push({ id, clientId: 'c1', serviceId: 's1', date: d(n), time: '10:00', duration: 45, price: 30, status, paid: false });
+    ap('a1', -340, 'done'); ap('a2', -320, 'noshow'); ap('a3', -300, 'noshow'); ap('a4', -290, 'done'); ap('a5', -20, 'done'); ap('a6', -10, 'noshow'); ap('a7', -1, 'done');
+    save(); render();
+    return { kinds: Object.fromEntries(MEASURES.map(m => [m.k, m.label])), y1: d(-340).slice(0, 4), y2: d(-1).slice(0, 4) };
+  });
+  assert.ok(made.kinds.odi, 'the Oswestry index is a known measure');
+  const letter = (kind, ep) => page.evaluate(async ([kind, ep]) => {
+    const real = renderDoc; let got; renderDoc = async d => { got = d; return real(d); };
+    await FORMS.letter({ dataset: { id: 'c1', kind, ep } }, new FormData());
+    renderDoc = real; closeModal(); await new Promise(r => setTimeout(r, 450));
+    const t = got.blocks.find(b => b.table), kv = got.blocks.find(b => b.kv).kv;
+    return { rows: t ? t.table.rows : [], sessions: kv.find(x => x[0] === 'Sessions attended')[1] };
+  }, [kind, ep]);
+  // the progress report of the plan that is running
+  let r = await letter('progress', '');
+  assert.deepEqual(r.rows.map(x => x[0]).sort(), ['Lumbar flexion', 'Oswestry Disability Index', 'Pain']);
+  assert.equal(r.rows.find(x => x[0] === 'Lumbar flexion')[2], '+12°');
+  const pain = r.rows.find(x => x[0] === 'Pain');
+  assert.match(pain[1], /^6\/10 \(.*\) → 7\/10 \(.*\)/, 'from this plan’s own baseline, not the 8 of last year’s ankle');
+  assert.equal(pain[2], '+1');
+  assert.equal((pain[1].match(new RegExp(made.y2 + '|' + String(+made.y2 - 1), 'g')) || []).length, 2, 'both dates carry their year: ' + pain[1]);
+  assert.equal(r.sessions, '2 of 10 planned · 1 missed', 'missed sessions of this plan only');
+  // the discharge letter of last year's episode, opened from the earlier plans
+  r = await letter('discharge', '0');
+  assert.deepEqual(r.rows.map(x => x[0]).sort(), ['Ankle dorsiflexion', 'Lumbar flexion', 'Pain'], 'no back score in the ankle letter');
+  assert.equal(r.rows.find(x => x[0] === 'Lumbar flexion')[2], '–', 'one reading in that episode: nothing from this year is compared with it');
+  const old = r.rows.find(x => x[0] === 'Pain');
+  assert.match(old[1], /^8\/10 \(.*\) → 1\/10 \(.*\)/, 'the outcome of that episode');
+  assert.equal(old[2], '-7');
+  assert.ok(old[1].includes(made.y1), 'with the year: ' + old[1]);
+  assert.equal(r.sessions, '2 of 8 planned · 2 missed');
+  // the client's file: judged from this plan's baseline, every reading still listed
+  await page.evaluate(() => go('client-c1'));
+  await page.waitForTimeout(400);
+  const card = await row(page, 'Pain');
+  assert.equal(card.value, '7/10'); assert.equal(card.change, '+1'); assert.match(card.sub, /4 readings/); assert.equal(card.ys.length, 4);
+  assert.equal((await row(page, 'Ankle dorsiflexion')).change, '+13°', 'a series with no reading in this plan is shown whole');
+  await page.click('.mrow:has-text("Pain")');
+  await page.waitForTimeout(400);
+  const sheet = await page.innerText('.modal');
+  assert.match(sheet, /6\/10 → 7\/10/);
+  assert.equal(await page.$$eval('#ms-readings .row', L => L.length), 4);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  await page.click('.mrow:has-text("Lumbar flexion")');
+  await page.waitForTimeout(400);
+  assert.match(await page.innerText('.modal'), /50° → 62°/);
+  assert.equal(await page.$$eval('#ms-readings .row', L => L.length), 3, 'last year’s reading is still in the list');
+  assert.equal(await page.$$eval('#ms-readings .row', L => L.filter(x => /baseline/.test(x.textContent)).map(x => x.querySelector('b').textContent).join()), '50°', 'the baseline is this plan’s first reading');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+
+  // one plan only (most clients): the baseline measured before the plan's start date is still the baseline, and nothing else changes
+  await page.evaluate(() => { const c = getClient('c1'); delete c.planHistory; S.notes = S.notes.filter(n => n.id === 'n3' || n.id === 'n4'); S.measures = S.measures.filter(m => m.id === 'm1'); S.appts = S.appts.filter(a => a.date >= c.plan.start); save(); });
+  r = await letter('progress', '');
+  assert.match(r.rows.find(x => x[0] === 'Pain')[1], /^6\/10 \(.*\) → 7\/10/);
+  assert.equal(r.rows.find(x => x[0] === 'Oswestry Disability Index')[2], '–');
+  // and a client without any plan gets every reading, as before
+  await page.evaluate(() => { getClient('c1').plan = null; save(); });
+  r = await letter('progress', '');
+  assert.deepEqual(r.rows.map(x => x[0]).sort(), ['Oswestry Disability Index', 'Pain']);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

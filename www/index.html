@@ -3072,6 +3072,17 @@ function planSessions(c,p=c.plan){
   const list=apptsOf(c.id).filter(a=>a.status==='done'&&a.date>=(p.start||'0')&&a.date<=end);
   return{done:list.length,list};
 }
+// The days one plan of care (episode) covers, for whatever reads "the measurements of this plan". It begins the day after
+// the episode before it was discharged, not at its own start date: a baseline is often measured at the assessment, before
+// the plan is written. The first episode has no beginning. It ends at its discharge, else the day before the next episode
+// starts, else not at all. A client with one plan, or a plan without dates, gets everything, as before.
+function planWindow(c,p){
+  const L=[...(c.planHistory||[]),c.plan].filter(x=>x&&x.start).sort((a,b)=>String(a.start).localeCompare(String(b.start)));
+  const i=L.indexOf(p),prev=i>0?L[i-1]:null,next=i>=0?L[i+1]:null;
+  const from=!prev?'':prev.dischargedAt&&prev.dischargedAt<p.start?addDays(prev.dischargedAt,1):p.start;
+  const to=i<0?'':p.status==='discharged'&&p.dischargedAt?p.dischargedAt:next?addDays(next.start,-1):'';
+  return{from,to,has:d=>d>=from&&(!to||d<=to)};
+}
 function sessionNo(a){
   const c=getClient(a.clientId);if(!c||!c.plan||c.plan.status==='discharged'||a.status==='cancelled'||a.status==='noshow'||a.date<(c.plan.start||'0'))return 0;
   const before=S.appts.filter(x=>x.clientId===c.id&&x.date>=(c.plan.start||'0')&&(x.status==='done'||(x.status==='scheduled'&&a.status==='scheduled'))&&(x.date+x.time)<(a.date+a.time)).length;
@@ -3226,6 +3237,11 @@ function serInfo(s){
   else if(n<2)v='first';else if(!ch)v='same';else if(thr&&Math.abs(ch)<thr)v='within';else v=(lower?ch<0:ch>0)?'better':'worse';
   return{d,n,f,l,lower,unit,dp,ch,thr,v,chUnit:/^\/\d+$/.test(unit)?'':unit};
 }
+// On the client's file a series is judged from the baseline of the plan of care that is running: a returning patient's new
+// episode is not compared with the first score of an old one. Every reading stays in the list and in the little chart.
+// A series with no reading since this plan began is judged as a whole, as before.
+function serNow(c,s){const from=c&&c.plan?planWindow(c,c.plan).from:'';if(!from)return serInfo(s);
+  const pts=s.pts.filter(x=>x.date>=from);return serInfo(pts.length?{...s,pts}:s)}
 const fmtNum=(v,dp=1)=>(+v).toLocaleString(numLoc(),{maximumFractionDigits:dp});
 const fx=n=>(+n).toFixed(1);
 const mVal=(v,i)=>(i.d.abs&&+v>0?'+':'')+fmtNum(v,i.dp)+i.unit;
@@ -3249,13 +3265,13 @@ function spark(s,i){
 function outcomesCard(c){
   const ser=measureSeries(c.id);
   return`<section class="card"><div class="card-head"><div><h2 class="h2">Outcome measures</h2><div class="muted small">Pain, movement, strength, function and standard tests over time</div></div><button class="btn sm soft" data-act="addMeasure" data-id="${esc(c.id)}">${ic('plus',14)} Measure</button></div>
-  ${ser.length?`<div class="list">${ser.map(s=>{const i=serInfo(s),col=VERDICT_COL[i.v];
-    return`<button class="row mrow" data-act="measureSeries" data-id="${esc(c.id)}" data-k="${esc(s.key)}" aria-label="${esc(s.name)}: show the readings"><div class="info"><b>${esc(s.name)}</b><span>${s.name===i.d.label?'':esc(i.d.label)+' · '}${i.n} reading${i.n>1?'s':''} · last ${esc(fmtD(i.l.date,{day:'numeric',month:'short'}))}</span>${i.v==='first'?'':`<span class="verd"${col?` style="color:${col}"`:''}>${esc(verdictText(i))}</span>`}</div>${spark(s,i)}<div class="end"><span class="amt">${esc(mVal(i.l.value,i))}</span>${i.d.abs?'':i.n>1&&i.ch?`<span class="small" style="color:${col||'var(--muted)'};font-weight:700">${esc(mChange(i))}</span>`:i.n>1?'':'<span class="small muted">first</span>'}</div></button>`}).join('')}</div>`
+  ${ser.length?`<div class="list">${ser.map(s=>{const i=serNow(c,s),col=VERDICT_COL[i.v],all=s.pts.length;
+    return`<button class="row mrow" data-act="measureSeries" data-id="${esc(c.id)}" data-k="${esc(s.key)}" aria-label="${esc(s.name)}: show the readings"><div class="info"><b>${esc(s.name)}</b><span>${s.name===i.d.label?'':esc(i.d.label)+' · '}${all} reading${all>1?'s':''} · last ${esc(fmtD(i.l.date,{day:'numeric',month:'short'}))}</span>${i.v==='first'?'':`<span class="verd"${col?` style="color:${col}"`:''}>${esc(verdictText(i))}</span>`}</div>${spark(s,i)}<div class="end"><span class="amt">${esc(mVal(i.l.value,i))}</span>${i.d.abs?'':i.n>1&&i.ch?`<span class="small" style="color:${col||'var(--muted)'};font-weight:700">${esc(mChange(i))}</span>`:i.n>1?'':'<span class="small muted">first</span>'}</div></button>`}).join('')}</div>`
   :`<p class="muted" style="margin:0">Record a baseline at the first session, then re-measure at each review to show progress.</p>`}</section>`;
 }
 /* one series: where it started, where it is, whether the change is meaningful, and every reading with edit and delete */
 function seriesHtml(c,s){
-  const i=serInfo(s),col=VERDICT_COL[i.v],own=i.d.k==='custom',day=d=>fmtD(d,{day:'numeric',month:'short',year:'numeric'});
+  const i=serNow(c,s),col=VERDICT_COL[i.v],own=i.d.k==='custom',day=d=>fmtD(d,{day:'numeric',month:'short',year:'numeric'});
   const head=i.d.abs?`<b>${esc(mVal(i.l.value,i))}</b><span>${esc(day(i.l.date))}</span>`
     :i.n>1?`<b>${esc(mVal(i.f.value,i))} → ${esc(mVal(i.l.value,i))}</b><span>${esc(mChange(i))} since the baseline of ${esc(day(i.f.date))}</span>`:`<b>${esc(mVal(i.l.value,i))}</b><span>Baseline, ${esc(day(i.f.date))}. Measure again at the next review.</span>`;
   const why=own?(i.thr?`Meaningful change: ${esc(mThr(i))} or more (set by you).`:'No threshold is set for this measure, so any change counts.')
@@ -3718,13 +3734,15 @@ function letterModal(c,kind,ep){
 }
 ACT.letter=el=>needPro('docs')&&letterModal(getClient(el.dataset.id),el.dataset.kind,el.dataset.ep);
 FORMS.letter=async(f,fd)=>{
-  const c=getClient(f.dataset.id),kind=f.dataset.kind,past=f.dataset.ep!=='',p=(past?(c.planHistory||[])[+f.dataset.ep]:c.plan)||{};const{done}=planSessions(c,p);const st=clientStats(c.id);
-  const ser=measureSeries(c.id).filter(s=>s.pts.length);
+  const c=getClient(f.dataset.id),kind=f.dataset.kind,past=f.dataset.ep!=='',p=(past?(c.planHistory||[])[+f.dataset.ep]:c.plan)||{};const{done}=planSessions(c,p);
+  // a letter is about one plan of care: only that episode's measurements and missed sessions, never an earlier or later one's
+  const win=planWindow(c,p),missed=apptsOf(c.id).filter(a=>a.status==='noshow'&&win.has(a.date)).length;
+  const ser=measureSeries(c.id).map(s=>({...s,pts:s.pts.filter(x=>win.has(x.date))})).filter(s=>s.pts.length);
   const blocks=[];
-  blocks.push({h:'Patient'},{kv:[['Name',c.name],['Date of birth',c.dob?fmtD(c.dob,{day:'numeric',month:'long',year:'numeric'})+(age(c.dob)!==''?` (${age(c.dob)})`:''):'–'],['Diagnosis',p.diag||c.condition||'–'],...(p.icd?[['Diagnosis code',p.icd]]:[]),...(SIDES[p.side]?[['Affected side',SIDES[p.side]]]:[]),...(p.onset?[['Onset',longD(p.onset)]]:[]),...(p.surgeryAt?[['Surgery',longD(p.surgeryAt)]]:[]),...(p.refName||p.refContact?[['Referred by',[p.refName,p.refContact].filter(Boolean).join(', ')]]:[]),['Treatment since',p.start?fmtD(p.start,{day:'numeric',month:'long',year:'numeric'}):'–'],...(p.status==='discharged'&&p.dischargedAt?[['Discharged',fmtD(p.dischargedAt,{day:'numeric',month:'long',year:'numeric'})]]:[]),['Sessions attended',`${done}${p.total?' of '+p.total+' planned':''}${st.noshow?` · ${st.noshow} missed`:''}`]]});
+  blocks.push({h:'Patient'},{kv:[['Name',c.name],['Date of birth',c.dob?fmtD(c.dob,{day:'numeric',month:'long',year:'numeric'})+(age(c.dob)!==''?` (${age(c.dob)})`:''):'–'],['Diagnosis',p.diag||c.condition||'–'],...(p.icd?[['Diagnosis code',p.icd]]:[]),...(SIDES[p.side]?[['Affected side',SIDES[p.side]]]:[]),...(p.onset?[['Onset',longD(p.onset)]]:[]),...(p.surgeryAt?[['Surgery',longD(p.surgeryAt)]]:[]),...(p.refName||p.refContact?[['Referred by',[p.refName,p.refContact].filter(Boolean).join(', ')]]:[]),['Treatment since',p.start?fmtD(p.start,{day:'numeric',month:'long',year:'numeric'}):'–'],...(p.status==='discharged'&&p.dischargedAt?[['Discharged',fmtD(p.dischargedAt,{day:'numeric',month:'long',year:'numeric'})]]:[]),['Sessions attended',`${done}${p.total?' of '+p.total+' planned':''}${missed?` · ${missed} missed`:''}`]]});
   if((p.flags||[]).length||p.flagsNone)blocks.push({h:'Red-flag screening'},{p:((p.flags||[]).length?'Noted: '+p.flags.join(', ')+'.'+(p.flagAction?' Action taken: '+p.flagAction+'.':''):'Screened: none found.')+(p.flagsAt?' Recorded on '+longD(p.flagsAt)+'.':'')});
   if(fd.get('alerts')==='on'&&alertsOf(c).length)blocks.push({h:'Clinical alerts'},{kv:alertsOf(c)});
-  if(ser.length)blocks.push({h:'Outcome measures'},{table:{cols:['MEASURE','FIRST → LATEST','CHANGE'],rows:ser.map(s=>{const i=serInfo(s),when=p=>fmtD(p.date,{day:'numeric',month:'short'}),say=i.thr&&i.v!=='first'&&i.v!=='same'?' '+verdictText(i)+'.':'';
+  if(ser.length)blocks.push({h:'Outcome measures'},{table:{cols:['MEASURE','FIRST → LATEST','CHANGE'],rows:ser.map(s=>{const i=serInfo(s),when=p=>fmtD(p.date,{day:'numeric',month:'short',year:'numeric'}),say=i.thr&&i.v!=='first'&&i.v!=='same'?' '+verdictText(i)+'.':'';
     return[s.name,i.d.abs?`${mVal(i.l.value,i)} (${when(i.l)}).${say}`:`${mVal(i.f.value,i)} (${when(i.f)}) → ${mVal(i.l.value,i)} (${when(i.l)})${say&&'.'+say}`,i.d.abs||i.n<2?'–':mChange(i)]})}});
   // the body chart as it is now, beside the first one kept during this plan when there is one
   if(!past&&c.map&&Object.keys(c.map).length){const first=(c.mapLog||[]).find(x=>x.at>=(p.start||'')&&Object.keys(x.map).length);
