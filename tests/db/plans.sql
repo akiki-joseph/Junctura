@@ -99,6 +99,32 @@ begin
   r := public.apply_store_event(d4, 'SYNC', null, t0 + 9500, null);
   if (select plan from public.profiles where id = d4) <> 'free' then raise exception 'sync with no subscription did not end Pro'; end if;
 
+  -- a renewal the store reports late: a paid account stays Pro for 24 hours past its paid date, no longer
+  perform public.apply_store_event(d4, 'RENEWAL', month, t0 + 9600, 'PLAY_STORE');
+  update public.profiles set pro_until = now() - interval '1 hour' where id = d4;
+  select * into p from public.profiles where id = d4;
+  if p.plan <> 'pro' or p.pro_source <> 'store' or not public.has_pro(d4) then raise exception 'a paid account lost Pro one hour past its paid date: %', row_to_json(p); end if;
+  update public.profiles set pro_until = now() - interval '25 hours' where id = d4;
+  if public.has_pro(d4) then raise exception 'a paid account is still Pro 25 hours past its paid date'; end if;
+  -- ...but when the store says it is over, it is over at once
+  update public.profiles set pro_until = now() - interval '1 hour' where id = d4;
+  perform public.apply_store_event(d4, 'EXPIRATION', now() - interval '1 hour', t0 + 9700, 'PLAY_STORE');
+  if public.has_pro(d4) then raise exception 'an expiry left the account Pro'; end if;
+  perform public.apply_store_event(d4, 'RENEWAL', month, t0 + 9750, 'PLAY_STORE');
+  update public.profiles set pro_until = now() - interval '1 hour' where id = d4;
+  perform public.apply_store_event(d4, 'REFUND', null, t0 + 9800, 'PLAY_STORE');
+  if public.has_pro(d4) then raise exception 'a refund left the account Pro'; end if;
+  perform public.apply_store_event(d4, 'RENEWAL', month, t0 + 9820, 'PLAY_STORE');
+  update public.profiles set pro_until = now() - interval '1 hour' where id = d4;
+  perform public.apply_store_event(d4, 'SYNC', now() - interval '1 hour', t0 + 9850, 'PLAY_STORE');   -- RevenueCat says: ended, not renewing
+  if public.has_pro(d4) then raise exception 'a subscription the store reports as ended left the account Pro'; end if;
+  -- Pro given by hand with an end date ends on that date, to the minute
+  perform public.give_pro('second@example.com', now() - interval '5 minutes');
+  if public.has_pro(d3) then raise exception 'a gift 5 minutes past its end date still counts'; end if;
+  perform public.give_pro('second@example.com', now() + interval '5 minutes');
+  if not public.has_pro(d3) then raise exception 'a gift that has not ended does not count'; end if;
+  update public.profiles set plan = 'trial', pro_until = null where id = d3;
+
   -- events that are not about the plan, and accounts that do not exist
   r := public.apply_store_event(d4, 'SUBSCRIPTION_PAUSED', month, t0 + 9900, 'PLAY_STORE');
   if (r->>'applied')::boolean then raise exception 'an unknown event type changed the plan'; end if;

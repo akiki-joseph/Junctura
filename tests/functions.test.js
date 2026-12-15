@@ -300,7 +300,7 @@ function fakeStore({ secrets = {}, subscribers = {}, revenuecatDown = false, tok
     if (u.startsWith('https://db/rest/v1/profiles?')) { const id = new URL(u).searchParams.get('id').replace('eq.', ''); return reply(200, profiles[id] ? [profiles[id]] : []); }
     throw new Error('unexpected request ' + (o.method || 'GET') + ' ' + u);
   };
-  return { env, fetch, profiles, calls, asked };
+  return { env, fetch, profiles, calls, asked, subscribers };
 }
 // the fields RevenueCat sends with a subscription event (Google Play, monthly base plan)
 const rcEvent = (type, more = {}) => ({
@@ -479,7 +479,7 @@ test('sync-plan: the signed-in account is checked with RevenueCat and its plan r
 
   // the subscription ended since the app last looked
   w.calls.length = 0;
-  const e = fakeStore({ secrets: { REVENUECAT_API_KEY: 'sk_test' }, tokens: { t: U }, subscribers: { [U]: rcSubscriber({ expires_date: iso(Date.now() - DAY) }) } });
+  const e = fakeStore({ secrets: { REVENUECAT_API_KEY: 'sk_test' }, tokens: { t: U }, subscribers: { [U]: rcSubscriber({ expires_date: iso(Date.now() - 2 * DAY) }) } });
   Object.assign(e.profiles[U], { plan: 'pro', pro_until: iso(Date.now() + 5 * DAY), pro_source: 'store', store: 'play', trial_ends: iso(Date.now() - DAY) });
   r = await syncPlan({ env: e.env, fetch: e.fetch, authorization: 'Bearer t' });
   assert.equal(r.body.plan, 'free');
@@ -492,6 +492,72 @@ test('sync-plan: the signed-in account is checked with RevenueCat and its plan r
   const refundedAt = iso(Date.now() - 3600e3);
   assert.equal(readSubscriber({ subscriber: rcSubscriber({}, { refunded_at: refundedAt }) }).until, refundedAt, 'refunded: access ended then');
   assert.equal(readSubscriber({ subscriber: rcSubscriber() }, { entitlement: 'gold' }), null, 'another entitlement is not Pro');
+});
+
+test('a renewal that Google Play reports late does not put a paying customer on Free', async () => {
+  const { syncPlan, handleWebhook, readSubscriber } = await load('revenuecat.js');
+  const MIN = 60000, ago = ms => iso(Date.now() - ms);
+  // the paid period ended `past` ago; `sub` is what the store has reported about the subscription since
+  const world = (past, sub = {}) => {
+    const ended = ago(past);
+    const w = fakeStore({ secrets: { REVENUECAT_API_KEY: 'sk_test' }, tokens: { t: U }, subscribers: { [U]: rcSubscriber({ expires_date: ended }, { expires_date: ended, ...sub }) } });
+    Object.assign(w.profiles[U], { plan: 'pro', pro_until: ended, pro_source: 'store', store: 'play', trial_ends: ago(40 * DAY), plan_event_ms: Date.now() - 30 * DAY });
+    return w;
+  };
+  const sync = w => syncPlan({ env: w.env, fetch: w.fetch, authorization: 'Bearer t' });
+  const hook = (w, ev) => handleWebhook({ env: w.env, fetch: w.fetch, authorization: 'hook-secret', payload: { event: ev } });
+
+  // 20 minutes past the paid date, still set to renew, nothing else reported: the plan is left alone
+  let w = world(20 * MIN);
+  let r = await sync(w);
+  assert.equal(r.status, 200);
+  assert.deepEqual([r.body.plan, r.body.pro_source, r.body.pro_until], ['pro', 'store', w.profiles[U].pro_until]);
+  assert.equal(w.calls.length, 0, 'nothing is written while the renewal is pending');
+  assert.deepEqual(w.asked, [U]);
+  // the renewal notice arrives, and RevenueCat now answers with the new date: Pro until then
+  const next = iso(Date.now() + 30 * DAY);
+  w.subscribers[U] = rcSubscriber({ expires_date: next }, { expires_date: next });
+  r = await hook(w, rcEvent('RENEWAL', { expiration_at_ms: Date.parse(next) }));
+  assert.deepEqual(r.body, { type: 'RENEWAL', updated: 1 });
+  assert.deepEqual([w.profiles[U].plan, w.profiles[U].pro_until, w.profiles[U].pro_source], ['pro', next, 'store']);
+
+  // the customer cancelled, the card failed, or the purchase was refunded: that is an ending, at once
+  for (const [what, sub] of Object.entries({ cancelled: { unsubscribe_detected_at: ago(3 * DAY) }, 'card problem': { billing_issues_detected_at: ago(20 * MIN) }, refunded: { refunded_at: ago(10 * MIN) } })) {
+    w = world(20 * MIN, sub);
+    r = await sync(w);
+    assert.equal(r.body.plan, 'free', what);
+    assert.equal(w.calls[0].p_type, 'SYNC', what);
+  }
+  // ...and a renewal that has not come after a whole day is not coming
+  w = world(25 * 60 * MIN);
+  assert.equal((await sync(w)).body.plan, 'free');
+
+  // the store's notices in the same window: a notice that is not an ending writes nothing
+  w = world(20 * MIN);
+  r = await hook(w, rcEvent('PRODUCT_CHANGE', { expiration_at_ms: Date.now() - 20 * MIN }));
+  assert.deepEqual(r, { status: 200, body: { type: 'PRODUCT_CHANGE', updated: 0, notes: ['the renewal is pending'] } });
+  assert.equal(w.calls.length, 0);
+  assert.equal(w.profiles[U].plan, 'pro');
+  // an expiry notice is the store saying it is over: it ends the plan even though RevenueCat's answer looks pending
+  r = await hook(w, rcEvent('EXPIRATION', { expiration_at_ms: Date.now() - 20 * MIN, expiration_reason: 'BILLING_ERROR' }));
+  assert.deepEqual(r.body, { type: 'EXPIRATION', updated: 1 });
+  assert.equal(w.calls[0].p_type, 'EXPIRATION');
+  assert.deepEqual([w.profiles[U].plan, w.profiles[U].pro_source], ['free', null]);
+  // and so does a purchase the store took back
+  w = world(20 * MIN);
+  r = await hook(w, rcEvent('CANCELLATION', { expiration_at_ms: Date.now() - 20 * MIN, cancel_reason: 'CUSTOMER_SUPPORT' }));
+  assert.equal(w.calls[0].p_type, 'REFUND');
+  assert.equal(w.profiles[U].plan, 'free');
+
+  // what counts as pending
+  const at = Date.now(), body = (e, sub) => ({ request_date_ms: at, subscriber: rcSubscriber(e, sub) });
+  assert.equal(readSubscriber(body({ expires_date: iso(at - 20 * MIN) })).pending, true);
+  assert.equal(readSubscriber(body({ expires_date: iso(at + 20 * MIN) })).pending, false, 'still paid: not pending');
+  assert.equal(readSubscriber(body({ expires_date: iso(at - DAY) })).pending, false, 'a day past: over');
+  assert.equal(readSubscriber(body({ expires_date: iso(at - 20 * MIN) }, { unsubscribe_detected_at: iso(at - DAY) })).pending, false);
+  assert.equal(readSubscriber(body({ expires_date: iso(at - 20 * MIN) }, { billing_issues_detected_at: iso(at - DAY) })).pending, false);
+  assert.equal(readSubscriber(body({ expires_date: iso(at - 20 * MIN), product_identifier: 'gone' })).pending, false, 'no subscription entry to read "still set to renew" from');
+  assert.equal(readSubscriber(body({ expires_date: iso(at - 3 * DAY), grace_period_expires_date: iso(at + DAY) }, { billing_issues_detected_at: iso(at - 3 * DAY) })).pending, false, 'a grace period is paid time, not a pending renewal');
 });
 
 test('sync-plan: without the RevenueCat key, or when RevenueCat is down, the plan is returned unchanged', async () => {

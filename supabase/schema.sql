@@ -312,10 +312,16 @@ begin
 end $$;
 revoke all on function public.apply_store_event(uuid, text, timestamptz, bigint, text) from public, anon, authenticated;
 
+-- Is this account Pro (or on a running trial) right now? A paid subscription counts for 24 hours past
+-- its paid date: Google Play can report a renewal minutes or hours late, and a paying customer must
+-- not lose their client pages and reminders meanwhile. When the store says it is over (expiry,
+-- refund) the plan is no longer 'pro', so that ends at once. Pro given by hand ends on its date.
 create or replace function public.has_pro(p_user uuid) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.profiles
-    where id = p_user and ((plan = 'pro' and (pro_until is null or pro_until > now())) or (plan = 'trial' and trial_ends > now())))
+    where id = p_user and ((plan = 'pro' and (pro_until is null or pro_until > now()
+        or (pro_source = 'store' and pro_until > now() - interval '24 hours')))
+      or (plan = 'trial' and trial_ends > now())))
 $$;
 
 -- Client exercise pages are a Pro feature, and the server decides it: publishing or updating a page

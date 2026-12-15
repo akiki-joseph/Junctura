@@ -14,6 +14,7 @@ const PAID_UNTIL = ['INITIAL_PURCHASE', 'RENEWAL', 'PRODUCT_CHANGE', 'UNCANCELLA
   'REFUND_REVERSED', 'CANCELLATION', 'BILLING_ISSUE', 'EXPIRATION'];
 const NO_ENTITLEMENT_LIST = ['TRANSFER', 'TEMPORARY_ENTITLEMENT_GRANT'];   // these events do not name the entitlement
 const DAY = 864e5;
+const PENDING = DAY;   // how long a renewal the store has not reported yet is waited for (has_pro() in schema.sql allows the same)
 const PROFILE = ['plan', 'trial_ends', 'pro_until', 'pro_source', 'store'];
 
 const uuids = list => [...new Set((list || []).map(x => String(x || '').toLowerCase()).filter(x => UUID.test(x)))];
@@ -45,20 +46,26 @@ function database({ env, fetch }) {
 }
 
 // What RevenueCat's "get customer" answer says about the entitlement:
-//   { until, store, eventMs }  until = when access ends (may be in the past)
-//   null                       nothing to go by (never bought, a test purchase, or no end date)
+//   { until, store, eventMs, pending }  until = when access ends (may be in the past)
+//   null                                nothing to go by (never bought, a test purchase, or no end date)
+// pending: the paid period ended less than a day ago, the subscription is still set to renew and the
+// store has reported nothing else (no cancellation, no card problem, no refund). On Google Play the
+// renewal can be reported minutes or hours after the paid date, so this is not the end of the plan.
 export function readSubscriber(body, { entitlement = 'pro', sandbox = false } = {}) {
   const sub = body && body.subscriber;
   const e = sub && sub.entitlements && sub.entitlements[entitlement];
   if (!e) return null;
-  const bought = (sub.subscriptions && sub.subscriptions[e.product_identifier]) || {};
+  const found = sub.subscriptions && sub.subscriptions[e.product_identifier], bought = found || {};
   if (bought.is_sandbox && !sandbox) return null;
   const ends = [e.expires_date, e.grace_period_expires_date, bought.grace_period_expires_date].map(d => Date.parse(d || '')).filter(t => t > 0);
   if (!ends.length) return null;
   let until = Math.max(...ends);
   const refunded = Date.parse(bought.refunded_at || '');
   if (refunded > 0) until = Math.min(until, refunded);
-  return { until: new Date(until).toISOString(), store: bought.store || e.store || null, eventMs: Number(body.request_date_ms) || Date.parse(body.request_date || '') || Date.now() };
+  const asked = Number(body.request_date_ms) || Date.parse(body.request_date || '') || Date.now();
+  const pending = !!found && until <= asked && asked - until < PENDING
+    && !bought.unsubscribe_detected_at && !bought.billing_issues_detected_at && !(refunded > 0);
+  return { until: new Date(until).toISOString(), store: bought.store || e.store || null, eventMs: asked, pending };
 }
 
 // Asks RevenueCat about one account. null when there is no key, RevenueCat cannot be reached, or it has nothing to go by.
@@ -102,7 +109,10 @@ export async function handleWebhook({ env, fetch, authorization, payload }) {
   // the account as RevenueCat sees it right now when it can be asked, otherwise what the event says
   const apply = async (user, type, until) => {
     const truth = await storeTruth({ env, fetch }, user);
-    if (truth) results.push(await db.apply(user, 'SYNC', truth.until, truth.eventMs, truth.store));
+    // a renewal the store has not reported yet: nothing is written, unless this very notice says it is over
+    const over = type === 'EXPIRATION' || type === 'REFUND';
+    if (truth && !truth.pending) results.push(await db.apply(user, 'SYNC', truth.until, truth.eventMs, truth.store));
+    else if (truth && !over) results.push({ applied: false, reason: 'the renewal is pending' });
     else if (until || type !== 'TRANSFER') results.push(await db.apply(user, type, until, eventMs, store));
     else results.push({ applied: false, reason: 'the transferred subscription has no known end date' });
   };
@@ -150,7 +160,8 @@ export async function syncPlan({ env, fetch, authorization }) {
   if (!UUID.test(user)) return { status: 401, body: { error: 'Not signed in' } };
   try {
     const truth = await storeTruth({ env, fetch }, user);
-    if (truth) {
+    // while a renewal is pending nothing is written: the plan is returned as it is
+    if (truth && !truth.pending) {
       try {
         const r = await db.apply(user, 'SYNC', truth.until, truth.eventMs, truth.store);
         if (r && r.plan) return { status: 200, body: pick(r) };
