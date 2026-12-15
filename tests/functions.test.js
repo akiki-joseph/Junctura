@@ -70,6 +70,13 @@ test('phone numbers: every country gets its own rule, and Lebanese numbers work 
   // Italy keeps its leading 0; Hungary's prefix is 06
   assert.equal(waNumber('02 1234 5678', '39', 11, ''), '390212345678');
   assert.equal(waNumber('06 30 123 4567', '36', 9, '06'), '36301234567');
+  // Lithuania (prefix 8) and Belarus (80) are also written with a lone 0 now; Russia and Italy read as before
+  assert.equal(waNumber('0 612 34567', '370', 8, '8'), '37061234567');
+  assert.equal(waNumber('8 612 34567', '370', 8, '8'), '37061234567');
+  assert.equal(waNumber('(029) 123-45-67', '375', 9, '80'), '375291234567');
+  assert.equal(waNumber('8 029 123-45-67', '375', 9, '80'), '375291234567', 'the older way, with 8 0');
+  assert.equal(waNumber('8 916 123-45-67', '7', 10, '8'), '79161234567');
+  assert.equal(waNumber('06 1234 5678', '39', 10, ''), '390612345678');
   // a client abroad, written in full, never gets the practice's code; and no code means no guessing
   assert.equal(waNumber('+44 20 7946 0000', '33', 9, '0'), '442079460000');
   assert.equal(waNumber('0044 20 7946 0000', '', 9, '0'), '442079460000');

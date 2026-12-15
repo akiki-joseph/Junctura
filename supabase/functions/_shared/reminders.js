@@ -20,6 +20,8 @@ export function waNumber(phone, cc, nsn, trunk) {
   const t = trunk === undefined || trunk === null ? '0' : latinDigits(trunk);
   const n = Number(nsn) || 8, own = x => (cc === '54' ? ar(cc + x) : cc + x);
   if (t && d.startsWith(t)) return own(d.slice(t.length));
+  // where the prefix is not 0 (8 in Lithuania, 80 in Belarus), a lone 0 in front is the newer local way of writing
+  if (cc && t && t !== '0' && d[0] === '0' && d.length - 1 <= n) return own(d.slice(1));
   if (cc && d.length <= n) return own(d);
   return d;
 }

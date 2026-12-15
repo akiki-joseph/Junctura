@@ -1887,8 +1887,9 @@ function receiptText(a){const c=getClient(a.clientId),M=MSG[msgLang()],m=a.metho
 // (supabase/functions/_shared/reminders.js), so a reminder sent by hand and one sent automatically reach the same number.
 // Written with + or 00: used as it is. Otherwise the country's own prefix for calls inside the country (0 in most, 1 in
 // the USA, 8 in Russia, none in Spain or Italy) is taken off and the calling code put in front; a number without that
-// prefix gets the calling code when it is not longer than a number of that country can be. Data from before countries
-// were asked has no length or prefix saved and keeps the old rule (0, and 8 digits).
+// prefix gets the calling code when it is not longer than a number of that country can be. Where the prefix is not 0 (8 in
+// Lithuania, 80 in Belarus), a number written with a lone 0 in front ("0 612 34567", "(029) 123-45-67") loses that 0 too.
+// Data from before countries were asked has no length or prefix saved and keeps the old rule (0, and 8 digits).
 // Argentina is the one country where WhatsApp's number is not the number people write: a mobile is 54, then 9, then the
 // area code and the number, without the "15" that is dialled after the area code inside the country ("011 15-2345-6789"
 // and "+54 11 2345-6789" are both 5491123456789). ar() does that to a number that starts with 54 and changes no other.
@@ -1898,7 +1899,7 @@ function ar(n){if(n.slice(0,2)!=='54')return n;let r=n.slice(2);if(r[0]==='0')r=
 function waNum(p){const raw=latinDigits(p||'').replace(/[^\d+]/g,''),d=(raw.startsWith('+')?'+':'')+raw.replace(/\D/g,''),s=S.settings,cc=latinDigits(s.cc||'').replace(/\D/g,'');
   if(d.startsWith('+'))return ar(d.slice(1));if(d.startsWith('00'))return ar(d.slice(2));
   const t=s.trunk===undefined||s.trunk===null?'0':latinDigits(s.trunk),n=Number(s.nsn)||8,own=x=>cc==='54'?ar(cc+x):cc+x;
-  if(t&&d.startsWith(t))return own(d.slice(t.length));if(cc&&d.length<=n)return own(d);return d}
+  if(t&&d.startsWith(t))return own(d.slice(t.length));if(cc&&t&&t!=='0'&&d[0]==='0'&&d.length-1<=n)return own(d.slice(1));if(cc&&d.length<=n)return own(d);return d}
 const CC_SET=new Set(Object.values(REGIONS).map(r=>r[1]));
 const ccOf=n=>{for(let k=3;k>=1;k--)if(CC_SET.has(n.slice(0,k)))return n.slice(0,k);return''};
 const nsnMax=cc=>Math.max(0,...ccCountries(cc).map(c=>REGIONS[c][2]));
