@@ -280,5 +280,18 @@ test('launch guide and README: every app label they quote is in the app, and the
   assert.match(schema, /cron\.schedule\('junctura-program-cleanup', '[\d* ]+', 'select public\.prune_shared_programs\(\)'\)/);
   assert.match(guide, /select jobname, schedule from cron\.job;.{0,80}must list `junctura-program-cleanup`/);
   assert.match(guide, /\*\*Database\*\* → \*\*Extensions\*\* → search \*\*pg_cron\*\*/);
+  // Both Android versions are the one app (one id in capacitor.config.json) signed with different keys, so Android
+  // refuses one over the other, and removing an app erases what is only on the phone (no cloud backup of it, by
+  // design). The guide warns before the first install from Google Play, and keeps the therapist on the direct app.
+  assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, 'capacitor.config.json'), 'utf8')).appId, 'com.junctura.app');
+  assert.doesNotMatch(fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'build-apk.yml'), 'utf8'), /applicationIdSuffix|applicationId\s*[="']/, 'neither version changes the app id');
+  const part3 = guide.slice(guide.indexOf('## 3. Google Play'), guide.indexOf('## 4. Subscriptions'));
+  assert.match(part3, /the Google Play version and the directly installed version cannot be on the same phone/);
+  assert.match(part3, /\*\*Sync now\*\*.{0,200}\*\*Back up now\*\*, and keep the file.{0,120}Only then remove the app, install Junctura from Google Play and sign in/);
+  assert.match(part3, /Removing the app deletes everything on that phone that is not in an account or in a backup file/);
+  assert.match(guide.slice(guide.indexOf('### 4.6'), guide.indexOf('### 4.7')), /on a phone that does not hold the directly installed app \(part 3 step 5/);
+  assert.match(guide, /He stays on the directly installed app.{0,60}he never needs the Google Play version/);
+  assert.ok(app.includes('Sync now') && app.includes("'Last synced '") && app.includes("'just now'"), 'the app has the sync button and line the guide quotes');
+  // what the stores are told about the calendar is what the app does
   assert.match(guide, /Calendar events \| Collected · optional/);
 });

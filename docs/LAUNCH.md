@@ -103,7 +103,9 @@ data** → **Load sample data**. Check these before your friend updates:
 Sharing a PDF and the Back button could only be rehearsed with a stand-in on my side, so these are the two to
 look at with care.
 
-**e. Update your friend's phone together with him.** Before he updates, he taps **Settings** → **Backup** →
+**e. Update your friend's phone together with him.** He stays on the directly installed app (**Releases** →
+**Junctura.apk**), now and after the stores open; he never needs the Google Play version, and the two cannot
+be on one phone (part 3 step 5). Before he updates, he taps **Settings** → **Backup** →
 **Back up now** and keeps the file: nothing should go wrong, and this makes sure. After the update, look at
 his app with him:
 1. **Today** shows one notice, **Is your practice in Lebanon?** He taps **Yes, Lebanon** and it is gone for
@@ -279,6 +281,21 @@ that Junctura is run by its developer and give the contact email.
    your own Gmail address and open the link Google shows to install the app from Google Play. Accept
    **Play App Signing** when Google offers it. (This first upload is also what lets you create the
    subscription in part 4.)
+
+   **Before you install it: the Google Play version and the directly installed version cannot be on the
+   same phone.** To Android they are the same app signed with two different keys, so it refuses the second
+   one: "App not installed", or "Can't install" in Google Play. Use a phone that has no Junctura on it. If
+   the phone already holds the direct app (the one from **Releases**), do this first, in this order:
+   1. Open the direct app while online → **Settings** → **Account** → **Sync now**, and wait until the line
+      above the button says "Last synced just now".
+   2. **Settings** → **Backup** → **Back up now**, and keep the file somewhere outside the app (email it to
+      yourself).
+   3. Only then remove the app, install Junctura from Google Play and sign in: the account's records come
+      back.
+
+   Removing the app deletes everything on that phone that is not in an account or in a backup file: changes
+   that had not synced yet, and a whole practice if the app was used without an account. Your friend never
+   has to do any of this: he stays on the directly installed app, which keeps updating over itself.
 6. **App content** (left menu → **Policy and programs** → **App content**). Answer like this:
    - **Privacy policy:** `https://akiki-joseph.github.io/Junctura/privacy.html`
    - **App access:** *All or some functionality is restricted* → **Add instructions** → the email and password
@@ -443,13 +460,15 @@ can sell. Know what changes with that build:
 - The **directly installed Android app** (your friend's) cannot sell. From the version with the Google key,
   it applies the same limits to accounts whose trial is over and tells them Pro is sold in the Google Play
   version. Your friend is not affected: Pro given by hand (part 1c) has no end, so run part 1c before this.
+  He stays on the directly installed app; he never needs the Google Play version.
 - A key for one store changes nothing on the other kind of phone: the iPhone app sells, and limits, only
   with the `appl_` key.
 - The paywall lists automatic WhatsApp reminders only once part 5 is done (`autoRemindLive`).
 
 ### 4.6 Test purchases (do all of this before opening to the public)
 **Google Play.** Play Console → **Settings** → **License testing** → add your Gmail address (purchases are then
-free and renew every few minutes). Install the app from your internal test link with the new build.
+free and renew every few minutes). Install the app from your internal test link with the new build, on a
+phone that does not hold the directly installed app (part 3 step 5 says why, and what to do first if it does).
 **iPhone.** Install the new build from TestFlight (part 6); purchases made in a TestFlight build are free
 test purchases and renew every few minutes.
 
