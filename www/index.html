@@ -946,6 +946,9 @@ function moneyShort(n){n=+n||0;const f=curFmt('k');
 function hueOf(s){let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))>>>0;return SVC_COLORS[h%SVC_COLORS.length]}
 // for searching: "jose" finds "José"
 const fold=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+// A number typed with an Arabic or Persian keyboard (٠١٢٣٤٥٦٧٨٩, ۰۱۲۳۴۵۶۷۸۹) is the same number: its digits are read as 0 to 9.
+// The server's waNumber() does the same (supabase/functions/_shared/reminders.js); phone fields are saved in 0 to 9.
+const latinDigits=v=>String(v??'').replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)&15));
 const initials=n=>String(n||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
 const avatar=(c,cls='')=>`<span class="av ${cls}" style="--hue:${hueOf(c?.name||'')}">${esc(initials(c?.name))}</span>`;
 const getClient=id=>S.clients.find(c=>c.id===id);
@@ -1434,8 +1437,8 @@ function viewClients(){
     <section class="card" style="padding-block:6px"><div class="list" id="client-list">${clientList()}</div></section>`;
 }
 function clientList(){
-  const q=fold(UI.q.trim());
-  const L=S.clients.filter(c=>!q||[c.name,c.phone,c.condition,c.email].some(v=>fold(v).includes(q)))
+  const q=latinDigits(fold(UI.q.trim()));
+  const L=S.clients.filter(c=>!q||[c.name,c.phone,c.condition,c.email].some(v=>latinDigits(fold(v)).includes(q)))
     .map(c=>({c,st:clientStats(c.id)}))
     .sort((a,b)=>{const an=a.st.next?.date||'9',bn=b.st.next?.date||'9';return an===bn?a.c.name.localeCompare(b.c.name):an.localeCompare(bn)});
   if(!L.length)return`<div class="empty">${S.clients.length?'No client matches that search.':'<div class="h2">No clients yet</div><p>They are added when you book their first session, or tap New client.</p>'}</div>`;
@@ -1824,9 +1827,9 @@ function receiptText(a){const c=getClient(a.clientId),M=MSG[msgLang()],m=a.metho
 // It is applied to numbers written with + or 00 and to those that received an Argentine account's own code, never to a
 // number passed on as typed. The same function, letter for letter, is waNumber()'s on the server.
 function ar(n){if(n.slice(0,2)!=='54')return n;let r=n.slice(2);if(r[0]==='0')r=r.slice(1);const m=r[0]==='9'?1:0;if(r.length===12+m){const k=m+(r.slice(m,m+2)==='11'?2:r.slice(m+3,m+5)==='15'?3:4);if(r.slice(k,k+2)==='15')r=r.slice(0,k)+r.slice(k+2)}if(r.length===10&&r[0]!=='9')r='9'+r;return'54'+r}
-function waNum(p){const raw=String(p||'').replace(/[^\d+]/g,''),d=(raw.startsWith('+')?'+':'')+raw.replace(/\D/g,''),s=S.settings,cc=String(s.cc||'').replace(/\D/g,'');
+function waNum(p){const raw=latinDigits(p||'').replace(/[^\d+]/g,''),d=(raw.startsWith('+')?'+':'')+raw.replace(/\D/g,''),s=S.settings,cc=latinDigits(s.cc||'').replace(/\D/g,'');
   if(d.startsWith('+'))return ar(d.slice(1));if(d.startsWith('00'))return ar(d.slice(2));
-  const t=s.trunk===undefined||s.trunk===null?'0':String(s.trunk),n=Number(s.nsn)||8,own=x=>cc==='54'?ar(cc+x):cc+x;
+  const t=s.trunk===undefined||s.trunk===null?'0':latinDigits(s.trunk),n=Number(s.nsn)||8,own=x=>cc==='54'?ar(cc+x):cc+x;
   if(t&&d.startsWith(t))return own(d.slice(t.length));if(cc&&d.length<=n)return own(d);return d}
 const CC_SET=new Set(Object.values(REGIONS).map(r=>r[1]));
 const ccOf=n=>{for(let k=3;k>=1;k--)if(CC_SET.has(n.slice(0,k)))return n.slice(0,k);return''};
@@ -1834,8 +1837,8 @@ const nsnMax=cc=>Math.max(0,...ccCountries(cc).map(c=>REGIONS[c][2]));
 function groupDigits(d){const n=d.length;if(n<5)return d;const out=[];let i=0;if(n%3===2){out.push(d.slice(0,2));i=2}while(n-i>4){out.push(d.slice(i,i+3));i+=3}out.push(d.slice(i));return out.join(' ')}
 // What a typed number becomes: {n: the digits WhatsApp gets, text: "+34 612 345 678", ok: looks like a complete number}
 function phoneInfo(p){
-  const raw=String(p||'').replace(/[^\d+]/g,''),dg=raw.replace(/\D/g,'');if(!dg)return null;
-  const n=waNum(p),intl=raw.startsWith('+')||dg.startsWith('00'),mine=String(S.settings.cc||'').replace(/\D/g,'');
+  const raw=latinDigits(p||'').replace(/[^\d+]/g,''),dg=raw.replace(/\D/g,'');if(!dg)return null;
+  const n=waNum(p),intl=raw.startsWith('+')||dg.startsWith('00'),mine=latinDigits(S.settings.cc||'').replace(/\D/g,'');
   const cc=intl?ccOf(n):mine&&n.startsWith(mine)?mine:'',nat=n.slice(cc.length),max=cc?nsnMax(cc):0;
   const ok=!!cc&&nat.length>=4&&n.length>=7&&n.length<=15&&(!max||nat.length<=max)&&(intl||n!==dg||dg.startsWith(mine));
   return{n,cc,nat,intl,ok,noCode:!intl&&!mine,text:cc?'+'+cc+' '+groupDigits(nat):'+'+n};
@@ -1847,7 +1850,7 @@ function phoneHint(p){const i=phoneInfo(p);if(!i)return'';
 // the line under a phone field that shows the number WhatsApp and reminders will use; kept current by INPUT.phonePrev
 const phonePrev=(id,val)=>{const h=phoneHint(val),i=phoneInfo(val);return`<small class="hint phprev${i&&!i.ok?' warn':''}" id="${id}-prev" aria-live="polite" ${h?'':'hidden'}>${esc(h)}</small>`};
 const waHref=(p,t)=>`https://wa.me/${waNum(p)}${t?'?text='+encodeURIComponent(t):''}`;
-const telHref=p=>'tel:'+String(p).replace(/[^\d+]/g,'');
+const telHref=p=>'tel:'+latinDigits(p).replace(/[^\d+]/g,'');
 
 /* ---------- appointment form ---------- */
 function apptForm(a,isNew){
@@ -1899,7 +1902,7 @@ function mountApptForm(el){
 }
 function acRender(q){
   const list=$('#ac-list');q=q.trim().toLowerCase();
-  const m=S.clients.filter(c=>!q||fold(c.name).includes(fold(q))||String(c.phone||'').replace(/\D/g,'').includes(q.replace(/\D/g,'')||'§')).slice(0,7);
+  const m=S.clients.filter(c=>!q||fold(c.name).includes(fold(q))||latinDigits(c.phone||'').replace(/\D/g,'').includes(latinDigits(q).replace(/\D/g,'')||'§')).slice(0,7);
   const exact=S.clients.some(c=>c.name.toLowerCase()===q);
   let h=m.map(c=>`<button type="button" data-act="acPick" data-id="${esc(c.id)}">${avatar(c)}<span><b>${esc(c.name)}</b><br><span class="muted small">${esc(c.phone||c.condition||'')}</span></span></button>`).join('');
   if(q&&!exact)h+=`<button type="button" data-act="acNew">${ic('plus',18)}<span>New client: <b>${esc(q.replace(/\b\w/g,x=>x.toUpperCase()))}</b></span></button>`;
@@ -2077,7 +2080,7 @@ const CHANGE={
   onbCountry:el=>{const r=REGIONS[el.value],cur=$('#o-cur');if(r&&cur&&!cur.dataset.touched&&[...cur.options].some(o=>o.value===r[4])){cur.value=r[4]}onbPrice()},
   onbCur:el=>{el.dataset.touched='1';onbPrice()},
   onbClinic:el=>{$('#o-clinic-box').style.display=el.checked?'flex':'none';$('#o-solo').hidden=el.checked},
-  setting:el=>{const k=el.dataset.k;let v=el.value;if('num'in el.dataset)v=+v;if(k==='currency')v=cleanCur(v);
+  setting:el=>{const k=el.dataset.k;let v=el.value;if('num'in el.dataset)v=+v;if(k==='currency')v=cleanCur(v);if(k==='docPhone'||k==='cc')v=latinDigits(v);
     if(k==='reminder'){v=String(v).trim();if(v===MSG[msgLang()].reminder)v=''}     // the standard wording is not saved as "my own text"
     if(k==='msgLang'&&!MSG[v])v='en';
     // a changed consent wording is a new version; each signed consent keeps the wording and the version that was signed
@@ -2117,7 +2120,7 @@ const FORMS={
     let c=getClient(fd.get('clientId'));
     if(!c||c.name.toLowerCase()!==name.toLowerCase()){c=S.clients.find(x=>x.name.toLowerCase()===name.toLowerCase());
       if(!c){if(!canAddClient())return;
-        c={id:uid(),name,phone:String(fd.get('phone')||'').trim(),createdAt:today()};S.clients.push(c)}}
+        c={id:uid(),name,phone:latinDigits(fd.get('phone')||'').trim(),createdAt:today()};S.clients.push(c)}}
     const pl=getPlace(fd.get('placeId')),kind=pl.own?'private':(fd.get('kind')||'private'),price=rMoney(fd.get('price'));
     // A session keeps the split it was booked with: a clinic's new percentage is for new bookings only. Editing an old
     // session leaves its clinic share alone unless the price, the place or "whose client" was changed in the form.
@@ -2144,6 +2147,7 @@ const FORMS={
   },
   client:(f,fd)=>{
     const o={};for(const k of['name','phone','email','dob','gender','condition','referral','address','notes'])o[k]=String(fd.get(k)||'').trim();
+    o.phone=latinDigits(o.phone);
     if(!o.name){toast('Type the client name');return}
     let id=f.dataset.id;
     if(!id&&!canAddClient())return;
@@ -3851,7 +3855,7 @@ ACT.addWait=()=>openModal(`<form class="form" data-form="wait" autocomplete="off
   <label class="fld"><span>Preferred time</span><select id="wt-pref" name="pref">${['Any time','Mornings','Afternoons','Evenings','Weekends'].map(x=>`<option>${x}</option>`).join('')}</select></label>
   <label class="fld"><span>Note</span><input id="wt-note" name="note" placeholder="e.g. Needs a session before Friday"></label>
   <div class="sheet-actions"><button type="button" class="btn ghost" data-act="close">Cancel</button><button class="btn primary" type="submit">${ic('check',16)} Add</button></div></form>`);
-FORMS.wait=(f,fd)=>{const name=String(fd.get('name')).trim();const c=S.clients.find(x=>x.name.toLowerCase()===name.toLowerCase());S.waitlist=S.waitlist||[];S.waitlist.push({id:uid(),name:c?c.name:name,phone:c?c.phone:String(fd.get('phone')||''),clientId:c?c.id:'',pref:fd.get('pref')==='Any time'?'':fd.get('pref'),note:String(fd.get('note')||'').trim(),added:today()});save();closeModal();render();toast('Added to the waitlist')};
+FORMS.wait=(f,fd)=>{const name=String(fd.get('name')).trim();const c=S.clients.find(x=>x.name.toLowerCase()===name.toLowerCase());S.waitlist=S.waitlist||[];S.waitlist.push({id:uid(),name:c?c.name:name,phone:c?c.phone:latinDigits(fd.get('phone')||''),clientId:c?c.id:'',pref:fd.get('pref')==='Any time'?'':fd.get('pref'),note:String(fd.get('note')||'').trim(),added:today()});save();closeModal();render();toast('Added to the waitlist')};
 ACT.waitDel=el=>{S.waitlist=S.waitlist.filter(w=>w.id!==el.dataset.w);save();render()};
 ACT.waitBook=el=>{const w=S.waitlist.find(x=>x.id===el.dataset.w);if(!w)return;let c=w.clientId&&getClient(w.clientId);if(!c){if(!canAddClient())return;c={id:uid(),name:w.name,phone:w.phone,createdAt:today()};S.clients.push(c);w.clientId=c.id}
   S.waitlist=S.waitlist.filter(x=>x.id!==w.id);save();openModal(apptForm(newApptDefaults({clientId:c.id,date:el.dataset.date,time:el.dataset.time}),true),mountApptForm)};

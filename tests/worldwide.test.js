@@ -89,6 +89,61 @@ test('a number written the local way becomes the right international number, and
   await ctx.close();
 });
 
+test('a number typed with Arabic or Persian digits is the same number: WhatsApp, the hint, the call link, the search and what is saved', async () => {
+  const { waNumber } = await serverRule();
+  const { page, errors, ctx } = await openApp({ tz: 'Asia/Riyadh', locale: 'ar-SA' });
+  await page.fill('#o-name', 'Noura Al-Harbi');
+  await page.click('[data-act=onbStart]:not([data-demo])');
+  await page.waitForTimeout(400);
+  const st = await page.evaluate(() => ({ cc: S.settings.cc, nsn: S.settings.nsn, trunk: S.settings.trunk }));
+  assert.equal(st.cc, '966');
+  const AR = '٠٥٠١٢٣٤٥٦٧', FA = '۰۵۰۱۲۳۴۵۶۷';
+  for (const p of [AR, FA, '٠٥٠ 123 4567', '+٩٦٦ ٥٠ ١٢٣ ٤٥٦٧', '٠٠٩٦٦ ٥٠ ١٢٣ ٤٥٦٧', '050 123 4567']) {
+    assert.equal(await page.evaluate(p => waNum(p), p), '966501234567', p);
+    assert.equal(waNumber(p, st.cc, st.nsn, st.trunk), '966501234567', 'the server reads ' + p + ' the same way');
+    assert.match(await page.evaluate(p => phoneHint(p), p), /^WhatsApp: \+966 501 234 567$/, p);
+  }
+  assert.equal(await page.evaluate(p => telHref(p), AR), 'tel:0501234567');
+  assert.equal(await page.evaluate(p => waHref(p, ''), FA), 'https://wa.me/966501234567');
+  // a calling code typed that way in Settings counts too
+  assert.equal(await page.evaluate(p => { const cc = S.settings.cc; S.settings.cc = '٩٦٦'; const n = waNum(p); S.settings.cc = cc; return n; }, AR), '966501234567');
+  // the client form: the line under the field shows the number, and the number is saved in digits every phone, SMS and older copy reads
+  await page.evaluate(() => { go('clients'); ACT.newClient(); });
+  await page.waitForTimeout(400);
+  await page.fill('#c-name', 'Huda Saleh');
+  await page.fill('#c-phone', AR);
+  assert.equal(await page.isHidden('#c-phone-prev'), false);
+  assert.equal(await page.textContent('#c-phone-prev'), 'WhatsApp: +966 501 234 567');
+  await page.click('form[data-form=client] button[type=submit]');
+  await page.waitForTimeout(600);
+  assert.equal(await page.evaluate(() => S.clients.find(c => c.name === 'Huda Saleh').phone), '0501234567');
+  // the same for a new client typed in the appointment form, the waitlist and the therapist's own number
+  await page.evaluate(() => ACT.newAppt({ dataset: {} }));
+  await page.waitForTimeout(450);
+  await page.fill('#f-client', 'Omar New');
+  await page.fill('#f-phone', '٠٥٥ ٥٥٥ ١٢٣٤');
+  await page.click('.modal form[data-form=appt] button[type=submit]');
+  await page.waitForTimeout(600);
+  assert.equal(await page.evaluate(() => S.clients.find(c => c.name === 'Omar New').phone), '055 555 1234');
+  await page.evaluate(([p]) => { const fd = new FormData(); fd.set('name', 'On The List'); fd.set('phone', p); fd.set('pref', 'Any time'); fd.set('note', ''); FORMS.wait({ dataset: {} }, fd); }, [FA]);
+  assert.equal(await page.evaluate(() => S.waitlist.find(w => w.name === 'On The List').phone), '0501234567');
+  await page.evaluate(() => { if (stack.length) closeModal(); go('setup'); });
+  await page.waitForTimeout(500);
+  await page.fill('#set-docPhone', AR);
+  await page.dispatchEvent('#set-docPhone', 'change');
+  assert.equal(await page.evaluate(() => S.settings.docPhone), '0501234567');
+  // a number saved that way before this version is left as it is, and works: the chat opens and typing its digits finds the client
+  await page.evaluate(p => { S.clients.push({ id: 'cOld', name: 'Saved Before', phone: p }); save(); go('clients'); }, AR);
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => waHref(getClient('cOld').phone, '')), 'https://wa.me/966501234567');
+  await page.fill('#client-q', '0501');
+  await page.waitForTimeout(300);
+  assert.deepEqual((await page.$$eval('#app .list .row b, #app .list b', b => b.map(x => x.textContent))).filter(n => /Saved Before|Huda Saleh|Omar New/.test(n)).sort(), ['Huda Saleh', 'Saved Before']);
+  assert.equal(await page.evaluate(() => getClient('cOld').phone), AR, 'the stored number was not rewritten');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 // Argentina (WW-1): WhatsApp wants 54, then 9, then area code and number, without the 15 dialled inside the country.
 const AR_CASES = [
   ['011 15-2345-6789', '5491123456789'], ['11 2345-6789', '5491123456789'], ['9 11 2345 6789', '5491123456789'],
