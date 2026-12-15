@@ -12,13 +12,32 @@ export function waNumber(phone, cc, nsn, trunk) {
   const raw = String(phone || '').replace(/[^\d+]/g, '');
   const d = (raw.startsWith('+') ? '+' : '') + raw.replace(/\D/g, '');
   cc = String(cc || '').replace(/\D/g, '');
-  if (d.startsWith('+')) return d.slice(1);
-  if (d.startsWith('00')) return d.slice(2);
+  if (d.startsWith('+')) return ar(d.slice(1));
+  if (d.startsWith('00')) return ar(d.slice(2));
   const t = trunk === undefined || trunk === null ? '0' : String(trunk);
-  const n = Number(nsn) || 8;
-  if (t && d.startsWith(t)) return cc + d.slice(t.length);
-  if (cc && d.length <= n) return cc + d;
+  const n = Number(nsn) || 8, own = x => (cc === '54' ? ar(cc + x) : cc + x);
+  if (t && d.startsWith(t)) return own(d.slice(t.length));
+  if (cc && d.length <= n) return own(d);
   return d;
+}
+// Argentina is the one country where WhatsApp's number is not the number people write: a mobile is 54, then 9,
+// then the area code and the number, without the "15" that is dialled after the area code inside the country
+// ("011 15-2345-6789" and "+54 11 2345-6789" are both 5491123456789). ar() does that to a number that starts
+// with 54 and changes no other: it drops a 0 before the area code and the 15 after it (area codes have 2, 3 or
+// 4 digits; Buenos Aires is 11) and puts the 9 in when it is missing. It is applied to numbers written with +
+// or 00 and to those that received an Argentine account's own code, never to a number passed on as typed.
+// The same function as ar() in the app (www/index.html): change both or neither.
+function ar(n) {
+  if (n.slice(0, 2) !== '54') return n;
+  let r = n.slice(2);
+  if (r[0] === '0') r = r.slice(1);
+  const m = r[0] === '9' ? 1 : 0;
+  if (r.length === 12 + m) {
+    const k = m + (r.slice(m, m + 2) === '11' ? 2 : r.slice(m + 3, m + 5) === '15' ? 3 : 4);
+    if (r.slice(k, k + 2) === '15') r = r.slice(0, k) + r.slice(k + 2);
+  }
+  if (r.length === 10 && r[0] !== '9') r = '9' + r;
+  return '54' + r;
 }
 
 // The name a client is greeted with. The same rule as the app's firstName() (www/index.html), with

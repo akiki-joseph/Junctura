@@ -76,6 +76,48 @@ test('phone numbers: every country gets its own rule, and Lebanese numbers work 
   assert.equal(waNumber('555 0100', '', 10, ''), '5550100');
 });
 
+test('phone numbers: an Argentine mobile gets its 9 and loses its 15, however it was written', async () => {
+  const { waNumber, whatsappMessage } = await load('reminders.js');
+  // a practice in Argentina (calling code 54, numbers of up to 10 digits, 0 in front inside the country)
+  const local = { '011 15-2345-6789': '5491123456789', '11 2345-6789': '5491123456789', '(011) 2345-6789': '5491123456789', '0351 15 234 5678': '5493512345678', '0351 234 5678': '5493512345678',
+    '02966 15 123456': '5492966123456', '+54 9 11 2345-6789': '5491123456789', '+54 11 15 2345 6789': '5491123456789', '+54 11 2345 6789': '5491123456789', '0054 11 2345 6789': '5491123456789',
+    '+54 011 15 2345 6789': '5491123456789', '+54 9 351 15 234 5678': '5493512345678', '+54 9 351 234 5678': '5493512345678', '54 9 11 2345 6789': '5491123456789' };
+  for (const [typed, want] of Object.entries(local)) {
+    assert.equal(waNumber(typed, '54', 10, '0'), want, typed);
+    assert.equal(waNumber(waNumber(typed, '54', 10, '0'), '54', 10, '0'), want, typed + ', a second time');   // already right: left alone
+  }
+  // an account whose country was chosen after this rule came in has numbers of up to 11 digits: the 9 may be typed
+  for (const [typed, want] of Object.entries({ ...local, '9 11 2345 6789': '5491123456789', '9 351 234 5678': '5493512345678', '11 15 2345 6789': '54111523456789' })) {
+    if (typed !== '11 15 2345 6789') assert.equal(waNumber(typed, '54', 11, '0'), want, typed + ' (11)');
+  }
+  // the app has the same function (ar() in www/index.html): the two give the same answer for every number. Change both or neither.
+  const html = require('node:fs').readFileSync(path.join(__dirname, '..', 'www', 'index.html'), 'utf8');
+  const at = html.indexOf('function ar(n){');
+  assert.ok(at > 0, 'the app has ar(n)');
+  let end = html.indexOf('{', at), depth = 0;
+  do { depth += html[end] === '{' ? 1 : html[end] === '}' ? -1 : 0; end++; } while (depth > 0);
+  const appAr = new Function(html.slice(at, end) + ';return ar')();
+  let seed = 7; const rnd = k => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % k; };
+  const tried = [];
+  for (const head of ['54', '540', '549', '5490', '55', '1', '961', '5']) for (const area of ['11', '15', '221', '351', '2966', '3541', '9', ''])
+    for (const mid of ['', '15']) for (let len = 4; len <= 9; len++) { let sub = ''; while (sub.length < len) sub += rnd(10); tried.push(head + area + mid + sub); }
+  for (let i = 0; i < 3000; i++) { let x = rnd(3) ? '54' : ''; const len = 5 + rnd(11); while (x.length < len) x += rnd(10); tried.push(x); }
+  for (const x of tried) assert.equal(waNumber('+' + x, ''), appAr(x), 'the app and the server differ for ' + x);
+  // a client in Argentina of a practice elsewhere, written in full
+  assert.equal(waNumber('+54 11 15 2345 6789', '961'), '5491123456789');
+  assert.equal(waNumber('0054 351 234 5678', '34', 9, ''), '5493512345678');
+  // nobody else's numbers change: only a full number that starts with 54, or a local number of a practice in Argentina
+  assert.equal(waNumber('541 555 1234', '1', 10, '1'), '15415551234', 'a US number that begins 541');
+  assert.equal(waNumber('54 123 456', '961'), '96154123456', 'a Lebanese number that begins 54');
+  assert.equal(waNumber('5412345678', '961'), '5412345678', 'too long for Lebanon and not written in full: as typed, as before');
+  assert.equal(waNumber('+55 11 91234 5678', '54', 10, '0'), '5511912345678', 'a Brazilian client of an Argentine practice');
+  // numbers that are not a whole Argentine mobile are not guessed at
+  assert.equal(waNumber('4321 5678', '54', 10, '0'), '5443215678', 'a number without its area code');
+  assert.equal(waNumber('+54 9 11 2345 67', '54', 10, '0'), '549112345' + '67');
+  // and the reminder goes to that number
+  assert.equal(whatsappMessage({ ...ROW, phone: '011 15-2345-6789', cc: '54', nsn: 10, trunk: '0' }).to, '5491123456789');
+});
+
 test('reminder greeting: the same first name as the app writes (titles skipped, joined names kept, some names whole)', async () => {
   const { firstName, templateParams } = await load('reminders.js');
   // the cases of the app's own test (tests/worldwide.test.js, "first names")
